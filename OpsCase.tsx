@@ -1,14 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Banknote, Check, ChevronDown, Clock3, Flag, Landmark, LockKeyhole, MessageCircle, MessageSquareText, ReceiptText, Send, Store, UserRound } from "lucide-react";
+import { ArrowUpRight, Banknote, Check, ChevronDown, Clock3, Flag, Landmark, LockKeyhole, MessageCircle, MessageSquareText, ReceiptText, Send, Store, UserRound } from "lucide-react";
 import "./OpsCase.css";
 
 type Ticket = {
   id: string; merchantId: string; merchant: string; city?: string; reason?: string; category?: string;
   note?: string; status: string; priority?: string; assignedTo?: string; settlementId?: string;
-  amount: number; refund?: number; adjusted?: number; createdAt: number; updatedAt: number; slaDueAt?: number;
+  amount: number; refund?: number; adjusted?: number; createdAt: number; updatedAt: number; slaDueAt?: number; demoSla?:boolean; version?:number;
   settlement?: {id:string; merchantId:string; date:string; gross:number; net:number; status:string};
 };
-type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string};
+type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string; kind?:string};
 type Props = {
   db: {
     agents: {id: string; name: string}[];
@@ -19,7 +19,7 @@ type Props = {
   ticket?: Ticket;
   change: (ticket: Ticket, status: string, text: string, patch?: Record<string, unknown>, internal?: boolean, appendOnly?: boolean) => Promise<boolean>;
 };
-type CaseAction = "refund" | "request" | "resolve";
+type CaseAction = "refund" | "request" | "resolve" | "escalate";
 const currency = new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", minimumFractionDigits:0, maximumFractionDigits:2});
 const timestamp = new Intl.DateTimeFormat("en-IN", {timeZone:"Asia/Kolkata", day:"numeric", month:"short", hour:"numeric", minute:"2-digit", hour12:true});
 const at = (value: number) => Number.isFinite(value) ? timestamp.format(value) + " IST" : "Unavailable";
@@ -88,19 +88,28 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const [detail, setDetail] = useState("");
+  const [handoffAgent, setHandoffAgent] = useState("");
+  const [, refreshDeadline] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {setOwner(ticket.assignedTo || "");},[ticket.assignedTo]);
   const open = ["Received","Checking"].includes(ticket.status);
+  const deadline = ticket.slaDueAt;
+  const overdue = open && !!deadline && deadline < Date.now();
+  useEffect(() => {
+    if (!open || !deadline || overdue) return;
+    const timer = window.setTimeout(() => refreshDeadline(i=>i+1), Math.max(1, deadline-Date.now()+1));
+    return () => window.clearTimeout(timer);
+  },[open,deadline,overdue]);
   const live = ticket.id.startsWith("TKT-L-");
   const settlement = live ? ticket.settlement : db.settlements.find(s => s.id === ticket.settlementId && (s.merchantId || "M0") === ticket.merchantId);
   const payments = settlement && !live ? db.transactions.filter(t => t.merchantId === ticket.merchantId && t.settlementId === settlement.id) : [];
   const messages = db.messages.filter(m => m.ticketId === ticket.id).sort((a,b)=>a.createdAt-b.createdAt);
   const high = ticket.priority === "High";
   const refundEligible = !!settlement && ticket.amount > 0 && !ticket.refund && !ticket.adjusted;
-  const formChanged = !!task && (ticket.updatedAt !== task.snapshot.updatedAt || ticket.status !== task.snapshot.status);
+  const formChanged = !!task && (ticket.version !== task.snapshot.version || ticket.updatedAt !== task.snapshot.updatedAt || ticket.status !== task.snapshot.status);
   const ask = (type:CaseAction) => {
-    setError(""); setReason(""); setDetail(""); setAmount(String(ticket.amount || "")); setTask({type, snapshot:ticket});
+    setError(""); setReason(""); setDetail(""); setHandoffAgent(""); setAmount(String(ticket.amount || "")); setTask({type, snapshot:ticket});
   };
   async function update(target:Ticket, status:string, text:string, patch:Record<string, unknown>={}, internal=false, appendOnly=false) {
     if (pending) return false;
@@ -125,6 +134,8 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
         return;
       }
       ok = await update(task.snapshot,"Checking","Refund approved · " + currency.format(value),{refund:value});
+    } else if (task.type === "escalate" && overdue && handoffAgent && handoffAgent !== ticket.assignedTo && detail.trim()) {
+      ok = await update(task.snapshot,task.snapshot.status,detail.trim(),{escalateTo:handoffAgent},true);
     } else if (task.type === "request" && detail.trim()) {
       ok = await update(task.snapshot,"Checking","Information requested · " + detail.trim());
     } else if (task.type === "resolve" && reason.trim() && detail.trim()) {
@@ -135,7 +146,7 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
   const facts = [
     {label:"Merchant", value:ticket.merchant, sub:ticket.city, Icon:Store},
     {label:"Disputed amount", value:currency.format(ticket.amount || 0), sub:ticket.category || "Uncategorised", Icon:Banknote},
-    {label:"Response deadline", value:ticket.slaDueAt ? at(ticket.slaDueAt) : "No deadline", sub:open && ticket.slaDueAt && ticket.slaDueAt < Date.now() ? "Overdue" : "", Icon:Clock3},
+    {label:"Response deadline", value:deadline ? at(deadline) : "No deadline", sub:[overdue ? "Overdue" : "",ticket.demoSla ? "1-minute demo deadline" : ""].filter(Boolean).join(" · "), Icon:Clock3},
   ];
   return <div className="oc-root">
     <section className="oc-card oc-summary">
@@ -152,7 +163,8 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
             <li><span className="oc-eventicon"><ReceiptText size={14}/></span><div><div className="oc-eventhead"><strong>Ticket opened</strong><time>{at(ticket.createdAt)}</time></div><p>{ticket.merchant}</p></div></li>
             {messages.map((m,i)=>{
               const internal = isInternal(m);
-              return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support"}</strong><time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
+              const escalation = m.kind === "escalation";
+              return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{escalation ? <ArrowUpRight size={14}/> : internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{escalation ? "Overdue escalation" : internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support"}</strong>{escalation && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
             })}
           </ol>
           {open && !task && <form className="oc-compose" onSubmit={async e => {
@@ -194,15 +206,17 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
           {!!ticket.refund && <p className="oc-refunded"><Check size={15}/>{currency.format(ticket.refund)} {ticket.adjusted ? "credited to settlement" : "refund approved"}</p>}
           {!open ? <p className="oc-muted">This case is {ticket.status.toLowerCase()}. Its conversation and settlement evidence are available to review.</p> : task ? <form className="oc-actionform" onSubmit={submitTask}>
             {task.type === "refund" ? <><label>Refund amount<input autoFocus type="number" required step="0.01" min="0.01" max={ticket.amount} value={amount} onChange={e=>setAmount(e.target.value)}/></label><p>The approved amount will be applied to {settlement?.id} when the ticket is resolved.</p></> :
+              task.type === "escalate" ? <><label>Escalate to<select autoFocus required value={handoffAgent} onChange={e=>setHandoffAgent(e.target.value)}><option value="">Choose another agent</option>{db.agents.filter(a=>a.name!==ticket.assignedTo).map(a=><option key={a.id} value={a.name}>{a.name}</option>)}</select></label><label>Handoff reason<textarea required rows={3} maxLength={400} value={detail} onChange={e=>setDetail(e.target.value)}/></label><p>The new owner receives this case at high priority. Only the team sees the reason.</p></> :
               task.type === "resolve" ? <><label>Reason<input autoFocus required maxLength={180} value={reason} onChange={e=>setReason(e.target.value)}/></label><label>Resolution note<textarea required rows={3} value={detail} maxLength={1200} onChange={e=>setDetail(e.target.value)}/></label></> :
               <label>Information needed<textarea autoFocus required rows={3} maxLength={1200} value={detail} onChange={e=>setDetail(e.target.value)}/></label>}
             {formChanged && <p role="alert">This case changed. Cancel and review it before continuing.</p>}
-            <div className="oc-actions"><button type="submit" className="oc-primary" disabled={pending || formChanged || (task.type === "resolve" && (!reason.trim() || !detail.trim())) || (task.type === "request" && !detail.trim())}>{task.type === "resolve" ? "Confirm resolution" : task.type === "refund" ? "Confirm refund" : "Send request"}</button><button type="button" className="oc-soft" disabled={pending} onClick={()=>{setTask(null);setError("");}}>Cancel</button></div>
+            <div className="oc-actions"><button type="submit" className="oc-primary" disabled={pending || formChanged || (task.type === "resolve" && (!reason.trim() || !detail.trim())) || (task.type === "request" && !detail.trim()) || (task.type === "escalate" && (!overdue || !handoffAgent || !detail.trim()))}>{task.type === "escalate" ? "Confirm escalation" : task.type === "resolve" ? "Confirm resolution" : task.type === "refund" ? "Confirm refund" : "Send request"}</button><button type="button" className="oc-soft" disabled={pending} onClick={()=>{setTask(null);setError("");}}>Cancel</button></div>
           </form> : <div className="oc-actionlist">
             <button className="oc-primary" disabled={pending} onClick={()=>ask("resolve")}><Check size={15}/>Resolve ticket</button>
             {refundEligible && <button className="oc-soft" disabled={pending} onClick={()=>ask("refund")}>Approve refund</button>}
             <button className="oc-soft" disabled={pending} onClick={()=>ask("request")}>Request more info</button>
-            <button className="oc-soft" disabled={pending || high} onClick={()=>update(ticket,"Checking","Escalated to high priority",{priority:"High"},true)}><Flag size={14}/>Escalate</button>
+            {overdue && <button className="oc-soft oc-handoff" disabled={pending} onClick={()=>ask("escalate")}><ArrowUpRight size={15}/>Escalate overdue ticket</button>}
+            {!high && <button className="oc-soft" disabled={pending} onClick={()=>update(ticket,"Checking","Marked high priority",{priority:"High"},true)}><Flag size={14}/>Mark high priority</button>}
           </div>}
         </section>
       </div>

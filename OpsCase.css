@@ -38,6 +38,9 @@
 .oc-root .oc-switch button[aria-pressed=true] { background:white; border-color:#d8e4ed; color:#0a6097; box-shadow:0 1px 3px #224f6f16; }
 .oc-root .oc-primary { color:white; background:#075f97; border:1px solid #075f97; }
 .oc-root .oc-soft { color:#1c5072; background:white; border:1px solid #cddee9; }
+.oc-root .oc-handoff { color:#8b480e; background:#fff6e9; border-color:#e6c7a0; }
+.oc-root .oc-eventhead small { color:#6153a0; margin-right:auto; }
+.oc-root .oc-timeline li p { overflow-wrap:anywhere; }
 .oc-root button:disabled { opacity:.5; cursor:default; }
 .oc-root .oc-primary:hover:not(:disabled) { background:#064e80; filter:none; }
 .oc-root .oc-soft:hover:not(:disabled) { background:#f1f8fc; filter:none; }

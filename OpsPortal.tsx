@@ -7,6 +7,7 @@ import OpsOverview from "./OpsOverview";
 import OpsQueue, { type OpsQueueScope } from "./OpsQueue";
 import OpsCase from "./OpsCase";
 import OpsRefunds from "./OpsRefunds";
+import OpsTicketAlerts from "./OpsTicketAlerts";
 import "./OpsPortal.css";
 
 const sections = [
@@ -90,7 +91,7 @@ function Audit({rows}: any) {
   </div>;
 }
 
-export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change,judgeMode,tourGuide,syncNotice,inboxLoading}: any) {
+export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change,judgeMode,tourGuide,syncNotice,inboxLoading,liveOps,liveInbox}: any) {
   const [menu,setMenu] = useState(false);
   const navPanel = useRef<HTMLDivElement>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
@@ -145,7 +146,9 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
     <div className="ops-workspace">
       <div className="ops-top"><button ref={menuToggle} className="ops-menu-btn" aria-label="Open navigation" aria-expanded={menu} onClick={()=>setMenu(!menu)}>{menu?<X size={20}/>:<Menu size={20}/>}</button>
         <div className="ops-crumb"><LayoutDashboard size={16}/><span>Workspace</span><ChevronRight size={13}/><b>{isCase ? "Ticket details" : sectionInfo?.label}</b></div>
-        <span className="ops-demo-tag"><i/>Demo data</span>
+        <div className="ops-header-tools"><span className="ops-demo-tag"><i/>Demo data</span>
+          {liveOps && <OpsTicketAlerts inbox={liveInbox} path={path} openTicket={openTicket}/>}
+        </div>
       </div>
       <div className="ops-content">
         <div className="ops-head"><h1>{title}</h1>

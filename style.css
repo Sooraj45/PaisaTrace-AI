@@ -2646,3 +2646,7 @@ nav button:hover {
 [data-form-error]:not(:empty) { color: #a22b29; }
 .ticket-disclosure { padding: .65rem .8rem; border-radius: .6rem; background: #eff6fc; color: #284861; }
 .ticket-disclosure small { display: block; margin-top: .25rem; }
+.ticket-demo-timing { font-size: .85rem; color: #34556c; }
+.ticket-demo-timing summary { cursor: pointer; }
+.ticket-demo-timing label { display:flex; flex-direction:row; align-items:center; gap:.5rem; margin:.5rem 0 .25rem; }
+.ticket-demo-timing input[type="checkbox"] { width:1rem; height:1rem; margin:0; }

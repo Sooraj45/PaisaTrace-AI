@@ -158,6 +158,11 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
 // Treat the server's adjusted amount as a balance, never as a new deposit per poll.
 export function withSharedTickets(db: any, inbox: Snapshot, role: Role | null) {
   if (!role || !inbox.tickets.length) return db;
+  const handoffs = role === "ops" ? inbox.messages.filter(m => m.kind === "escalation" && m.internal).map(m => ({
+    action: "Overdue escalation · " + m.ticketId + " · " + m.fromAgent + " → " + m.toAgent,
+    time: new Date(m.createdAt).toLocaleString(), createdAt: m.createdAt, user: "ops@demo",
+    changes: {assignedTo:[m.fromAgent,m.toAgent], handoffReason:[null,m.reason]},
+  })) : [];
   const credits = new Map<string,number>();
   if (role === "merchant") for (const t of inbox.tickets) {
     if (t.adjusted > 0 && t.settlementId) {
@@ -167,6 +172,8 @@ export function withSharedTickets(db: any, inbox: Snapshot, role: Role | null) {
   }
   return {
     ...db, tickets: [...inbox.tickets, ...db.tickets], messages: [...db.messages, ...inbox.messages],
+    audit: handoffs.length ? [...handoffs,...db.audit].sort((a,b) =>
+      (b.createdAt || Date.parse(b.time) || 0) - (a.createdAt || Date.parse(a.time) || 0)) : db.audit,
     settlements: credits.size ? db.settlements.map((s: any) => {
       const credit = (credits.get(JSON.stringify([s.merchantId || "M0",s.id])) || 0) / 100;
       return credit ? {...s, adjustment: (s.adjustment || 0) + credit, net: s.net + credit} : s;

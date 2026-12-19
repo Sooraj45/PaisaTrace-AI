@@ -375,6 +375,7 @@ function App() {
       d.audit.unshift({
         action,
         user: ops ? "ops@demo" : u.name,
+        createdAt: Date.now(),
         time: new Date().toLocaleString(),
         changes,
       });
@@ -844,12 +845,17 @@ function App() {
             "Other",
           ] as any)}
           {field("Note", "", "text", { required: false, maxLength: 1200 })}
+          {role === "merchant" && <details className="ticket-demo-timing">
+            <summary>{t("Demo timing")}</summary>
+            <label><input type="checkbox" name="demoSla"/>{t("Use a 1-minute demo deadline")}</label>
+            <small>{t("The usual response deadline is 24 hours.")}</small>
+          </details>}
         </>,
         async (v: any) => {
           if (role === "merchant") {
             const result = await shared.mutate("POST", {
               action: "create", merchantId: "M0", merchant: shop, city,
-              reason: v.Reason, note: v.Note,
+              reason: v.Reason, note: v.Note, demoSla: v.demoSla === "on",
               settlement: s ? {id:s.id, date:s.date, expected:s.expected, net:s.net, gross:s.gross, status:s.status} : undefined,
             });
             if (result.ticketId) go("tickets/" + result.ticketId);
@@ -2180,10 +2186,13 @@ function App() {
     time = (n: number) => new Date(n).toLocaleString("en-IN");
   async function change(x: any, status: string, text: string, patch: any = {}, internal = false, appendOnly = false) {
     if (!ops && (internal || status === "Resolved" || Object.keys(patch).length)) return false;
+    const escalateTo = patch.escalateTo;
     if (isSharedTicket(x.id)) {
       try {
         const target = appendOnly ? (shared.latest(x.id) || x) : x;
-        await shared.mutate("PATCH", { ticketId:x.id, expectedVersion:target.version, status:appendOnly ? target.status : status, text, patch, internal, appendOnly });
+        await shared.mutate("PATCH", escalateTo ?
+          {ticketId:x.id, expectedVersion:x.version, action:"escalate", assignedTo:escalateTo, reason:text} :
+          {ticketId:x.id, expectedVersion:target.version, status:appendOnly ? target.status : status, text, patch, internal, appendOnly});
         modal(null);
         return true;
       } catch (err) {
@@ -2192,12 +2201,29 @@ function App() {
         return false;
       }
     }
-    const event = patch.assignedTo ? "Assign ticket" : patch.refund !== undefined ? "Approve refund" :
+    const event = escalateTo ? "Overdue escalation · " + x.id + " · " + (x.assignedTo || "Unassigned") + " → " + escalateTo :
+      patch.assignedTo ? "Assign ticket" : patch.refund !== undefined ? "Approve refund" :
       internal ? "Internal ticket update" : status === x.status ? "Ticket reply" : status;
     const ok = await write(event, (d) => {
       let y = d.tickets.find((a: any) => a.id === x.id);
       if (!y || y.status !== x.status || y.updatedAt !== x.updatedAt)
         throw Error("Ticket changed. Review the latest status.");
+      if (escalateTo) {
+        if (!open(y) || !Number.isFinite(y.slaDueAt) || y.slaDueAt >= Date.now())
+          throw Error("Only open tickets past their response deadline can be escalated.");
+        if (!d.agents.some((agent:any)=>agent.name === escalateTo) || y.assignedTo === escalateTo)
+          throw Error("Choose a different agent.");
+        const reason = text.trim();
+        if (!reason || reason.length > 400) throw Error("Enter a handoff reason of up to 400 characters.");
+        const previous = y.assignedTo || "Unassigned";
+        y.assignedTo = escalateTo;
+        y.priority = "High";
+        y.updatedAt = Math.max(Date.now(), y.updatedAt + 1);
+        d.messages.push({id:id(), ticketId:y.id, createdAt:y.updatedAt, internal:true, sender:"support",
+          kind:"escalation", fromAgent:previous, toAgent:escalateTo, reason,
+          text:"Overdue escalation · " + previous + " → " + escalateTo + " · " + reason});
+        return;
+      }
       const settlement = d.settlements.find((s: any) => s.id === y.settlementId && (s.merchantId || "M0") === y.merchantId);
       if (patch.assignedTo && !d.agents.some((a: any) => a.name === patch.assignedTo)) throw Error("Choose an available agent.");
       if (patch.refund !== undefined && (!open(y) || !settlement || !Number.isFinite(patch.refund) || patch.refund <= 0 || patch.refund > y.amount || y.adjusted))
@@ -3389,6 +3415,7 @@ function App() {
       {p === "ops" ? (
         <OpsPortal db={db} path={path} go={go} auth={auth} onLogin={() => login(true)}
           onLogout={() => {login(false); go("ops");}} write={write} change={change}
+          liveOps={role === "ops"} liveInbox={role === "ops" && shared.ready ? shared.inbox : null}
           judgeMode={judgeMode} tourGuide={tourGuide} syncNotice={syncNotice} inboxLoading={!!role && !shared.ready && !shared.error} />
       ) : (
         <div key={path} className="page">{tourGuide}{(p === "tickets" || (p === "settlements" && shared.error)) && syncNotice}{pages[p] || home}</div>

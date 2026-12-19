@@ -12,6 +12,12 @@ The [refund register](https://saathi-operations.vercel.app/#/ops/refunds) shows 
 
 New tickets raised in the live merchant app appear in the separate Operations portal. Use fictional details because the demo queue is open to judges and visitors. Merchant-visible replies and resolved refund amounts sync back to the originating merchant browser. Internal notes stay in Operations. Refunds change the simulated settlement balance only. Seeded examples, the judge walkthrough and the static GitHub Pages edition use local demo records.
 
+**Live ticket alerts.** Open the Operations demo workspace before raising a merchant ticket. The bell starts with an empty alert list on the first visit. While Ops is visible it checks the shared queue every 12 seconds, and checks again when the tab regains focus. New tickets appear with an **Open ticket** action. The bell keeps tickets that arrived after the first visit and remembers which ones this browser has read.
+
+**Overdue handoffs.** Open an overdue ticket and choose **Escalate overdue ticket**. Select a different agent, add a team-only handoff reason and confirm. The new owner sees the high-priority case in their queue. The case timeline and Activity log record the handoff. Open merchant tickets normally have a 24-hour response deadline. For a short rehearsal, expand **Demo timing** when raising a new ticket and select **Use a 1-minute demo deadline**.
+
+Run `node ops-alerts-escalation-smoke.cjs https://paisatrace-ai.vercel.app/ https://saathi-operations.vercel.app/` to exercise the complete handoff across separate browser sessions. It creates one labelled demo ticket, waits for its deadline, escalates it and closes it after the merchant confirms the resolution.
+
 Both Vercel projects run `api/tickets.js` and connect to the same private Vercel Blob store in Production. The merchant project uses the default app mode. The operator project sets `SAATHI_APP=ops`. The Blob connection supplies server-side credentials. Changes to either binding take effect on redeployment.
 
 With Microsoft Edge installed, run `node cross-project-smoke.cjs https://paisatrace-ai.vercel.app/ https://saathi-operations.vercel.app/` to raise and close one labelled synthetic ticket. The check uses separate browser profiles and verifies the reply and settlement adjustment after reload. To exercise the isolated seeded Operations examples, run `node ops-smoke.cjs https://saathi-operations.vercel.app/`.
