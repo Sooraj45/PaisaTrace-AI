@@ -52,7 +52,7 @@ function snapshot(ledger, role, owner) {
   const ids = new Set(selected.map(t => t.id));
   return {
     tickets: selected.map(({ owner: hidden, handoff, ...ticket }) =>
-      role === "ops" && handoff ? { ...ticket, handoff: {...handoff, acceptDueAt: acceptanceDeadline(ticket, handoff)} } : ticket),
+      role === "ops" && handoff ? { ...ticket, handoff: {...handoff, acceptDueAt: handoff.returnedFrom ? undefined : acceptanceDeadline(ticket, handoff)} } : ticket),
     messages: ledger.messages.filter(m => ids.has(m.ticketId) && (role === "ops" || !m.internal)),
   };
 }
@@ -62,22 +62,24 @@ function addMessage(ledger, ticket, sender, text, internal = false) {
 function backupIsDue(ticket, now) {
   const handoff = ticket.handoff;
   return active(ticket.status) && handoff?.state === "pending" && ticket.assignedTo === handoff.toAgent &&
-    agents.includes(handoff.backupAgent) && handoff.backupAgent !== handoff.toAgent &&
-    handoff.backupAgent !== handoff.fromAgent && now >= acceptanceDeadline(ticket, handoff);
+    (handoff.returnTo === handoff.fromAgent && agents.includes(handoff.returnTo) || agents.includes(handoff.backupAgent) && handoff.backupAgent !== handoff.toAgent &&
+    handoff.backupAgent !== handoff.fromAgent) && now >= acceptanceDeadline(ticket, handoff);
 }
-function activateBackup(ledger, ticket, processedBy, now) {
+async function activateBackup(ledger, ticket, processedBy, now) {
   const previous = ticket.handoff;
-  ticket.assignedTo = previous.backupAgent;
+  const returning = Boolean(previous.returnTo);
+  ticket.assignedTo = previous.returnTo || previous.backupAgent;
   ticket.updatedAt = Math.max(now, ticket.updatedAt + 1);
   ticket.version++;
   // A backup transfer is single-use. The new recipient gets a full window
   // from the committed transfer, including when a scheduled check was late.
   ticket.handoff = { id: randomUUID(), state: "pending", fromAgent: previous.fromAgent,
-    toAgent: ticket.assignedTo, createdAt: ticket.updatedAt, acceptDueAt: ticket.updatedAt + acceptanceWindow(ticket) };
+    toAgent: ticket.assignedTo, createdAt: ticket.updatedAt, ...(returning ? {returnedFrom: previous.toAgent} : {returnTo: previous.fromAgent, acceptDueAt: ticket.updatedAt + acceptanceWindow(ticket)}) };
+  if (!returning) await require("../backup-queue.cjs").scheduleBackup(ticket.id, ticket.handoff);
   ledger.messages.push({id: ticket.handoff.id, ticketId: ticket.id, createdAt: ticket.updatedAt,
-    internal: true, sender: "system", kind: "handoff_backup_activated", processedBy,
+    internal: true, sender: "system", kind: returning ? "handoff_returned" : "handoff_backup_activated", processedBy,
     fromAgent: previous.fromAgent, previousHandoffId: previous.id, previousAgent: previous.toAgent,
-    toAgent: ticket.assignedTo, text: previous.toAgent + " missed the acceptance deadline. The ticket went automatically to " +
+    toAgent: ticket.assignedTo, text: returning ? previous.toAgent + " missed the backup deadline. The ticket returned to " + ticket.assignedTo + " for a decision." : previous.toAgent + " missed the acceptance deadline. The ticket went automatically to " +
       ticket.assignedTo + ", the backup selected by " + previous.fromAgent + "."});
 }
 function createTicket(ledger, body, owner) {
@@ -130,7 +132,7 @@ function updateTicket(ledger, body, role, owner, handoffId) {
     handoff.acceptedAt = ticket.updatedAt;
     ledger.messages.push({ id: randomUUID(), ticketId: ticket.id, createdAt: ticket.updatedAt, internal: true,
       sender: "support", kind: "handoff_accepted", handoffId: handoff.id, fromAgent: handoff.fromAgent,
-      toAgent: body.actor, text: body.actor + " accepted the handoff from " + handoff.fromAgent + "." });
+      toAgent: body.actor, text: handoff.returnedFrom ? body.actor + " took back the ticket." : body.actor + " accepted the handoff from " + handoff.fromAgent + "." });
     return ticket.id;
   }
   const redirect = body.action === "redirectHandoff";
@@ -146,7 +148,7 @@ function updateTicket(ledger, body, role, owner, handoffId) {
       check(active(ticket.status) && handoff?.state === "pending" && ticket.assignedTo === handoff.toAgent,
         "This handoff is no longer awaiting acceptance.", 409);
       check(agents.includes(body.actor) && body.actor === handoff.fromAgent, "Only the sending agent can reassign this handoff.", 403);
-      check(Date.now() >= acceptanceDeadline(ticket, handoff), "The acceptance deadline has not passed.", 409);
+      check(handoff.returnedFrom || Date.now() >= acceptanceDeadline(ticket, handoff), "The acceptance deadline has not passed.", 409);
     } else {
       check(active(ticket.status) && Number.isFinite(ticket.slaDueAt) && ticket.slaDueAt < Date.now(),
         "Only open tickets past their response deadline can be escalated.", 409);
@@ -269,7 +271,7 @@ async function serve(req) {
     const now = Date.now();
     const due = method !== "GET" || etag ? ledger.tickets.filter(ticket => backupIsDue(ticket, now - grace)) : [];
     if (due.length) {
-      for (const ticket of due) activateBackup(ledger, ticket, "request", now);
+      for (const ticket of due) await activateBackup(ledger, ticket, "request", now);
       if (!await commitLedger(ledger, etag)) continue;
       // The transition must persist even when a stale mutation is subsequently
       // rejected. Re-read its new revision before applying a user change.
@@ -315,10 +317,10 @@ module.exports.processBackupDeadline = async function processBackupDeadline(tick
     const {ledger, etag} = await readLedger(true);
     const ticket = ledger.tickets.find(t => t.id === ticketId);
     if (!ticket || !active(ticket.status) || ticket.handoff?.id !== handoffId ||
-        ticket.handoff.state !== "pending" || !ticket.handoff.backupAgent) return;
+        ticket.handoff.state !== "pending" || !(ticket.handoff.backupAgent || ticket.handoff.returnTo)) return;
     const now = Date.now();
     if (!backupIsDue(ticket, now)) throw new Error("Backup handoff is not due");
-    activateBackup(ledger, ticket, "scheduler", now);
+    await activateBackup(ledger, ticket, "scheduler", now);
     if (await commitLedger(ledger, etag)) return;
   }
   throw new Error("Shared ticket changed during backup processing");
