@@ -130,6 +130,12 @@ module.exports=async function(req,res){
   try{
     const params=new URL(req.url,"https://localhost").searchParams;
     if(req.method==="GET"){
+      if(params.get("view")==="assistant"){
+        const {customers}=await readCustomers(false);
+        return res.json({customers:customers.map(({name,shop,city,products})=>({
+          name,shop,city,products:products.includes(sticker)?products:[...products,sticker],
+        }))});
+      }
       if(params.get("view")==="activity"){
         const {customers}=await readCustomers(false);
         const scoped=params.has("shopId");
