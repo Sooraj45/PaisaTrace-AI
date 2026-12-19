@@ -8,7 +8,13 @@ Use Node 22 or newer, npm and curl. From this directory run npm ci, then node se
 - Operations portal http://127.0.0.1:4189/operations
 
 ## Demo
-Open Merchant and Operations in separate tabs or windows on one laptop. Ask “Mere ₹600 kaha gaye?” and open Money journey. Report the ₹250 gap. In Operations open the case and use Draft with AI. Save as in review. In Overview choose Match challenge and try duplicate credits. Review the case and check the bank evidence. Keep in review. Switch the challenge to the first scenario, review and confirm the unique match. Check Cases on the merchant portal and return Home. ₹350 remains scheduled. Reset from Operations between demos.
+Open Merchant and Operations in separate tabs or windows on one laptop. In Operations, **Home** shows the business dashboard and **Disputes** opens the settlement desk. The demo starts on the case list.
+
+1. In Merchant, tap **Ask PaisaTrace** and ask “Mere ₹600 kaha gaye?” Open **Money journey** on the home screen and report the missing ₹250.
+2. In Operations, open the case under **Disputes**, choose **Draft with AI** and **Save as in review**.
+3. Choose **Match challenge** and try **Duplicate bank credits**. Open the case, check the bank evidence and keep it in review.
+4. Switch to **Same amount, wrong payment**. Confirm the unique match for P105. In Merchant, check **Support** and return **Home**. ₹350 remains scheduled.
+5. Check the AI answer below, then use **Reset** in Operations between demos.
 
 ### Check the AI answer after resolution
 Before resetting the demo, open Ask PaisaTrace AI again. The suggested question and input hint should now show ₹350. Try the suggestion, then type “Mere ₹600 kaha gaye?” again. Both answers should explain that ₹250 was credited and ₹350 is scheduled for 21 Dec. “Show proof P105” should return UTR 682104. After a demo reset, the suggested amount should return to ₹600.
