@@ -1,4 +1,4 @@
-import { access, copyFile, cp, lstat, mkdir, rm, writeFile } from "node:fs/promises";
+import { access, copyFile, cp, lstat, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -32,27 +32,6 @@ if (target === "merchant") {
   await copyFile(path.join(output, "preview.html"), path.join(output, "index.html"));
 } else {
   // Stay on this origin so the operator and linked merchant view share demo records.
-  const entry = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Saathi Operations</title>
-  <script>
-    const params = new URLSearchParams(location.search);
-    const chatPreview = params.has("chat") && !params.has("judge") && !location.hash;
-    const page = new URL(chatPreview ? "preview.html" : "dist/index.html", location.href);
-    page.search = location.search;
-    if (!chatPreview) {
-      if (!page.searchParams.has("preview")) page.searchParams.set("preview", "");
-      page.hash = location.hash || (params.has("judge") ? "/paymentmix" : "/ops");
-    }
-    location.replace(page.href);
-  </script>
-</head>
-<body><a href="dist/index.html?preview#/ops">Open Saathi Operations</a></body>
-</html>
-`;
-  await writeFile(path.join(output, "index.html"), entry);
+  await copyFile(path.join(root, "operations", "index.html"), path.join(output, "index.html"));
 }
 console.log(`Staged the Saathi ${target} site in .vercel-site/`);
