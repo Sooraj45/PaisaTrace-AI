@@ -6,12 +6,12 @@ const { chromium } = require("playwright-core");
 
 // Exercise four independent sessions with real one-minute demo deadlines.
 // node ops-handoff-timeout-smoke.cjs <merchant-site> <operations-site>
-async function run(merchantSite, opsSite) {
+async function run(merchantSite, opsSite, automaticBackup) {
   assert.ok(merchantSite && opsSite, "Pass both site URLs.");
   assert.notEqual(new URL(merchantSite).origin, new URL(opsSite).origin);
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "msedge" });
   const stamp = randomUUID().slice(0, 8);
-  const note = "Demo timed handoff " + stamp;
+  const note = (automaticBackup ? "Demo unattended backup " : "Demo timed handoff ") + stamp;
   const reason = "Demo private escalation " + stamp;
   const redirectReason = "Demo private coverage request " + stamp;
   const publicReply = "Demo review " + stamp + " is complete. Your settlement amount is unchanged.";
@@ -70,50 +70,7 @@ async function run(merchantSite, opsSite) {
     if (await bellPanel(page).isVisible() !== open) await button(page, "Ticket alerts").click();
     await bellPanel(page).waitFor({state:open ? "visible" : "hidden"});
   }
-  try {
-    const [merchant, neha, amit, diya] = await Promise.all([
-      session(merchantSite), agentSession("Neha"), agentSession("Amit"), agentSession("Diya", true),
-    ]);
-    merchantPage = merchant;
-    const phone = merchant.frameLocator('iframe[title="Saathi by Paytm (Prototype)"]');
-    await button(phone, "Check deposit").click();
-    await phone.getByRole("button", {name:/Difference ₹150/}).click();
-    const frame = merchant.frames().find(f => f.url().includes("#/settlements/S0"));
-    assert.ok(frame);
-    await button(phone, "This is wrong").click();
-    await phone.getByRole("combobox", {name:/^Reason/}).selectOption("Amount short");
-    await phone.getByLabel("Note", {exact:true}).fill(note);
-    await phone.getByText("Demo timing", {exact:true}).click();
-    await phone.getByRole("checkbox", {name:"Use a 1-minute demo deadline"}).check();
-    const created = await mutate(merchant,"POST",()=>button(phone,"Raise ticket").click());
-    ticketId = created.ticketId;
-    assert.match(ticketId,/^TKT-L-/);
-    const ticket = caseRecord(created);
-    assert.equal(ticket.slaDueAt - ticket.createdAt,60000);
-    await frame.waitForURL(url => url.hash === "#/tickets/" + ticketId);
-    merchantCaseUrl = frame.url();
-    console.log("CREATED",ticketId,"merchant response due",new Date(ticket.slaDueAt).toISOString());
-
-    await neha.bringToFront();
-    await row(neha,"Neha").click();
-    await neha.waitForURL(url => url.hash === "#/ops/" + ticketId);
-    opsCaseUrl = neha.url();
-    await button(neha,"Escalate overdue ticket").click({timeout:100000});
-    await neha.getByRole("combobox",{name:"Escalate to",exact:true}).selectOption("Amit");
-    await neha.getByLabel("Handoff reason",{exact:true}).fill(reason);
-    const sent = await mutate(neha,"PATCH",()=>button(neha,"Confirm escalation").click());
-    const first = caseRecord(sent).handoff;
-    assert.equal(first.toAgent,"Amit");
-    assert.equal(first.acceptDueAt - first.createdAt,60000);
-    await unavailable(button(neha,"Reassign handoff"));
-    console.log("ESCALATED",ticketId,"Amit acceptance due",new Date(first.acceptDueAt).toISOString());
-    await showMine(neha);
-    await button(queue(neha,"Neha"),"Needs follow-up").click();
-    await amit.bringToFront();
-    await row(amit,"Amit").click();
-    await button(amit,"Accept handoff").waitFor();
-    await unavailable(button(amit,"Reassign handoff"));
-
+  async function reassignManually(neha, amit, diya, first) {
     // Leave Amit's case open. Observe the new sender alert with no page reload or manual refresh.
     await neha.bringToFront();
     await bell(neha,true);
@@ -161,6 +118,61 @@ async function run(merchantSite, opsSite) {
     assert.equal(await reminder.count(),0);
     await bell(neha,false);
     console.log("PASS Neha alone received the overdue reminder; reassignment cleared her follow-up and gave Diya a new deadline.");
+    return next;
+  }
+  try {
+    const [merchant, neha, amit, diya] = await Promise.all([
+      session(merchantSite), agentSession("Neha"), agentSession("Amit"), agentSession("Diya", true),
+    ]);
+    merchantPage = merchant;
+    const phone = merchant.frameLocator('iframe[title="Saathi by Paytm (Prototype)"]');
+    await button(phone, "Check deposit").click();
+    await phone.getByRole("button", {name:/Difference ₹150/}).click();
+    const frame = merchant.frames().find(f => f.url().includes("#/settlements/S0"));
+    assert.ok(frame);
+    await button(phone, "This is wrong").click();
+    await phone.getByRole("combobox", {name:/^Reason/}).selectOption("Amount short");
+    await phone.getByLabel("Note", {exact:true}).fill(note);
+    await phone.getByText("Demo timing", {exact:true}).click();
+    await phone.getByRole("checkbox", {name:"Use a 1-minute demo deadline"}).check();
+    const created = await mutate(merchant,"POST",()=>button(phone,"Raise ticket").click());
+    ticketId = created.ticketId;
+    assert.match(ticketId,/^TKT-L-/);
+    const ticket = caseRecord(created);
+    assert.equal(ticket.slaDueAt - ticket.createdAt,60000);
+    await frame.waitForURL(url => url.hash === "#/tickets/" + ticketId);
+    merchantCaseUrl = frame.url();
+    console.log("CREATED",ticketId,"merchant response due",new Date(ticket.slaDueAt).toISOString());
+
+    await neha.bringToFront();
+    await row(neha,"Neha").click();
+    await neha.waitForURL(url => url.hash === "#/ops/" + ticketId);
+    opsCaseUrl = neha.url();
+    await button(neha,"Escalate overdue ticket").click({timeout:100000});
+    await neha.getByRole("combobox",{name:"Escalate to",exact:true}).selectOption("Amit");
+    if (automaticBackup) {
+      const backup = neha.getByRole("combobox", {name:"Backup agent",exact:true});
+      assert.equal(await backup.inputValue(),"");
+      assert.equal(await backup.locator('option[value="Neha"]:enabled,option[value="Amit"]:enabled').count(),0);
+      await backup.selectOption("Diya");
+    }
+    await neha.getByLabel("Handoff reason",{exact:true}).fill(reason);
+    const sent = await mutate(neha,"PATCH",()=>button(neha,"Confirm escalation").click());
+    const first = caseRecord(sent).handoff;
+    assert.equal(first.toAgent,"Amit");
+    assert.equal(first.acceptDueAt - first.createdAt,60000);
+    await unavailable(button(neha,"Reassign handoff"));
+    console.log("ESCALATED",ticketId,"Amit acceptance due",new Date(first.acceptDueAt).toISOString());
+    await showMine(neha);
+    await button(queue(neha,"Neha"),"Needs follow-up").click();
+    await amit.bringToFront();
+    await row(amit,"Amit").click();
+    await button(amit,"Accept handoff").waitFor();
+    await unavailable(button(amit,"Reassign handoff"));
+
+    const next = automaticBackup
+      ? await automaticBackup({neha,amit,diya,frame,first,ticketId,opsCaseUrl,merchantCaseUrl,button,bell,alertRow,capture,caseRecord,events})
+      : await reassignManually(neha,amit,diya,first);
 
     await amit.bringToFront();
     await button(amit,"Accept handoff").waitFor({state:"hidden"});
@@ -178,7 +190,7 @@ async function run(merchantSite, opsSite) {
     assert.equal(events(accepted,"handoff_accepted")[0].toAgent,"Diya");
     await diya.reload();
     await button(diya,"Resolve ticket").waitFor();
-    await diya.locator(".oc-timeline").getByText("Handoff reassigned",{exact:true}).waitFor();
+    await diya.locator(".oc-timeline").getByText(automaticBackup ? "Backup assigned automatically" : "Handoff reassigned",{exact:true}).waitFor();
     await diya.locator(".oc-timeline").getByText("Handoff accepted",{exact:true}).waitFor();
     assert.equal(await diya.locator(".oc-owner-summary strong").innerText(),"Diya");
 
@@ -202,7 +214,7 @@ async function run(merchantSite, opsSite) {
     await showMine(diya);
     await button(queue(diya,"Diya"),"Completed").click();
     await row(diya,"Diya").waitFor();
-    await capture(diya,"diya-completed");
+    await capture(diya,automaticBackup ? "backup-completed" : "diya-completed");
     assert.deepEqual(errors,[]);
     console.log("PASS Amit lost acceptance; Diya accepted and resolved; the merchant saw only the public resolution and confirmed closure.",opsCaseUrl);
   } catch (error) {
@@ -216,4 +228,7 @@ async function run(merchantSite, opsSite) {
   } finally { await browser.close(); }
 }
 
-run(process.argv[2],process.argv[3]).catch(error=>{console.error(error.stack || error.message);process.exitCode=1;});
+module.exports = run;
+if (require.main === module) {
+  run(process.argv[2],process.argv[3]).catch(error=>{console.error(error.stack || error.message);process.exitCode=1;});
+}
