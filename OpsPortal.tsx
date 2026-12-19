@@ -1,16 +1,17 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Activity, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Search, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
 import logo from "./saathi-logo.png";
 import { Pilot, seedPilot } from "./pilot";
 import OpsOverview from "./OpsOverview";
 import OpsQueue, { type OpsQueueScope } from "./OpsQueue";
-import OpsClients from "./OpsClients";
 import OpsCase from "./OpsCase";
 import OpsRefunds from "./OpsRefunds";
 import OpsTicketAlerts from "./OpsTicketAlerts";
 import OpsMyTickets from "./OpsMyTickets";
 import "./OpsPortal.css";
+
+const OpsClients = lazy(() => import("./OpsClients"));
 
 const sections = [
   {id:"clients",label:"Client",title:"Client directory",icon:UsersRound},
@@ -194,7 +195,7 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
         {isCase ? (selectedTicket ? <OpsCase key={agent+":"+selectedTicket.id} actor={agent} db={db} ticket={selectedTicket} change={changeAsAgent}/> : inboxLoading && (ticketId || section).startsWith("TKT-L-") ? null : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo workspace.</p><button className="op-secondary" onClick={()=>openQueue()}>Open ticket queue</button></div>)
         : section === "queue" || section === "refunds" || section === "my-tickets" ? null
         : section === "pilot" ? <div className="ops-pilot-wrap"><Pilot pilot={db.pilot||seedPilot()} write={write}/>{!judgeMode && <a className="op-secondary ops-tour-link" href="?judge#/paymentmix">Start judge walkthrough <ArrowRight size={16}/></a>}</div>
-        : section === "clients" ? <OpsClients live={liveOps}/>
+        : section === "clients" ? <Suspense fallback={<p role="status">Loading client directory…</p>}><OpsClients live={liveOps}/></Suspense>
         : section === "activity" ? <Audit rows={db.audit}/>
         : section === "team" ? <Team db={db} showAgent={(n:string)=>openQueue("all",n)}/>
         : <OpsOverview db={db} openQueue={openQueue} openTicket={openTicket} openPilot={()=>navigate("ops/pilot")}/>}

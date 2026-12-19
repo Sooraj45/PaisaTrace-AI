@@ -93,6 +93,7 @@ label{display:block;font-weight:700;font-size:14px;margin:0 0 5px}
 <div class="figs"><div><b id="f1"></b>collected</div><div><b id="f2"></b>payments</div><div><b id="f3"></b>issues fixed</div></div>
 <h3>Latest activity</h3><ul id="log"></ul><button class="btn" id="back">Back to sign in</button></div></section>
 </div>
+<template id="dashboard-assets"></template>
 <script>
 const AFTER_LOGIN = "/operations";
 const DIVE_SECONDS = 1.5;
@@ -137,6 +138,7 @@ window.addEventListener('pageshow',event=>{
 });
 async function enter(isDemo){if(redirecting||form.classList.contains('busy'))return;err('');form.classList.add('busy');let r;
   if(isDemo){$('demo').disabled=true;demoLabel.textContent='Opening demo workspace… '}
+  document.head.append($('dashboard-assets').content);
   try{r=await signIn($('email').value,pw.value,isDemo)}catch{r='Could not sign in. Try again.'}
   if(r!==true){resetPending();return err(r)}
   if(isDemo){

@@ -14,3 +14,8 @@
 
 [functions."portal"]
   included_files = ["dist/index.html"]
+
+[[headers]]
+  for = "/dist/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

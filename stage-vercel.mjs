@@ -32,9 +32,16 @@ await Promise.all([
 if (target === "merchant") {
   await copyFile(path.join(output, "preview.html"), path.join(output, "index.html"));
 } else {
-  await copyFile(path.join(root, "public", "saathi-login.html"), path.join(output, "saathi-login.html"));
   const staticApp = path.join(output, "dist/index.html");
   const appHtml = await readFile(staticApp, "utf8");
+  const scripts = [...appHtml.matchAll(/<(?:script|link)\b[^>]*(?:src|href)="(\/dist\/assets\/[\w.-]+\.js)"[^>]*>/g)];
+  const styles = [...appHtml.matchAll(/<link\b[^>]*href="(\/dist\/assets\/[\w.-]+\.css)"[^>]*>/g)];
+  const preloads = [
+    ...new Set(scripts.map(([, url]) => `<link rel="modulepreload" crossorigin href="${url}">`)),
+    ...new Set(styles.map(([, url]) => `<link rel="preload" as="style" href="${url}">`)),
+  ].join("\n");
+  const login = await readFile(path.join(root, "public", "saathi-login.html"), "utf8");
+  await writeFile(path.join(output, "saathi-login.html"), login.replace('<template id="dashboard-assets"></template>', `<template id="dashboard-assets">${preloads}</template>`));
   await writeFile(staticApp, appHtml.replace("<head>", '<head><meta name="saathi-operations-required">'));
   // Stay on this origin so the operator and linked merchant view share demo records.
   await copyFile(path.join(root, "operations", "index.html"), path.join(output, "index.html"));
