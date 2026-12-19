@@ -1,7 +1,37 @@
 import { pilotEvent, seedPilot, pilotDay } from "./pilot";
 import OpsPortal from "./OpsPortal";
-import { sharedRole, operationsURL, merchantURL, useSharedTickets, withSharedTickets, isSharedTicket, forgetSharedMerchant } from "./sharedTickets";
-import { ScanQrCode, ListChecks, ChartNoAxesCombined } from "lucide-react";
+import {
+  sharedRole,
+  operationsURL,
+  merchantURL,
+  useSharedTickets,
+  withSharedTickets,
+  isSharedTicket,
+  forgetSharedMerchant,
+} from "./sharedTickets";
+import {
+  ScanQrCode,
+  ChartNoAxesCombined,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  Moon,
+  Sun,
+} from "lucide-react";
+import {
+  Amount,
+  Orb,
+  Storefront,
+  Initials,
+  CodeField,
+  Sheet,
+  Steps,
+  MixChart,
+  paymentCount,
+  PaymentWeek,
+  BankPicker,
+  demoBanks,
+  reducedMotion,
+} from "./ui";
 import { Settings2, CircleCheckBig } from "lucide-react";
 import { LayoutGrid } from "lucide-react";
 import logo from "./logo.png";
@@ -19,7 +49,6 @@ import {
   Banknote,
   BanknoteArrowDown,
   Landmark,
-  QrCode,
   Link as LinkIcon,
   Gift,
   NotebookTabs,
@@ -77,15 +106,28 @@ import { classifyIntent, type Intent } from "./semantic";
 import { answerLive } from "./liveFacts";
 import { replyLanguage, resolveFollowup } from "./chatQuestion";
 import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/inter/latin-800.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
 import "@fontsource/noto-sans-devanagari/devanagari-400.css";
 import "@fontsource/noto-sans-devanagari/devanagari-700.css";
 import "./style.css";
+import { Launch } from "./Launch";
 const judgeMode = new URLSearchParams(location.search).has("judge");
 const localModelAvailable = location.origin === "http://127.0.0.1:4817";
 const chatLanguages = ["en", "hi", "mr", "mix"];
-const localModelIntents = new Set(["transactions", "methods", "settlements", "bills", "savings", "late", "khata", "tickets", "credit"]);
+const localModelIntents = new Set([
+  "transactions",
+  "methods",
+  "settlements",
+  "bills",
+  "savings",
+  "late",
+  "khata",
+  "tickets",
+  "credit",
+]);
 const topicIntents: Record<string, Intent> = {
   "Sales today": "transactions",
   Settlements: "settlements",
@@ -143,32 +185,65 @@ function persist(d: any) {
   store.setItem(key, JSON.stringify(d));
   useDB.setState({ ...d }, true);
 }
-function localBackupDeadline(ticket:any) {
+function localBackupDeadline(ticket: any) {
   const h = ticket.handoff;
-  if (!["Received","Checking"].includes(ticket.status) || h?.state !== "pending" || !h.backupAgent ||
-      h.toAgent !== ticket.assignedTo || h.backupAgent === h.toAgent || h.backupAgent === h.fromAgent) return Infinity;
+  if (
+    !["Received", "Checking"].includes(ticket.status) ||
+    h?.state !== "pending" ||
+    !h.backupAgent ||
+    h.toAgent !== ticket.assignedTo ||
+    h.backupAgent === h.toAgent ||
+    h.backupAgent === h.fromAgent
+  )
+    return Infinity;
   return h.acceptDueAt ?? h.createdAt + (ticket.demoSla ? 60000 : 1800000);
 }
 
-function activateLocalBackups(db:any) {
+function activateLocalBackups(db: any) {
   const now = Date.now();
   let changed = false;
   for (const ticket of db.tickets) {
     if (!(localBackupDeadline(ticket) <= now)) continue;
     const old = ticket.handoff;
     const backup = old.backupAgent;
-    if (!db.agents.some((agent:any)=>agent.name === backup)) continue;
+    if (!db.agents.some((agent: any) => agent.name === backup)) continue;
     const stamp = Math.max(now, ticket.updatedAt + 1);
     const newId = crypto.randomUUID();
     ticket.updatedAt = stamp;
     ticket.assignedTo = backup;
-    ticket.handoff = {id:newId, fromAgent:old.fromAgent, toAgent:backup, createdAt:stamp,
-      state:"pending", acceptDueAt:stamp + (ticket.demoSla ? 60000 : 1800000)};
-    db.messages.push({id:newId, ticketId:ticket.id, createdAt:stamp, sender:"system", internal:true,
-      kind:"handoff_backup_activated", previousHandoffId:old.id, fromAgent:old.fromAgent, previousAgent:old.toAgent,
-      toAgent:backup, processedBy:"local", text:backup + " was assigned automatically after " + old.toAgent + " missed the acceptance deadline."});
-    db.audit.unshift({action:"Backup assigned · " + ticket.id + " · " + backup, user:"System", createdAt:stamp,
-      time:new Date(stamp).toLocaleString(), changes:{assignedTo:[old.toAgent,backup]}});
+    ticket.handoff = {
+      id: newId,
+      fromAgent: old.fromAgent,
+      toAgent: backup,
+      createdAt: stamp,
+      state: "pending",
+      acceptDueAt: stamp + (ticket.demoSla ? 60000 : 1800000),
+    };
+    db.messages.push({
+      id: newId,
+      ticketId: ticket.id,
+      createdAt: stamp,
+      sender: "system",
+      internal: true,
+      kind: "handoff_backup_activated",
+      previousHandoffId: old.id,
+      fromAgent: old.fromAgent,
+      previousAgent: old.toAgent,
+      toAgent: backup,
+      processedBy: "local",
+      text:
+        backup +
+        " was assigned automatically after " +
+        old.toAgent +
+        " missed the acceptance deadline.",
+    });
+    db.audit.unshift({
+      action: "Backup assigned · " + ticket.id + " · " + backup,
+      user: "System",
+      createdAt: stamp,
+      time: new Date(stamp).toLocaleString(),
+      changes: { assignedTo: [old.toAgent, backup] },
+    });
     changed = true;
   }
   return changed;
@@ -201,6 +276,27 @@ function reconcileTransactions(before: any, after: any) {
 }
 const money = (n: number) => "₹" + Number(n).toLocaleString("en-IN"),
   sum = (a: any[]) => a.reduce((s, x) => s + x.amount, 0);
+
+// Keep the original demo times with their payments as new receipts come in.
+const sampleTimes: Record<string, string> = {
+  TX9301: "11:18 am",
+  TX9300: "11:15 am",
+  TX9299: "11:02 am",
+  TX9298: "10:57 am",
+};
+type Receipt = { id: string; clock?: string; createdAt: string };
+function paymentLabel(x: Receipt) {
+  return x.createdAt === date()
+    ? x.clock || sampleTimes[x.id] || x.createdAt
+    : x.createdAt;
+}
+
+// Same-day receipts use sequential demo IDs or base-36 timestamps from id().
+const paymentOrder = (id: string) => parseInt(id.replace(/^TX/, ""), 36) || 0;
+const newestPaymentFirst = (a: Receipt, b: Receipt) =>
+  b.createdAt.localeCompare(a.createdAt) ||
+  paymentOrder(b.id) - paymentOrder(a.id);
+
 const names: any = {
   paymentmix: "Payment mix",
   more: "More",
@@ -236,79 +332,22 @@ const icons: any = {
   savings: PiggyBank,
   transactions: ArrowDownLeft,
 };
-function CounterPlain({ n }: any) {
-  let [v, set] = useState(0);
-  useEffect(() => {
-    let a = 0,
-      h = setInterval(() => {
-        a++;
-        set(Math.round(n * (1 - (1 - a / 18) ** 3)));
-        if (a === 18) clearInterval(h);
-      }, 24);
-    return () => clearInterval(h);
-  }, [n]);
-  return <>{v.toLocaleString("en-IN")}</>;
-}
 function Avatar() {
   return (
     <span className="avatar">
-      <video muted autoPlay loop playsInline src={clip} aria-hidden="true" />
+      <Orb />
+      <video
+        muted
+        autoPlay={!reducedMotion()}
+        loop
+        playsInline
+        src={clip}
+        aria-hidden="true"
+      />
     </span>
   );
 }
-function Brand() {
-  return (
-    <div className="identity">
-      <img src={logo} alt="Saathi" />
-      <small>by Paytm (Prototype)</small>
-    </div>
-  );
-}
-function Art() {
-  return (
-    <svg viewBox="0 0 340 245" aria-hidden="true" className="art">
-      <circle cx="170" cy="136" r="106" fill="#c6f2ff" />
-      <path fill="#a7e6ff" d="M12 214v-78h24v-30h32v108h205V89h28v59h25v66" />
-      <ellipse cx="168" cy="218" rx="154" ry="10" fill="#89daf7" />
-      <rect x="78" y="80" width="184" height="136" rx="8" fill="white" />
-      <rect x="94" y="121" width="77" height="76" rx="5" fill="#a2e8ff" />
-      <path d="M106 174l36-41m-20 48 36-41" stroke="white" strokeWidth="6" />
-      <rect x="183" y="121" width="60" height="95" rx="4" fill="#002970" />
-      <path d="M194 175h6" stroke="white" strokeWidth="5" />
-      {Array.from({ length: 7 }, (_, i) => (
-        <path
-          key={i}
-          d={
-            "M" +
-            (86 + 24 * i) +
-            " 59h24L" +
-            (95 + 30 * i) +
-            " 97a15 15 0 0 1-30 0Z"
-          }
-          fill={i % 2 ? "#fff" : "#00b9f1"}
-        />
-      ))}
-      <rect x="83" y="46" width="174" height="20" rx="8" fill="#002970" />
-      <g transform="translate(223 106) rotate(9)">
-        <rect width="71" height="112" rx="13" fill="#002970" />
-        <rect x="5" y="6" width="61" height="99" rx="10" fill="white" />
-        <circle cx="35" cy="50" r="22" fill="#1DB954" />
-        <path d="M24 50l8 8 15-17" fill="none" stroke="white" strokeWidth="5" />
-        <path d="M20 85h30" stroke="#00b9f1" strokeWidth="5" />
-      </g>
-      <circle cx="67" cy="163" r="29" fill="#ffbf40" />
-      <text x="55" y="176" fontSize="36" fontWeight="bold" fill="#002970">
-        ₹
-      </text>
-      <path
-        d="M271 30v24m-12-12h24M47 65v16m-8-8h16"
-        stroke="#00b9f1"
-        strokeWidth="5"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
+
 let timer: any;
 function App() {
   const localDB = useDB(),
@@ -323,7 +362,11 @@ function App() {
     go = (s: string) => {
       modal(null);
       if (!judgeMode && sharedRole === "merchant" && /^ops(?:\/|$)/.test(s)) {
-        window.open(operationsURL + (s === "ops" ? "" : "#/" + s), "_blank", "noopener");
+        window.open(
+          operationsURL + (s === "ops" ? "" : "#/" + s),
+          "_blank",
+          "noopener",
+        );
         return;
       }
       if (!judgeMode && sharedRole === "ops" && p === "ops" && s === "home") {
@@ -332,10 +375,39 @@ function App() {
       }
       if (path !== "/" + s) nav("/" + s, { state: { from: path } });
     };
+  const [theme, setTheme] = useState(() =>
+    localStorage.getItem("saathi-appearance") === "dark" ? "dark" : "light",
+  );
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    if (window.parent !== window)
+      window.parent.postMessage(
+        { saathiTheme: theme, saathiPage: p },
+        location.origin === "null" ? "*" : location.origin,
+      );
+  }, [theme, p]);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === "saathi-appearance")
+        setTheme(event.newValue === "dark" ? "dark" : "light");
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  function switchTheme() {
+    const next = theme === "light" ? "dark" : "light";
+    setTheme(next);
+    localStorage.setItem("saathi-appearance", next);
+  }
   const [sheet, modal] = useState<any>(null),
     [toast, msg] = useState(""),
     [demo, toggle] = useState(false),
-    [auth, setAuth] = useState(() => judgeMode || sessionStorage.getItem("saathi-operator-session") === "demo"),
+    [auth, setAuth] = useState(
+      () =>
+        judgeMode ||
+        sessionStorage.getItem("saathi-operator-session") === "demo",
+    ),
     [step, next] = useState(0),
     [loading, load] = useState(false),
     [thinking, think] = useState(false),
@@ -351,33 +423,65 @@ function App() {
     }
   }
   const ops = p === "ops" && auth,
-    role = judgeMode ? null : sharedRole === "ops" ? (ops ? "ops" : null) : sharedRole,
-    shared = useSharedTickets(role, p === "ops" || ["home","tickets","settlements","saathi","records"].includes(p), ["home","saathi","records"].includes(p)),
+    role = judgeMode
+      ? null
+      : sharedRole === "ops"
+        ? ops
+          ? "ops"
+          : null
+        : sharedRole,
+    shared = useSharedTickets(
+      role,
+      p === "ops" ||
+        ["home", "tickets", "settlements", "saathi", "records"].includes(p),
+      ["home", "saathi", "records"].includes(p),
+    ),
     db = withSharedTickets(localDB, shared.inbox, role),
     say = (s = "Done") => {
       msg(t(s));
       clearTimeout(timer);
       timer = setTimeout(() => msg(""), 2400);
     };
-  const syncNotice = role && <div className="ticket-sync" role="status">
-    <span>{t(shared.error || (shared.ready ? "Shared demo tickets" : "Loading shared tickets…"))}</span>
-    <button type="button" onClick={() => void shared.refresh()}>{t("Refresh")}</button>
-  </div>;
+  const syncNotice = role && (
+    <div className="ticket-sync" role="status">
+      <span>
+        {t(
+          shared.error ||
+            (shared.ready ? "Shared demo tickets" : "Loading shared tickets…"),
+        )}
+      </span>
+      <button type="button" onClick={() => void shared.refresh()}>
+        {t("Refresh")}
+      </button>
+    </div>
+  );
   useEffect(() => {
     if (!judgeMode && sharedRole === "merchant" && p === "ops")
-      window.location.replace(operationsURL + (path === "/ops" ? "" : "#" + path));
-  },[path,p]);
-  const nextLocalBackup = localDB.tickets.reduce((next:number, ticket:any)=>Math.min(next,localBackupDeadline(ticket)),Infinity);
-  useEffect(()=>{
+      window.location.replace(
+        operationsURL + (path === "/ops" ? "" : "#" + path),
+      );
+  }, [path, p]);
+  const nextLocalBackup = localDB.tickets.reduce(
+    (next: number, ticket: any) => Math.min(next, localBackupDeadline(ticket)),
+    Infinity,
+  );
+  useEffect(() => {
     if (!Number.isFinite(nextLocalBackup)) return;
-    const reconcile = ()=>void navigator.locks.request(key, ()=>{
-      const latest = read();
-      if (activateLocalBackups(latest)) persist(latest);
-    });
-    const timer = window.setTimeout(reconcile, Math.max(1,nextLocalBackup - Date.now() + 1));
-    window.addEventListener("focus",reconcile);
-    return ()=>{window.clearTimeout(timer);window.removeEventListener("focus",reconcile);};
-  },[nextLocalBackup]);
+    const reconcile = () =>
+      void navigator.locks.request(key, () => {
+        const latest = read();
+        if (activateLocalBackups(latest)) persist(latest);
+      });
+    const timer = window.setTimeout(
+      reconcile,
+      Math.max(1, nextLocalBackup - Date.now() + 1),
+    );
+    window.addEventListener("focus", reconcile);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", reconcile);
+    };
+  }, [nextLocalBackup]);
   function write(action: string, fn: (d: any) => void, silent = false) {
     const commit = () => {
       const before = read();
@@ -401,18 +505,20 @@ function App() {
         ) {
           let a = before[k],
             b = d[k];
-          changes[k] = Array.isArray(b)
-            ? [
-                a.filter(
-                  (v: any, i: number) =>
-                    JSON.stringify(v) !== JSON.stringify(b[i]),
-                ),
-                b.filter(
-                  (v: any, i: number) =>
-                    JSON.stringify(v) !== JSON.stringify(a[i]),
-                ),
-              ]
-            : [a, b];
+          // A first demo order creates the list on accounts that have none yet.
+          changes[k] =
+            Array.isArray(a) && Array.isArray(b)
+              ? [
+                  a.filter(
+                    (v: any, i: number) =>
+                      JSON.stringify(v) !== JSON.stringify(b[i]),
+                  ),
+                  b.filter(
+                    (v: any, i: number) =>
+                      JSON.stringify(v) !== JSON.stringify(a[i]),
+                  ),
+                ]
+              : [a, b];
         }
       d.audit.unshift({
         action,
@@ -425,12 +531,10 @@ function App() {
       if (!silent) say();
       return true;
     };
-    return navigator.locks
-      .request(key, commit)
-      .catch((e) => {
-        say(e.message || "Check your details");
-        return false;
-      });
+    return navigator.locks.request(key, commit).catch((e) => {
+      say(e.message || "Check your details");
+      return false;
+    });
   }
   const setLang = (x: string) => {
     window.speechSynthesis?.cancel();
@@ -448,12 +552,16 @@ function App() {
   };
   useEffect(() => {
     document.documentElement.lang = l;
-    document.title = p === "ops" ? "Saathi Operations" : "Saathi by Paytm (Prototype)";
+    document.title =
+      p === "ops" ? "Saathi Operations" : "Saathi by Paytm (Prototype)";
   }, [l, p]);
   useEffect(() => {
     query("");
     filter({});
     reverse(false);
+    selectPaymentDate(null);
+    expand(false);
+    showFullDay(false);
     window.scrollTo(0, 0);
     modal(null);
     if (p === "onboarding") next(0);
@@ -594,60 +702,72 @@ function App() {
       ))}
     </select>
   );
-  const field = (
-    k: string,
-    v: any = "",
-    type: any = "text",
-    opts: any = {},
-  ) => (
-    <label key={k}>
-      {t(k)}
-      {Array.isArray(type as any) ? (
-        <select name={k} defaultValue={v}>
-          {(type as any).map((x: string) => (
-            <option key={x} value={x}>
-              {t(x)}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          name={k}
-          type={type}
-          required
-          defaultValue={v}
-          min={type === "number" ? 1 : undefined}
-          {...opts}
-        />
-      )}
-    </label>
-  );
+  const field = (k: string, v: any = "", type: any = "text", opts: any = {}) =>
+    opts.inputMode === "numeric" && type !== "number" ? (
+      <CodeField key={k} label={t(k)} name={k} type={type} options={opts} />
+    ) : (
+      <label key={k}>
+        {t(k)}
+        {Array.isArray(type as any) ? (
+          <select name={k} defaultValue={v} {...opts}>
+            {(type as any).map((x: string) => (
+              <option key={x} value={x}>
+                {t(x)}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            name={k}
+            type={type}
+            required
+            defaultValue={v}
+            min={type === "number" ? 1 : undefined}
+            {...opts}
+          />
+        )}
+      </label>
+    );
   function form(children: any, submit: any, label = "Save") {
     return (
       <form
+        className="dataForm"
         noValidate
         onSubmit={async (e) => {
           e.preventDefault();
           let f = e.currentTarget;
-          if (!f.checkValidity()) return say("Check your details");
+          if (!f.checkValidity()) {
+            f.classList.add("validated");
+            f.querySelector<HTMLElement>(":invalid")?.focus();
+            return say("Check your details");
+          }
           let v: any = Object.fromEntries(new FormData(f));
           for (let a of Array.from(f.querySelectorAll("input"))) {
             if (a.required && !a.value.trim()) return say("Check your details");
             if (a.type === "number") v[a.name] = +a.value;
           }
-          const button = f.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+          const button = f.querySelector<HTMLButtonElement>(
+            'button[type="submit"]',
+          )!;
           if (button.disabled) return;
           const issue = f.querySelector<HTMLElement>("[data-form-error]")!;
           issue.textContent = "";
           button.disabled = true;
-          try { await submit(v); }
-          catch (err) { issue.textContent = err instanceof Error ? err.message : t("Check your details"); }
-          finally { button.disabled = false; }
+          try {
+            await submit(v);
+          } catch (err) {
+            issue.textContent =
+              err instanceof Error ? err.message : t("Check your details");
+          } finally {
+            button.disabled = false;
+          }
         }}
       >
         {children}
         <small data-form-error="" role="alert" />
-        <button type="submit" className="primary">{t(label)}</button>
+        <button type="submit" className="primary">
+          {t(label)}
+        </button>
       </form>
     );
   }
@@ -673,9 +793,13 @@ function App() {
     k: any = title,
   ) => (
     <button key={k} className="row" onClick={fn}>
-      <i>
-        <I size={21} />
-      </i>
+      {I === UserRound ? (
+        <Initials name={title} />
+      ) : (
+        <i className="symbol">
+          <I size={20} />
+        </i>
+      )}
       <span className="grow">
         {title}
         <small>{sub}</small>
@@ -691,14 +815,19 @@ function App() {
       go("home");
     },
   ) => (
-    <center>
-      <Inbox size={42} />
-      <p>No results</p>
-      {btn("Home", fn)}
+    <center className="noResults">
+      <Inbox size={38} />
+      <p>{t("No results")}</p>
+      {btn("Home", fn, "link")}
     </center>
   );
-  const today = db.transactions.filter((x: any) => x.createdAt === date()),
-    paid = today.filter((x: any) => x.status === "Success"),
+  const todayDate = date(),
+    today = db.transactions.filter((x: any) => x.createdAt === todayDate),
+    successfulPayments = db.transactions
+      .filter((x: any) => x.status === "Success" && x.createdAt <= todayDate)
+      .sort(newestPaymentFirst),
+    recentPayments = successfulPayments.slice(0, 3),
+    paid = successfulPayments.filter((x: Receipt) => x.createdAt === todayDate),
     pending = today.filter((x: any) => x.status === "Pending"),
     total = sum(paid),
     yday = sum(
@@ -827,17 +956,15 @@ function App() {
   const details = form(
     <>
       {field("Name", u.name)}
-      <div
-        onChange={(e) => {
-          if (e.target instanceof HTMLSelectElement) chooseBusiness(e.target.value);
-        }}
-      >
-        {field("Business", u.businessType, [
-          "Shop",
-          "Service",
-          "Just paying bills",
-        ] as any)}
-      </div>
+      {field(
+        "Business",
+        u.businessType,
+        ["Shop", "Service", "Just paying bills"],
+        {
+          onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
+            chooseBusiness(e.currentTarget.value),
+        },
+      )}
       {chosenBusiness !== "Just paying bills" &&
         field("Store", u.store, "text", { required: false })}
       {field("City", u.city)}
@@ -876,10 +1003,19 @@ function App() {
       form(
         <>
           <h2>{t("Raise ticket")}</h2>
-          {role === "merchant" && <div className="ticket-disclosure">
-            <b>{[shop,city].filter(Boolean).join(" · ")}{s && " · " + money(Math.max(0,s.expected-s.net))}</b>
-            <small>{t("Raising this ticket shares the shop, city, amount and note with the public demo portal. Use sample details only.")}</small>
-          </div>}
+          {role === "merchant" && (
+            <div className="ticket-disclosure">
+              <b>
+                {[shop, city].filter(Boolean).join(" · ")}
+                {s && " · " + money(Math.max(0, s.expected - s.net))}
+              </b>
+              <small>
+                {t(
+                  "Raising this ticket shares the shop, city, amount and note with the public demo portal. Use sample details only.",
+                )}
+              </small>
+            </div>
+          )}
           {field("Reason", "", [
             "Amount short",
             "Deduction unclear",
@@ -887,18 +1023,37 @@ function App() {
             "Other",
           ] as any)}
           {field("Note", "", "text", { required: false, maxLength: 1200 })}
-          {role === "merchant" && <details className="ticket-demo-timing">
-            <summary>{t("Demo timing")}</summary>
-            <label><input type="checkbox" name="demoSla"/>{t("Use a 1-minute demo deadline")}</label>
-            <small>{t("The usual response deadline is 24 hours.")}</small>
-          </details>}
+          {role === "merchant" && (
+            <details className="ticket-demo-timing">
+              <summary>{t("Demo timing")}</summary>
+              <label>
+                <input type="checkbox" name="demoSla" />
+                {t("Use a 1-minute demo deadline")}
+              </label>
+              <small>{t("The usual response deadline is 24 hours.")}</small>
+            </details>
+          )}
         </>,
         async (v: any) => {
           if (role === "merchant") {
             const result = await shared.mutate("POST", {
-              action: "create", merchantId: "M0", merchant: shop, city,
-              reason: v.Reason, note: v.Note, demoSla: v.demoSla === "on",
-              settlement: s ? {id:s.id, date:s.date, expected:s.expected, net:s.net, gross:s.gross, status:s.status} : undefined,
+              action: "create",
+              merchantId: "M0",
+              merchant: shop,
+              city,
+              reason: v.Reason,
+              note: v.Note,
+              demoSla: v.demoSla === "on",
+              settlement: s
+                ? {
+                    id: s.id,
+                    date: s.date,
+                    expected: s.expected,
+                    net: s.net,
+                    gross: s.gross,
+                    status: s.status,
+                  }
+                : undefined,
             });
             if (result.ticketId) go("tickets/" + result.ticketId);
             return;
@@ -973,6 +1128,14 @@ function App() {
   }, [p, personal, db.pilot?.enabled, enrolled?.id, db.pilot?.offset]);
   const weekStart = date(-6),
     weekEnd = date();
+  const weekLabel = new Intl.DateTimeFormat((l === "mix" ? "en" : l) + "-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).formatRange(
+    new Date(weekStart + "T12:00:00"),
+    new Date(weekEnd + "T12:00:00"),
+  );
   const weekReceipts = db.transactions.filter(
     (x: any) =>
       x.merchantId === u.id &&
@@ -1202,7 +1365,8 @@ function App() {
     if (!chatLanguages.includes(l) && (topic || /[\u0980-\u0d7f]/u.test(s))) {
       return askLegacyLocale(s);
     }
-    const lang = topic && ["en", "hi", "mr"].includes(l) ? l : replyLanguage(s, l);
+    const lang =
+      topic && ["en", "hi", "mr"].includes(l) ? l : replyLanguage(s, l);
     const thread = db.activeThread || "original";
     const previous = historyItems[0];
     const resolved = resolveFollowup(s, topic || classifyIntent(s), previous);
@@ -1221,7 +1385,10 @@ function App() {
           });
           if (response.ok) {
             const model = await response.json();
-            if (localModelIntents.has(model.intent) && (intent === "unknown" || model.intent === intent)) {
+            if (
+              localModelIntents.has(model.intent) &&
+              (intent === "unknown" || model.intent === intent)
+            ) {
               intent = model.intent;
               engine = "qwen";
             }
@@ -1231,15 +1398,28 @@ function App() {
         }
       }
       let spoken = "";
-      await write("Saathi", (d) => {
-        const result = answerLive(d, resolved.question, intent, lang);
-        const answer = d.lengthMode === "Short" ? result.text.split("\n")[0] : result.text;
-        d.chat.unshift({
-          thread, s, contextQuestion: resolved.question, intent, answer,
-          language: lang, source: result.source, dest: result.path, engine,
-        });
-        if ((d.activeThread || "original") === thread && !d.mute) spoken = answer;
-      }, true);
+      await write(
+        "Saathi",
+        (d) => {
+          const result = answerLive(d, resolved.question, intent, lang);
+          const answer =
+            d.lengthMode === "Short" ? result.text.split("\n")[0] : result.text;
+          d.chat.unshift({
+            thread,
+            s,
+            contextQuestion: resolved.question,
+            intent,
+            answer,
+            language: lang,
+            source: result.source,
+            dest: result.path,
+            engine,
+          });
+          if ((d.activeThread || "original") === thread && !d.mute)
+            spoken = answer;
+        },
+        true,
+      );
       if (spoken && location.hash === "#/saathi") voice(spoken, false, lang);
     } finally {
       inFlight.current = false;
@@ -1274,7 +1454,9 @@ function App() {
           key={label}
           onClick={() => {
             window.scrollTo(0, 0);
-            label === "Weekly summary" ? go("summary") : ask(t(label), topicIntents[label]);
+            label === "Weekly summary"
+              ? go("summary")
+              : ask(t(label), topicIntents[label]);
           }}
         >
           <span>
@@ -1388,8 +1570,13 @@ function App() {
   function card(x: any, k: string) {
     let goal = k === "savings";
     return (
-      <section key={x.id}>
+      <section className={goal ? "goalCard" : "entryCard"} key={x.id}>
         <h3>
+          {goal && (
+            <i className="symbol">
+              <PiggyBank size={20} />
+            </i>
+          )}
           {t(x.name || x.item)}{" "}
           {goal ? null : badge(x.type === "Credit" ? "Due" : "Paid")}
         </h3>
@@ -1397,7 +1584,12 @@ function App() {
           {money(goal ? x.saved : x.amount)}{" "}
           {goal && <small>/ {money(x.target)}</small>}
         </h2>
-        {goal && <progress value={x.saved} max={x.target} />}
+        {goal && (
+          <div className="goalTrack">
+            <progress aria-label={t(x.name)} value={x.saved} max={x.target} />
+            <b>{Math.round((100 * x.saved) / Math.max(1, x.target))}%</b>
+          </div>
+        )}
         <small>
           {x.deadline || x.date} {x.note}
         </small>
@@ -1563,17 +1755,38 @@ function App() {
     if (rev) a.reverse();
     return (
       <>
-        <div className="flex gap-1 findbar">
-          <input
-            placeholder={t("Search")}
-            value={q}
-            onChange={(e) => query(e.target.value)}
-          />
+        <div className="findbar">
+          <label className="searchBox">
+            <Search size={17} />
+            <input
+              type="search"
+              placeholder={t("Search")}
+              aria-label={t("Search")}
+              value={q}
+              onChange={(e) => query(e.target.value)}
+            />
+          </label>
           {data[0]?.[by] && filterBy(data, by)}
-          {btn(rev ? "↑" : "↓", () => reverse(!rev), "sort")}
+          <button
+            type="button"
+            onClick={() => reverse(!rev)}
+            className="sort"
+            aria-label={rev ? "Sort ascending" : "Sort descending"}
+            aria-pressed={rev}
+          >
+            {rev ? (
+              <ArrowUpNarrowWide size={19} />
+            ) : (
+              <ArrowDownWideNarrow size={19} />
+            )}
+          </button>
         </div>
         {loading ? (
-          <div className="skeleton" />
+          <div className="skeleton" role="status" aria-label="Loading">
+            <i />
+            <i />
+            <i />
+          </div>
         ) : a.length ? (
           a.map(render)
         ) : (
@@ -1609,7 +1822,7 @@ function App() {
         onClick={() => (p === k ? window.scrollTo(0, 0) : go(k))}
       >
         <i>
-          <Icon size={23} />
+          <Icon size={22} strokeWidth={p === k ? 2.3 : 1.8} />
         </i>
         {t(names[k])}
       </button>
@@ -1624,17 +1837,19 @@ function App() {
   const shortcut = (label: string, Icon: any, fn: any) => (
     <button key={label} onClick={fn}>
       <i>
-        <Icon strokeWidth={1.6} />
+        <Icon strokeWidth={1.9} size={23} />
       </i>
       {t(label)}
     </button>
   );
   function qr() {
     modal(
-      <center>
-        <Brand />
+      <center className="qrSheet">
+        <img src={logo} alt="Saathi" />
         <h2>{u.store}</h2>
-        <QRCodeSVG value={"SAATHI-DEMO-ONLY-" + u.id} size={198} />
+        <div className="qrFrame">
+          <QRCodeSVG value={"SAATHI-DEMO-ONLY-" + u.id} size={198} />
+        </div>
         <p>Demo QR · No real payments</p>
         {btn("Request Money", request)}
       </center>,
@@ -1709,6 +1924,7 @@ function App() {
         onClick={() => (p === "savings" ? editor("savings") : go("savings"))}
       >
         <strong>{t("Save a little every week")}</strong>
+        <PiggyBank size={70} />
         <span>
           {t(p === "savings" ? "Add" : "Savings")} <ChevronRight size={15} />
         </span>
@@ -1737,7 +1953,11 @@ function App() {
               ))}
             </select>
           </label>
-          {localModelAvailable && field("Answer mode", db.mode || "Local AI", ["Local AI", "Instant"])}
+          {localModelAvailable &&
+            field("Answer mode", db.mode || "Local AI", [
+              "Local AI",
+              "Instant",
+            ])}
           <small>
             {localModelAvailable
               ? "Qwen 3 · Ollama · 127.0.0.1"
@@ -1788,14 +2008,14 @@ function App() {
   }
   const home = personal ? (
     <>
-      <section>
+      <section className="personalHello">
         <Avatar />
         <h2>
           {t("Hello")}, {u.name.split(" ")[0]}
         </h2>
         <small>{t("Demo money only")}</small>
       </section>
-      <section>
+      <section className="nextBill">
         <h3>{t(nextBill ? "Your next bill" : "All bills paid")}</h3>
         {nextBill && (
           <>
@@ -1837,8 +2057,7 @@ function App() {
     </>
   ) : (
     <div className="merchant">
-      <div className="bluePanel">
-        <div className="jaali" aria-hidden="true" />
+      <div className="salesArt">
         <button
           className="daily"
           onClick={() => {
@@ -1849,33 +2068,30 @@ function App() {
           }}
         >
           <span>
-            {t("Sales today")} <ChevronRight size={17} />
+            {t("Sales today")} <ChevronRight size={16} />
           </span>
           <b>
-            ₹<CounterPlain n={total} />
+            <Amount n={total} />
           </b>
           <small>
-            {paid.length} {t("Payments")} <i /> {pending.length} {t("Pending")}
+            <span>
+              <i />
+              {paymentCount(paid.length, t)}
+            </span>
+            <span>
+              <i />
+              {pending.length} {t("Pending")}
+            </span>
           </small>
         </button>
-        <button
-          className="speakNow"
-          onClick={() => {
-            go("saathi");
-            listen();
-          }}
-          aria-label={t("Ask Saathi")}
-        >
-          <Mic size={25} />
-        </button>
-        <div className="primaryActions">
-          {shortcut("Show QR", ScanQrCode, qr)}
-          {shortcut("Check deposit", ListChecks, () => go("settlements"))}
-          {shortcut("Send link", LinkIcon, request)}
-          {u.sales
-            ? shortcut("Payment mix", ChartPie, () => go("paymentmix"))
-            : shortcut("View report", ChartNoAxesCombined, () => go("summary"))}
-        </div>
+      </div>
+      <div className="primaryActions">
+        {shortcut("Show QR", ScanQrCode, qr)}
+        {shortcut("Check deposit", Landmark, () => go("settlements"))}
+        {shortcut("Send link", LinkIcon, request)}
+        {u.sales
+          ? shortcut("Payment mix", ChartPie, () => go("paymentmix"))
+          : shortcut("View report", ChartNoAxesCombined, () => go("summary"))}
       </div>
       <div className="receipts">
         <button className="receiptsTop" onClick={() => go("transactions")}>
@@ -1885,16 +2101,20 @@ function App() {
             <ChevronRight size={16} />
           </span>
         </button>
-        {paid.slice(0, 2).map((x: any, i: number) => (
+        {recentPayments.map((x: any) => (
           <button className="receiptLine" key={x.id} onClick={() => detail(x)}>
-            <i>
-              <ArrowDownLeft size={22} />
-            </i>
+            <Initials
+              name={
+                db.customers.find((c: any) => c.id === x.customerId)?.name ||
+                x.id
+              }
+              received
+            />
             <span>
               {db.customers.find((c: any) => c.id === x.customerId)?.name ||
                 x.id}
               <small>
-                {t(x.method)} · {x.clock || (i ? "11:15 am" : "11:18 am")}
+                {t(x.method)} · {paymentLabel(x)}
               </small>
             </span>
             <b>+{money(x.amount)}</b>
@@ -1929,7 +2149,9 @@ function App() {
           <div className="saathiband difference">
             <div>
               <button onClick={() => go("settlements/S0")}>
-                <Avatar />
+                <i>
+                  <Landmark size={18} />
+                </i>
                 <strong>
                   {money(bankGap)} {t("Settlement kam aaya")}
                 </strong>
@@ -1948,26 +2170,12 @@ function App() {
           ? shortcut("Credit", HandCoins, () => go("credit"))
           : shortcut("Tickets", Ticket, () => go("tickets"))}
         {shortcut("More", LayoutGrid, () => go("more"))}
-      </div>{" "}
-      {!attention &&
-        (!currentTicket ||
-          ["Closed", "Withdrawn"].includes(currentTicket.status)) && (
-          <button className="campaign" onClick={qr}>
-            <span className="campaignCopy">
-              <b>{t("campaignTitle")}</b>
-              <span>
-                <QrCode size={15} />
-                {t("showQR")}
-                <ChevronRight size={14} />
-              </span>
-            </span>
-          </button>
-        )}{" "}
+      </div>
       {(bills.length > 0 || savingGoal) && (
         <section className="overview">
           {row(
             t("Weekly summary"),
-            weekStart + " — " + weekEnd,
+            weekLabel,
             db.weekReviews?.[reviewKey] ? badge("Reviewed") : null,
             () => go("summary"),
             ChartColumn,
@@ -2081,7 +2289,11 @@ function App() {
           <h2>
             {t("Hello")}, {u.name.split(" ")[0]}!
           </h2>
-          <p>{chatLanguages.includes(l) ? t("Ask about the demo in English, Hindi or Marathi.") : t("What would you like to check?")}</p>
+          <p>
+            {chatLanguages.includes(l)
+              ? t("Ask about the demo in English, Hindi or Marathi.")
+              : t("What would you like to check?")}
+          </p>
         </div>
       )}
       {thinking && (
@@ -2093,19 +2305,34 @@ function App() {
         </div>
       )}
       {historyItems.map((m: any, i: number) => (
-          <div key={i}>
-            {m.s && <div className="bubble">{m.s}</div>}
-            <section className="answer">
-              <span lang={m.language}>{m.answer}</span>
-              <small>
-                {t("Source")} · {t(m.source)} · {m.engine ? t("Demo data") : (m.ai ? "Qwen 3" : "Demo")}
+        <div
+          className="exchange"
+          key={m.thread + "-" + (historyItems.length - i)}
+        >
+          {m.s && <div className="bubble">{m.s}</div>}
+          <section className="answer">
+            <Orb />
+            <div className="answerText" lang={m.language}>
+              {m.answer}
+            </div>
+            <small>
+              <span>
+                {t("Source")} · {t(m.source)}
+              </span>
+              <b>
+                {m.engine ? t("Demo data") : m.ai ? "Qwen 3" : "Demo"}
                 {m.engine === "qwen" && " · Qwen 3"}
-              </small>
-              {m.dest &&
-                btn(names[m.dest.split("/")[0]] || m.source, () => go(m.dest), "link")}
-            </section>
-          </div>
-        ))}
+              </b>
+            </small>
+            {m.dest &&
+              btn(
+                names[m.dest.split("/")[0]] || m.source,
+                () => go(m.dest),
+                "link",
+              )}
+          </section>
+        </div>
+      ))}
 
       {historyItems.length ? (
         <details className="otherTopics">
@@ -2173,7 +2400,7 @@ function App() {
     );
     return (
       <>
-        <section>
+        <section className="settlementSlip">
           <small>
             {x.id} · {x.date}
           </small>
@@ -2226,97 +2453,253 @@ function App() {
 
   const open = (x: any) => ["Received", "Checking"].includes(x.status),
     time = (n: number) => new Date(n).toLocaleString("en-IN");
-  async function change(x: any, status: string, text: string, patch: any = {}, internal = false, appendOnly = false, actor?: string) {
-    if (!ops && (internal || status === "Resolved" || Object.keys(patch).length)) return false;
+  async function change(
+    x: any,
+    status: string,
+    text: string,
+    patch: any = {},
+    internal = false,
+    appendOnly = false,
+    actor?: string,
+  ) {
+    if (
+      !ops &&
+      (internal || status === "Resolved" || Object.keys(patch).length)
+    )
+      return false;
     const escalateTo = patch.escalateTo;
     const redirectTo = patch.redirectHandoffTo;
     const accept = patch.acceptHandoff === true;
     if (isSharedTicket(x.id)) {
       try {
-        const target = appendOnly ? (shared.latest(x.id) || x) : x;
-        const request = {ticketId:x.id, expectedVersion:target.version, actor:ops ? actor : undefined};
-        if (accept) await shared.mutate("PATCH", {...request, action:"acceptHandoff"});
-        else if (redirectTo || escalateTo) await shared.mutate("PATCH", {...request, action:redirectTo ? "redirectHandoff" : "escalate",
-          assignedTo:redirectTo || escalateTo, reason:text, backupAgent:escalateTo ? patch.backupAgent : undefined});
-        else await shared.mutate("PATCH", {...request, status:appendOnly ? target.status : status, text, patch, internal, appendOnly});
+        const target = appendOnly ? shared.latest(x.id) || x : x;
+        const request = {
+          ticketId: x.id,
+          expectedVersion: target.version,
+          actor: ops ? actor : undefined,
+        };
+        if (accept)
+          await shared.mutate("PATCH", { ...request, action: "acceptHandoff" });
+        else if (redirectTo || escalateTo)
+          await shared.mutate("PATCH", {
+            ...request,
+            action: redirectTo ? "redirectHandoff" : "escalate",
+            assignedTo: redirectTo || escalateTo,
+            reason: text,
+            backupAgent: escalateTo ? patch.backupAgent : undefined,
+          });
+        else
+          await shared.mutate("PATCH", {
+            ...request,
+            status: appendOnly ? target.status : status,
+            text,
+            patch,
+            internal,
+            appendOnly,
+          });
         modal(null);
         return true;
       } catch (err) {
         if (ops) throw err;
-        say(err instanceof Error ? err.message : "Could not confirm the change. Please retry.");
+        say(
+          err instanceof Error
+            ? err.message
+            : "Could not confirm the change. Please retry.",
+        );
         return false;
       }
     }
-    const event = accept ? "Handoff accepted · " + x.id + " · " + actor :
-      redirectTo ? "Handoff reassigned · " + x.id + " · " + x.assignedTo + " → " + redirectTo :
-      escalateTo ? "Overdue escalation · " + x.id + " · " + (x.assignedTo || "Unassigned") + " → " + escalateTo :
-      patch.assignedTo ? "Assign ticket" : patch.refund !== undefined ? "Approve refund" :
-      internal ? "Internal ticket update" : status === x.status ? "Ticket reply" : status;
+    const event = accept
+      ? "Handoff accepted · " + x.id + " · " + actor
+      : redirectTo
+        ? "Handoff reassigned · " +
+          x.id +
+          " · " +
+          x.assignedTo +
+          " → " +
+          redirectTo
+        : escalateTo
+          ? "Overdue escalation · " +
+            x.id +
+            " · " +
+            (x.assignedTo || "Unassigned") +
+            " → " +
+            escalateTo
+          : patch.assignedTo
+            ? "Assign ticket"
+            : patch.refund !== undefined
+              ? "Approve refund"
+              : internal
+                ? "Internal ticket update"
+                : status === x.status
+                  ? "Ticket reply"
+                  : status;
     const ok = await write(event, (d) => {
       let y = d.tickets.find((a: any) => a.id === x.id);
       if (!y || y.status !== x.status || y.updatedAt !== x.updatedAt)
         throw Error("Ticket changed. Review the latest status.");
       const handoff = y.handoff;
       if (accept) {
-        if (!open(y) || handoff?.state !== "pending") throw Error("This ticket has no handoff awaiting acceptance.");
-        if (actor !== handoff.toAgent || actor !== y.assignedTo) throw Error("Only the receiving agent can accept this handoff.");
+        if (!open(y) || handoff?.state !== "pending")
+          throw Error("This ticket has no handoff awaiting acceptance.");
+        if (actor !== handoff.toAgent || actor !== y.assignedTo)
+          throw Error("Only the receiving agent can accept this handoff.");
         y.updatedAt = Math.max(Date.now(), y.updatedAt + 1);
         handoff.state = "accepted";
         handoff.acceptedAt = y.updatedAt;
-        d.messages.push({id:id(), ticketId:y.id, createdAt:y.updatedAt, internal:true, sender:"support", kind:"handoff_accepted",
-          handoffId:handoff.id, fromAgent:handoff.fromAgent, toAgent:actor, text:actor + " accepted the handoff from " + handoff.fromAgent + "."});
+        d.messages.push({
+          id: id(),
+          ticketId: y.id,
+          createdAt: y.updatedAt,
+          internal: true,
+          sender: "support",
+          kind: "handoff_accepted",
+          handoffId: handoff.id,
+          fromAgent: handoff.fromAgent,
+          toAgent: actor,
+          text: actor + " accepted the handoff from " + handoff.fromAgent + ".",
+        });
         return;
       }
       if (!redirectTo && ops && handoff && open(y)) {
-        if (handoff.state !== "accepted") throw Error("The receiving agent must accept this handoff first.");
-        if (actor !== y.assignedTo) throw Error("Only the assigned agent can update this handed-off ticket.");
-        if (patch.assignedTo !== undefined) throw Error("To move this case again, escalate it to another agent.");
+        if (handoff.state !== "accepted")
+          throw Error("The receiving agent must accept this handoff first.");
+        if (actor !== y.assignedTo)
+          throw Error(
+            "Only the assigned agent can update this handed-off ticket.",
+          );
+        if (patch.assignedTo !== undefined)
+          throw Error("To move this case again, escalate it to another agent.");
       }
       if (redirectTo || escalateTo) {
         const next = redirectTo || escalateTo;
         const acceptanceWindow = y.demoSla ? 60000 : 1800000;
         if (redirectTo) {
-          if (!open(y) || handoff?.state !== "pending" || y.assignedTo !== handoff.toAgent)
+          if (
+            !open(y) ||
+            handoff?.state !== "pending" ||
+            y.assignedTo !== handoff.toAgent
+          )
             throw Error("This handoff is no longer awaiting acceptance.");
-          if (!actor || actor !== handoff.fromAgent) throw Error("Only the sending agent can reassign this handoff.");
-          if (!(Date.now() >= (handoff.acceptDueAt ?? handoff.createdAt + acceptanceWindow)))
+          if (!actor || actor !== handoff.fromAgent)
+            throw Error("Only the sending agent can reassign this handoff.");
+          if (
+            !(
+              Date.now() >=
+              (handoff.acceptDueAt ?? handoff.createdAt + acceptanceWindow)
+            )
+          )
             throw Error("The acceptance deadline has not passed.");
         } else {
-          if (!open(y) || !Number.isFinite(y.slaDueAt) || y.slaDueAt >= Date.now())
-            throw Error("Only open tickets past their response deadline can be escalated.");
-          if (!actor || actor !== y.assignedTo) throw Error("Only the assigned agent can escalate this ticket.");
+          if (
+            !open(y) ||
+            !Number.isFinite(y.slaDueAt) ||
+            y.slaDueAt >= Date.now()
+          )
+            throw Error(
+              "Only open tickets past their response deadline can be escalated.",
+            );
+          if (!actor || actor !== y.assignedTo)
+            throw Error("Only the assigned agent can escalate this ticket.");
         }
-        if (!d.agents.some((agent:any)=>agent.name === next) || y.assignedTo === next || actor === next)
+        if (
+          !d.agents.some((agent: any) => agent.name === next) ||
+          y.assignedTo === next ||
+          actor === next
+        )
           throw Error("Choose a different receiving agent.");
         const backupAgent = escalateTo ? patch.backupAgent : undefined;
-        if (backupAgent !== undefined && (backupAgent === actor || backupAgent === next || !d.agents.some((a:any)=>a.name === backupAgent)))
-          throw Error("Choose a backup agent other than the sender and recipient.");
+        if (
+          backupAgent !== undefined &&
+          (backupAgent === actor ||
+            backupAgent === next ||
+            !d.agents.some((a: any) => a.name === backupAgent))
+        )
+          throw Error(
+            "Choose a backup agent other than the sender and recipient.",
+          );
         const reason = text.trim();
-        if (!reason || reason.length > 400) throw Error("Enter a handoff reason of up to 400 characters.");
+        if (!reason || reason.length > 400)
+          throw Error("Enter a handoff reason of up to 400 characters.");
         y.assignedTo = next;
         y.priority = "High";
         y.updatedAt = Math.max(Date.now(), y.updatedAt + 1);
-        y.handoff = {id:crypto.randomUUID(), state:"pending", fromAgent:actor, toAgent:next, createdAt:y.updatedAt,
-          acceptDueAt:y.updatedAt + acceptanceWindow, ...(backupAgent ? {backupAgent} : {})};
-        d.messages.push({id:y.handoff.id, ticketId:y.id, createdAt:y.updatedAt, internal:true, sender:"support",
-          kind:redirectTo ? "handoff_redirected" : "escalation", fromAgent:actor, toAgent:next, reason,
-          ...(redirectTo ? {previousHandoffId:handoff.id,previousAgent:handoff.toAgent} : {}),
-          text:redirectTo ? actor + " reassigned the unaccepted handoff from " + handoff.toAgent + " to " + next + ". " + reason
-            : "Overdue escalation · " + actor + " → " + next + " · " + reason});
+        y.handoff = {
+          id: crypto.randomUUID(),
+          state: "pending",
+          fromAgent: actor,
+          toAgent: next,
+          createdAt: y.updatedAt,
+          acceptDueAt: y.updatedAt + acceptanceWindow,
+          ...(backupAgent ? { backupAgent } : {}),
+        };
+        d.messages.push({
+          id: y.handoff.id,
+          ticketId: y.id,
+          createdAt: y.updatedAt,
+          internal: true,
+          sender: "support",
+          kind: redirectTo ? "handoff_redirected" : "escalation",
+          fromAgent: actor,
+          toAgent: next,
+          reason,
+          ...(redirectTo
+            ? { previousHandoffId: handoff.id, previousAgent: handoff.toAgent }
+            : {}),
+          text: redirectTo
+            ? actor +
+              " reassigned the unaccepted handoff from " +
+              handoff.toAgent +
+              " to " +
+              next +
+              ". " +
+              reason
+            : "Overdue escalation · " + actor + " → " + next + " · " + reason,
+        });
         return;
       }
-      const settlement = d.settlements.find((s: any) => s.id === y.settlementId && (s.merchantId || "M0") === y.merchantId);
-      if (patch.assignedTo && !d.agents.some((a: any) => a.name === patch.assignedTo)) throw Error("Choose an available agent.");
-      if (patch.refund !== undefined && (!open(y) || !settlement || !Number.isFinite(patch.refund) || patch.refund <= 0 || patch.refund > y.amount || y.adjusted))
+      const settlement = d.settlements.find(
+        (s: any) =>
+          s.id === y.settlementId && (s.merchantId || "M0") === y.merchantId,
+      );
+      if (
+        patch.assignedTo &&
+        !d.agents.some((a: any) => a.name === patch.assignedTo)
+      )
+        throw Error("Choose an available agent.");
+      if (
+        patch.refund !== undefined &&
+        (!open(y) ||
+          !settlement ||
+          !Number.isFinite(patch.refund) ||
+          patch.refund <= 0 ||
+          patch.refund > y.amount ||
+          y.adjusted)
+      )
         throw Error("Review the ticket amount and linked settlement.");
-      if (status === "Resolved" && x.status !== status && y.refund && !y.adjusted) {
-        if (!settlement || !Number.isFinite(y.refund) || y.refund <= 0 || y.refund > y.amount) throw Error("Review the approved refund and linked settlement.");
+      if (
+        status === "Resolved" &&
+        x.status !== status &&
+        y.refund &&
+        !y.adjusted
+      ) {
+        if (
+          !settlement ||
+          !Number.isFinite(y.refund) ||
+          y.refund <= 0 ||
+          y.refund > y.amount
+        )
+          throw Error("Review the approved refund and linked settlement.");
         settlement.net += y.refund;
         settlement.adjustment = (settlement.adjustment || 0) + y.refund;
         y.adjusted = y.refund;
       }
-      Object.assign(y, patch, { status, updatedAt: Math.max(Date.now(),y.updatedAt + 1) });
-      if (status === "Withdrawn" && handoff?.state === "pending") delete y.handoff;
+      Object.assign(y, patch, {
+        status,
+        updatedAt: Math.max(Date.now(), y.updatedAt + 1),
+      });
+      if (status === "Withdrawn" && handoff?.state === "pending")
+        delete y.handoff;
       d.messages.push({
         ticketId: x.id,
         id: id(),
@@ -2363,14 +2746,16 @@ function App() {
               x,
               k === "Resolve" ? "Resolved" : x.status,
               (v.Reason || k) + " · " + v.Note,
-              {}, false, k === "Reply" || k === "Note",
+              {},
+              false,
+              k === "Reply" || k === "Note",
             ),
           k,
         ),
       );
     return (
       <>
-        <section>
+        <section className="ticketSummary">
           <h2>
             {x.id} {badge(x.status)}
           </h2>
@@ -2378,16 +2763,20 @@ function App() {
             {t(x.reason)} · {money(x.amount)}
           </p>
           {x.note}
-          {isSharedTicket(x.id) && x.refund > 0 && <p><b>{money(x.refund)}</b> · {t(x.adjusted ? "Credited to demo settlement" : "Refund approved")}</p>}
-          <progress
-            max={3}
-            value={
-              x.status === "Received" ? 1 : x.status === "Checking" ? 2 : 3
+          {isSharedTicket(x.id) && x.refund > 0 && (
+            <p>
+              <b>{money(x.refund)}</b> ·{" "}
+              {t(
+                x.adjusted ? "Credited to demo settlement" : "Refund approved",
+              )}
+            </p>
+          )}
+          <Steps
+            labels={["Received", "Checking", "Resolved"].map(t)}
+            index={
+              x.status === "Received" ? 0 : x.status === "Checking" ? 1 : 2
             }
           />
-          <small>
-            {t("Received")} → {t("Checking")} → {t("Resolved")}
-          </small>
           <p>{time(x.createdAt)}</p>
           <details>
             <summary>
@@ -2396,7 +2785,11 @@ function App() {
             <small>
               {x.settlementId}{" "}
               {db.transactions
-                .filter((v: any) => v.settlementId === x.settlementId && v.merchantId === x.merchantId)
+                .filter(
+                  (v: any) =>
+                    v.settlementId === x.settlementId &&
+                    v.merchantId === x.merchantId,
+                )
                 .map(
                   (v: any) =>
                     v.id +
@@ -2406,7 +2799,7 @@ function App() {
             </small>
           </details>
         </section>
-        <section>
+        <section className="ticketThread">
           {db.messages
             .filter((v: any) => v.ticketId === x.id && !v.internal)
             .map((v: any, i: number) => (
@@ -2527,9 +2920,9 @@ function App() {
           (v: any) => {
             if (v.saved > v.target) return say("Check your details");
             if (entity === "messages" && isSharedTicket(v.ticketId)) {
-              const ticket = mine.find((x:any) => x.id === v.ticketId);
+              const ticket = mine.find((x: any) => x.id === v.ticketId);
               if (!ticket || !open(ticket)) return say("Check your details");
-              return change(ticket,ticket.status,v.text,{},false,true);
+              return change(ticket, ticket.status, v.text, {}, false, true);
             }
             if (entity === "settlements") {
               v.expected = v.gross;
@@ -2540,7 +2933,8 @@ function App() {
                 v.refunds -
                 v.chargebacks -
                 v.holds +
-                (localDB.settlements.find((s:any) => s.id === existing?.id)?.adjustment || 0);
+                (localDB.settlements.find((s: any) => s.id === existing?.id)
+                  ?.adjustment || 0);
               if (v.net < 0) return say("Check your details");
             }
             if (!existing && entity === "users")
@@ -2589,9 +2983,15 @@ function App() {
         {btn("Add", () => createRecord())}
         <section>
           {listing(
-            entity === "tickets" ? mine : entity === "messages"
-              ? db.messages.filter((m: any) => !m.internal && mine.some((ticket: any) => ticket.id === m.ticketId))
-              : db[entity],
+            entity === "tickets"
+              ? mine
+              : entity === "messages"
+                ? db.messages.filter(
+                    (m: any) =>
+                      !m.internal &&
+                      mine.some((ticket: any) => ticket.id === m.ticketId),
+                  )
+                : db[entity],
             (x: any) =>
               row(
                 x.name || x.provider || x.item || x.id,
@@ -2608,9 +3008,17 @@ function App() {
                               {t(k)} · {String(x[k] ?? "")}
                             </p>
                           ))}
-                          {entity !== "tickets" && !(entity === "messages" && isSharedTicket(x.ticketId)) &&
+                          {entity !== "tickets" &&
+                            !(
+                              entity === "messages" &&
+                              isSharedTicket(x.ticketId)
+                            ) &&
                             btn("Edit", () => createRecord(x))}
-                          {entity !== "tickets" && !(entity === "messages" && isSharedTicket(x.ticketId)) &&
+                          {entity !== "tickets" &&
+                            !(
+                              entity === "messages" &&
+                              isSharedTicket(x.ticketId)
+                            ) &&
                             btn(
                               "Delete",
                               () => {
@@ -2666,7 +3074,7 @@ function App() {
   }
 
   const tabs = (
-    <div className="tabs">
+    <div className="tabs" data-second={p === "settlements"}>
       {btn(
         "Payments",
         () => go("transactions"),
@@ -2681,7 +3089,57 @@ function App() {
   );
 
   const [receipt, showReceipt] = useState<any>(null),
-    [expanded, expand] = useState(false);
+    [expanded, expand] = useState(false),
+    [fullDay, showFullDay] = useState(false),
+    [paymentDate, selectPaymentDate] = useState<string | null>(null);
+  const selectedDate = u.sales && paymentDate ? paymentDate : todayDate;
+  const merchantPayments =
+    p === "transactions"
+      ? successfulPayments.filter((x: any) => x.merchantId === u.id)
+      : [];
+  const dailyPayments = merchantPayments.filter(
+    (x: Receipt) => x.createdAt === selectedDate,
+  );
+  function changeDay(day: string) {
+    selectPaymentDate(day === todayDate ? null : day);
+    showFullDay(false);
+    expand(false);
+    query("");
+    filter({});
+    reverse(false);
+  }
+  const currentBank =
+    demoBanks.find((bank) => bank.id === u.depositBank) ?? demoBanks[0];
+  const bankButton = (
+    <button
+      className="shop"
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={
+        t("Change bank account") +
+        " · " +
+        u.store +
+        " · " +
+        currentBank.name +
+        " •••• " +
+        currentBank.last4
+      }
+      onClick={() => modal("change-bank")}
+    >
+      <i className="bankGlyph">
+        <Landmark size={20} />
+      </i>
+      <span>
+        {u.store || u.name}
+        <small>
+          {currentBank.name} •••• {currentBank.last4}
+        </small>
+      </span>
+      <em>
+        {t("Change")} <ChevronRight size={15} />
+      </em>
+    </button>
+  );
   function receive() {
     const x = {
       id: "TX" + id(),
@@ -2748,28 +3206,20 @@ function App() {
         btn("Consent", () => go("profile"))
       ) : (
         <>
-          <section>
-            <small>
-              {weekStart} — {weekEnd}
-            </small>
-            <h2>{t("Payment mix")}</h2>
-            <b>{money(volume)}</b> · {weekReceipts.length} {t("Payments")}
-            {methods.map((m) => (
-              <div key={m.name} className="methodRow">
-                <p>
-                  <b>{t(m.name)}</b>
-                  <span>
-                    {money(m.amount)} · {m.share}%
-                  </span>
-                </p>
-                <progress value={m.share} max={100} />
-                <small>
-                  {m.count} {t("Payments")}
-                </small>
-              </div>
-            ))}
+          <section className="mixPanel">
+            <small>{weekLabel}</small>
+            <MixChart
+              methods={methods}
+              count={weekReceipts.length}
+              volume={volume}
+              t={t}
+              money={money}
+            />
           </section>
-          <section>
+          <section className="feePanel">
+            <i className="symbol">
+              <Landmark size={19} />
+            </i>
             <h3>{t("Fees on deposits")}</h3>
             <p>
               MDR ·{" "}
@@ -2778,11 +3228,12 @@ function App() {
               )}
             </p>
             <small>
-              {t("Deposit dates")} · {weekStart} — {weekEnd}
+              {t("Deposit dates")} · {weekLabel}
             </small>
             {btn("Check deposit", () => go("settlements"), "link")}
           </section>
-          <section>
+          <section className="collectPanel">
+            <i className="symbol">{service ? <LinkIcon /> : <ScanQrCode />}</i>
             <small>{t(u.businessType)}</small>
             <h3>
               {t(
@@ -2829,43 +3280,35 @@ function App() {
         {btn("Payments", () => go("transactions"))}
       </section>
     ),
+    intro: (
+      <Launch
+        locale={l}
+        languages={lang}
+        t={t}
+        onFinish={() => nav("/home", { replace: true })}
+      />
+    ),
     splash: (
-      <div className="welcome">
-        <div className="flex justify-between items-center">
-          <Brand />
-          {lang}
-        </div>
-        <div>
-          <Art />
-          <h1>{t("Hello")}!</h1>
-          <h2>
-            {l === "hi"
-              ? "पैसों का आपका साथी"
-              : l === "mr"
-                ? "पैशांचा तुमचा साथी"
-                : "Your money companion"}
-          </h2>
-          <p>
-            {t("Sales today")} · {t("Khata")} · {t("Bills")}
-          </p>
-        </div>
-        <div>
-          {btn("Start", () => go("language"))}
-          <small>Demo only · No real payments</small>
-        </div>
-      </div>
+      <Launch
+        locale={l}
+        languages={lang}
+        t={t}
+        onFinish={() => go("language")}
+      />
     ),
     language: (
       <>
         <h2>{t("Choose your language")}</h2>
-        <div className="grid grid-cols-2 gap-2 my-4">
+        <div className="languageGrid">
           {Object.keys(langs).map((k) => (
             <button
               className={"language " + (l === k ? "chosen" : "")}
+              aria-pressed={l === k}
               key={k}
               onClick={() => setLang(k)}
             >
               {langs[k]}
+              {k === l ? <Check size={17} /> : null}
             </button>
           ))}
         </div>
@@ -2875,8 +3318,11 @@ function App() {
     ),
     onboarding: (
       <>
-        <progress max={3} value={step + 1} />
-        <section>
+        <Steps
+          index={step}
+          labels={["Phone", "Your details", "Consent"].map(t)}
+        />
+        <section key={step}>
           <h2>
             {step + 1}/3 · {t(["Phone", "Your details", "Consent"][step])}
           </h2>
@@ -2909,54 +3355,81 @@ function App() {
     home,
     saathi: chat,
     transactions: (
-      <section>
+      <section className="activityList">
         {tabs}
-        <button className="shop" onClick={() => go("profile")}>
-          <Store size={23} />
-          <span>
-            {u.store}
-            <small>Bank •••• 2345</small>
-          </span>
-          <ChevronRight size={17} />
-        </button>
-        <div className="totals">
-          <span>
-            {t("Today")} · {t("Payments")}
-            <b>{paid.length}</b>
-          </span>
-          <span>
-            {t("Received")}
-            <b>{money(total)}</b>
-          </span>
+        {bankButton}
+        {p === "transactions" && (
+          <PaymentWeek
+            payments={merchantPayments}
+            today={todayDate}
+            selected={selectedDate}
+            onSelect={changeDay}
+            analytics={u.sales}
+            money={money}
+            locale={l}
+            t={t}
+          />
+        )}
+        <div className="receiptHeading">
+          <h3>{t(expanded ? "All transactions" : "Payments")}</h3>
+          <button
+            type="button"
+            className="link"
+            aria-expanded={expanded}
+            onClick={() => {
+              expand(!expanded);
+              query("");
+              filter({});
+              reverse(false);
+            }}
+          >
+            {t(expanded ? "Show less" : "View all")}
+            <ChevronDown size={15} />
+          </button>
         </div>
         {expanded ? (
           listing(db.transactions, tx)
         ) : (
           <>
-            {paid.slice(0, 4).map((x: any, i: number) => (
-              <button className="payline" key={x.id} onClick={() => detail(x)}>
-                <small>
-                  {x.clock ||
-                    ["11:18 am", "11:15 am", "11:02 am", "10:57 am"][i]}
-                </small>
-                <span>
-                  {db.customers.find((c: any) => c.id === x.customerId)?.name ||
-                    x.id}
-                </span>
-                <b>{money(x.amount)}</b>
-                <i>{t(x.method)}</i>
-              </button>
-            ))}
+            {!dailyPayments.length && (
+              <p className="noReceipts">{t("No payments this day")}</p>
+            )}
+            {(fullDay ? dailyPayments : dailyPayments.slice(0, 4)).map(
+              (x: any) => (
+                <button
+                  className="payline"
+                  key={x.id}
+                  onClick={() => detail(x)}
+                >
+                  <Initials
+                    name={
+                      db.customers.find((c: any) => c.id === x.customerId)
+                        ?.name || x.id
+                    }
+                    received
+                  />
+                  <small>{paymentLabel(x)}</small>
+                  <span>
+                    {db.customers.find((c: any) => c.id === x.customerId)
+                      ?.name || x.id}
+                  </span>
+                  <b>{money(x.amount)}</b>
+                  <i>{t(x.method)}</i>
+                </button>
+              ),
+            )}
+            {dailyPayments.length > 4 &&
+              btn(
+                fullDay ? "Show less" : "Show more",
+                () => showFullDay(!fullDay),
+                "link",
+              )}
           </>
-        )}
-        {btn(
-          expanded ? "Show less" : "Show more",
-          () => expand(!expanded),
-          "link",
         )}
         {u.offers && (
           <button className="feature reporting" onClick={() => go("credit")}>
             <strong>{t("Stock up for your shop")}</strong>
+            <Store size={63} />
             <span>
               {t("Credit")} <ChevronRight size={15} />
             </span>
@@ -2971,8 +3444,9 @@ function App() {
         empty()
       )
     ) : (
-      <section>
+      <section className="activityList">
         {tabs}
+        {bankButton}
         <h3>{t("Settlements")}</h3>
         <div className="summary">
           <span>
@@ -3007,8 +3481,12 @@ function App() {
       </section>
     ),
     tickets: rid ? (
-      role && isSharedTicket(rid) && !shared.ready && !mine.some((x:any) => x.id === rid)
-        ? null : panel(mine.find((x: any) => x.id === rid))
+      role &&
+      isSharedTicket(rid) &&
+      !shared.ready &&
+      !mine.some((x: any) => x.id === rid) ? null : (
+        panel(mine.find((x: any) => x.id === rid))
+      )
     ) : (
       <>
         {btn("Raise ticket", () => ticket())}
@@ -3028,9 +3506,14 @@ function App() {
     ),
     khata: customer ? (
       <>
-        <h2>
-          {customer.name} · {money(bal(customer))}
-        </h2>
+        <div className="customerHero">
+          <Initials name={customer.name} />
+          <h2>
+            {customer.name}
+            <small>{t("Outstanding")}</small>
+          </h2>
+          <b>{money(bal(customer))}</b>
+        </div>
         {btn("Add", () => editor("entries"))}
         {btn("Send reminder", () => reminder(customer), "link")}
         {listing(
@@ -3044,7 +3527,9 @@ function App() {
         <div className="ledgerTop">
           <div>
             {t("Outstanding")}
-            <b>{money(due.reduce((n: number, c: any) => n + bal(c), 0))}</b>
+            <b>
+              <Amount n={due.reduce((n: number, c: any) => n + bal(c), 0)} />
+            </b>
           </div>
           <button onClick={() => editor("customers")}>
             <Plus size={17} />
@@ -3065,7 +3550,22 @@ function App() {
         </section>
       </>
     ),
-    bills: <section>{listing(db.bills, bill)}</section>,
+    bills: (
+      <>
+        <div className="billTotal">
+          <div>
+            <small>
+              {t("Due")} · {bills.length} {t("Bills")}
+            </small>
+            <b>
+              <Amount n={sum(bills)} />
+            </b>
+          </div>
+          <ReceiptText size={46} />
+        </div>
+        <section>{listing(db.bills, bill)}</section>
+      </>
+    ),
     savings: (
       <>
         <SaveBanner />
@@ -3073,10 +3573,14 @@ function App() {
       </>
     ),
     credit: u.offers ? (
-      <section>
-        <HandCoins size={44} />
-        <p>Pre-approved · {offer.tenureMonths} months</p>
-        <h1>{money(offer.amount)}</h1>
+      <section className="creditOffer">
+        <div className="offerHead">
+          <HandCoins size={36} />
+          <p>Pre-approved · {offer.tenureMonths} months</p>
+          <h1>
+            <Amount n={offer.amount} />
+          </h1>
+        </div>
         <p>
           Subject to checks by partner lender. Saathi is a demo interface. A
           licensed partner would check eligibility, issue the agreement and
@@ -3119,19 +3623,28 @@ function App() {
             onClick={() => go("transactions")}
           >
             <strong>{t("Weekly summary")}</strong>
+            <ChartColumn size={62} />
             <span>
               {t("Payments")} <ChevronRight size={15} />
             </span>
           </button>
         )}
-        <Avatar />
+        <Orb />
         <h2>
           {t("Sunday")} · {t("Weekly summary")}
         </h2>
-        <small>
-          {weekStart} — {weekEnd}
-        </small>
-        <p className="whitespace-pre-line leading-9">{weekly}</p>
+        <small>{weekLabel}</small>
+        <div className="weeklyRows">
+          {weekly.split("\n").map((line, i) => {
+            const [key, value] = line.split(" · ");
+            return (
+              <div key={i}>
+                <span>{key}</span>
+                <b>{value}</b>
+              </div>
+            );
+          })}
+        </div>
         {db.weekReviews?.[reviewKey]
           ? badge("Reviewed")
           : btn(
@@ -3185,7 +3698,7 @@ function App() {
     profile: (
       <>
         <section className="profileHead">
-          <CircleUserRound size={40} />
+          <Initials name={u.name} />
           <div>
             <h2>{u.name}</h2>
             <p>{personal ? t("Just paying bills") : u.store}</p>
@@ -3210,6 +3723,19 @@ function App() {
             <span className="grow">{t("Language")}</span>
             {lang}
           </div>
+          <button
+            type="button"
+            className="row themeToggle"
+            role="switch"
+            aria-checked={theme === "dark"}
+            onClick={switchTheme}
+          >
+            <i className="symbol">
+              {theme === "dark" ? <Moon size={20} /> : <Sun size={20} />}
+            </i>
+            <span className="grow">{t("Dark mode")}</span>
+            <em className={theme === "dark" ? "on" : ""} />
+          </button>
           <details>
             <summary>
               <ShieldCheck size={21} />
@@ -3241,17 +3767,23 @@ function App() {
             {btn(
               role === "merchant" ? "Reset this device" : "Delete my data",
               () =>
-                confirm("Reset demo?", () => {
-                  store.removeItem(key);
-                  if (role === "merchant") {
-                    forgetSharedMerchant();
-                    window.location.replace(merchantURL);
-                    return;
-                  }
-                  useDB.setState(seed(), true);
-                  login(false);
-                  go("splash");
-                }, role === "merchant" && <p>{t("Shared demo tickets remain in Operations.")}</p>),
+                confirm(
+                  "Reset demo?",
+                  () => {
+                    store.removeItem(key);
+                    if (role === "merchant") {
+                      forgetSharedMerchant();
+                      window.location.replace(merchantURL);
+                      return;
+                    }
+                    useDB.setState(seed(), true);
+                    login(false);
+                    go("splash");
+                  },
+                  role === "merchant" && (
+                    <p>{t("Shared demo tickets remain in Operations.")}</p>
+                  ),
+                ),
               "red",
             )}
           </details>
@@ -3400,19 +3932,32 @@ function App() {
     !!rid ||
     !["home", "saathi", personal ? "bills" : "khata", "profile"].includes(p);
   return (
-    <main className={p === "ops" ? "ops-app" : p + (basic ? " inner" : " rootTab")}>
-      {p !== "splash" && p !== "ops" && (
+    <main
+      className={p === "ops" ? "ops-app" : p + (basic ? " inner" : " rootTab")}
+      data-route={p}
+      data-detail={!!rid}
+      data-personal={personal}
+    >
+      {p !== "intro" && p !== "splash" && p !== "ops" && (
         <header>
           {p === "home" ? (
             <>
               <button
                 className="profileButton"
-                aria-label="Profile"
+                aria-label={t("Profile") + " · " + u.name}
                 onClick={() => go("profile")}
               >
-                <CircleUserRound />
+                {personal ? <Initials name={u.name} /> : <Storefront />}
+                <span>
+                  <small>
+                    {t("Hello")}, {u.name.split(" ")[0]}
+                  </small>
+                  <b>
+                    {personal ? t("Just paying bills") : u.store}
+                    <ChevronDown size={14} />
+                  </b>
+                </span>
               </button>
-              <Brand />
               <label className="homeLang">
                 <Languages size={22} />
                 {lang}
@@ -3458,7 +4003,8 @@ function App() {
               </button>
               {p === "saathi" ? (
                 <div className="chatLogo">
-                  <img src={logo} alt="Saathi" />
+                  <Orb />
+                  Saathi
                 </div>
               ) : (
                 <h3>{t(names[p] || "Home")}</h3>
@@ -3495,68 +4041,88 @@ function App() {
         </header>
       )}
       {p === "ops" ? (
-        <OpsPortal db={db} path={path} go={go} auth={auth} onLogin={() => login(true)}
-          onLogout={() => {login(false); go("ops");}} write={write} change={change}
-          liveOps={role === "ops"} liveInbox={role === "ops" && shared.ready ? shared.inbox : null}
-          judgeMode={judgeMode} tourGuide={tourGuide} syncNotice={syncNotice} inboxLoading={!!role && !shared.ready && !shared.error} />
+        <OpsPortal
+          db={db}
+          path={path}
+          go={go}
+          auth={auth}
+          onLogin={() => login(true)}
+          onLogout={() => {
+            login(false);
+            go("ops");
+          }}
+          write={write}
+          change={change}
+          liveOps={role === "ops"}
+          liveInbox={role === "ops" && shared.ready ? shared.inbox : null}
+          judgeMode={judgeMode}
+          tourGuide={tourGuide}
+          syncNotice={syncNotice}
+          inboxLoading={!!role && !shared.ready && !shared.error}
+        />
       ) : (
-        <div key={path} className="page">{tourGuide}{(p === "tickets" || (p === "settlements" && shared.error)) && syncNotice}{pages[p] || home}</div>
+        <div key={path} className="page">
+          {tourGuide}
+          {(p === "tickets" || (p === "settlements" && shared.error)) &&
+            syncNotice}
+          {pages[p] || home}
+        </div>
       )}
       {!basic && (
-        <nav>
+        <nav
+          style={
+            {
+              "--active-index": [
+                "home",
+                "saathi",
+                personal ? "bills" : "khata",
+                "profile",
+              ].indexOf(p),
+            } as React.CSSProperties
+          }
+        >
           {["home", "saathi", personal ? "bills" : "khata", "profile"].map(
             tile,
           )}
         </nav>
       )}
       {p === "more" && (
-        <div
-          className="veil topLayer moduleOverlay"
-          onClick={closeMore}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") closeMore();
-          }}
-        >
-          <article
-            role="dialog"
-            aria-modal="true"
-            aria-label={t("More")}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheetTitle">
-              <h2>{t("More")}</h2>
-              <button autoFocus aria-label="Close" onClick={closeMore}>
-                <X />
+        <Sheet onClose={closeMore} label={t("More")} className="moduleOverlay">
+          <h2>{t("More")}</h2>
+          <div className="moduleGrid">
+            {modules.map(([route, label, Icon]: any) => (
+              <button key={route} onClick={() => go(route)}>
+                <Icon size={22} />
+                {t(label)}
               </button>
-            </div>
-            <div className="moduleGrid">
-              {modules.map(([route, label, Icon]: any) => (
-                <button key={route} onClick={() => go(route)}>
-                  <Icon size={22} />
-                  {t(label)}
-                </button>
-              ))}
-            </div>
-          </article>
-        </div>
+            ))}
+          </div>
+        </Sheet>
       )}
-      {sheet && (
-        <div className="veil topLayer" onClick={() => modal(null)}>
-          <article
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              aria-label="Close"
-              className="close"
-              onClick={() => modal(null)}
-            >
-              <X />
-            </button>
+      {sheet === "change-bank" ? (
+        <Sheet
+          onClose={() => modal(null)}
+          label={t("Change bank account")}
+          className="bankSheet"
+        >
+          <BankPicker
+            current={currentBank.id}
+            t={t}
+            onCancel={() => modal(null)}
+            onSave={(id) => {
+              write("Change demo bank account", (d) => {
+                d.users[0].depositBank = id;
+              });
+              modal(null);
+            }}
+          />
+        </Sheet>
+      ) : (
+        sheet && (
+          <Sheet onClose={() => modal(null)} label={t(names[p] || "Saathi")}>
             {sheet}
-          </article>
-        </div>
+          </Sheet>
+        )
       )}
       {receipt && (
         <div role="status" className="paymentToast">
@@ -3586,7 +4152,12 @@ function App() {
           </button>
         </div>
       )}
-      {toast && <aside role="status">{toast}</aside>}
+      {toast && (
+        <aside role="status" key={toast}>
+          <Orb />
+          {toast}
+        </aside>
+      )}
       {party && (
         <div className="party">
           {Array.from({ length: 80 }, (_, i) => (
@@ -3594,7 +4165,7 @@ function App() {
               key={i}
               style={{
                 left: ((i * 37) % 100) + "%",
-                background: ["#00b9f1", "#1db954", "#ffb400", "#fd5793"][i % 4],
+                background: ["#795af9", "#04c4a2", "#ffb400", "#fd5793"][i % 4],
                 animationDelay: (i % 11) / 12 + "s",
               }}
             />

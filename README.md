@@ -38,6 +38,22 @@ Open [the phone preview](http://127.0.0.1:4817/) while the local server is runni
 
 See [how the multilingual model works](semantic-model.md). Run `node chat-smoke.cjs` to check the public chat and judge flow in an isolated Edge session.
 
+## Using the redesigned app
+
+The [GitHub Pages preview](https://sooraj45.github.io/PaisaTrace-AI/) opens with an animated [Paytm wordmark](https://commons.wikimedia.org/wiki/File:Paytm_Logo_(standalone).svg), then introduces multilingual questions, bank deposits and Khata reminders. Swipe or use **Next** and **Back** to explore the three screens. **Skip** and **Get started** take you to Home. The illustrations use sample amounts.
+
+Choose **Onboarding** in the demo controls to replay the tour and continue to language selection and demo sign-in. Direct links to chat, Operations and the judge walkthrough bypass the tour.
+
+Open the **Saathi** tab to type a question or tap the microphone for speech input. Tap a payment method in **Payment mix** to see its total, then tap it again to return to all methods.
+
+In **Payments**, each bar shows the amount received, with the number of successful payments below the weekday. Select a day to see exact totals and its receipts. Use the arrows or calendar for other dates. **Show more** expands the selected day and **View all** opens the searchable transaction history.
+
+Tap the bank row in **Payments** or **Bank Settlements**, select a masked demo account and tap **Save changes**. The app remembers that selection in this browser. It has no connection to real accounts or money transfers.
+
+**Profile → Dark mode** saves the appearance on this browser. The app follows the device’s reduced motion setting. Drag a sheet down by its handle, select **Close**, or press Escape to dismiss it.
+
+The interface uses custom React components and CSS inspired by [ExpoKit’s gallery](https://expokit.in/components). The built app includes its own assets and runs without an Expo installation.
+
 ## Run locally
 
 Run `node server.mjs` from this folder using Node 22 or later. The server listens on 127.0.0.1 port 4817. Local AI mode also consults Ollama when qwen3:1.7b is installed. Instant mode uses the bundled on-device model. Both modes calculate financial facts from demo records. Saathi settings control reply length, speech speed, audio and language. Browser speech recognition can depend on network access or installed language packs. Typed questions work offline after the app loads.

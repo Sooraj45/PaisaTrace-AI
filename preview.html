@@ -3,12 +3,14 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><title>Saathi • iPhone 18 Pro concept</title>
+  /><title>Saathi · Paytm prototype</title>
   <script>
-    const opsURL = location.hostname === "paisatrace-ai.vercel.app"
-      ? "https://saathi-operations.vercel.app/"
-      : "dist/index.html?preview#/ops";
-    if (new URLSearchParams(location.search).has("ops")) location.replace(opsURL);
+    const opsURL =
+      location.hostname === "paisatrace-ai.vercel.app"
+        ? "https://saathi-operations.vercel.app/"
+        : "dist/index.html?preview#/ops";
+    const previewParams = new URLSearchParams(location.search);
+    if (previewParams.has("ops")) location.replace(opsURL);
   </script>
   <style>
     * {
@@ -19,14 +21,14 @@
       display: grid;
       place-items: center;
       height: 100dvh;
-      background: radial-gradient(
-        ellipse at 50% 35%,
-        #fff,
-        #e4f2fc 60%,
-        #c4d6eb
-      );
+      background:
+        radial-gradient(ellipse at 15% 5%, #e3dcff 0, transparent 54%),
+        radial-gradient(ellipse at 95% 92%, #f8e0db 0, transparent 51%), #eef0fa;
       overflow: hidden;
-      font: 600 14px Arial;
+      font:
+        600 14px "Segoe UI",
+        system-ui,
+        sans-serif;
       color: #111;
     }
     main {
@@ -45,12 +47,13 @@
       );
       padding: 5px;
       box-shadow:
-        0 30px 65px #19315142,
+        0 32px 65px -10px #25214d46,
+        0 5px 14px #3924461a,
         inset 0 0 2px 2px #555;
       transform: scale(var(--s, 1));
     }
     section {
-      background: white;
+      background: #f6f6fb;
       border: 10px solid #09090c;
       border-radius: 67px;
       height: 100%;
@@ -63,6 +66,7 @@
       align-items: center;
       justify-content: space-between;
       padding: 0 31px;
+      color: #17192f;
       font-size: 16px;
     }
     header i {
@@ -92,8 +96,8 @@
     }
     footer {
       position: absolute;
-      bottom: 4px;
-      height: 5px;
+      bottom: 3px;
+      height: 4px;
       width: 127px;
       left: 50%;
       transform: translateX(-50%);
@@ -120,28 +124,168 @@
       box-shadow: none;
       transform: rotate(180deg);
     }
+
+    :root[data-theme="dark"] body {
+      background:
+        radial-gradient(ellipse at 24% 22%, #282247, transparent 70%),
+        radial-gradient(ellipse at 90% 92%, #302139, transparent 65%), #141527;
+    }
+    :root[data-theme="dark"] section {
+      background: #0f101b;
+    }
+    :root[data-theme="dark"] header {
+      color: white;
+    }
+    :root[data-theme="dark"] header svg {
+      filter: invert();
+    }
+    :root[data-theme="dark"] footer {
+      background: #fff;
+    }
     aside {
       position: fixed;
-      bottom: 20px;
-      right: 20px;
-      display: grid;
-      gap: 8px;
+      right: clamp(18px, 3vw, 48px);
+      bottom: clamp(20px, 5vh, 52px);
+      max-width: 210px;
+      color: #252440;
     }
-    a,
-    button {
-      color: #002970;
+    details {
+      background: #ffffffae;
+      backdrop-filter: blur(18px);
+      box-shadow:
+        0 6px 20px #342e6812,
+        inset 0 1px 1px #fff9;
+      border: 1px solid #ffffff9e;
+      border-radius: 23px;
+      padding: 6px;
+    }
+    summary,
+    button,
+    a {
+      display: flex;
+      align-items: center;
+      color: inherit;
       text-decoration: none;
-      padding: 12px;
-      background: white;
-      border: 1px solid #c4d6eb;
-      border-radius: 15px;
-      cursor: pointer;
       font: inherit;
-      text-align: center;
+      border: 0;
+      border-radius: 16px;
+      cursor: pointer;
+      background: none;
+      padding: 11px 13px;
+      gap: 11px;
+      list-style: none;
+      font-size: 13px;
+      text-align: left;
+      transition:
+        background 0.2s,
+        scale 0.2s;
     }
-    @media (max-width: 790px) {
+    summary::-webkit-details-marker {
+      display: none;
+    }
+    summary:hover,
+    button:hover,
+    a:hover {
+      background: #ffffffbd;
+    }
+    button:active,
+    a:active {
+      scale: 0.95;
+    }
+    button,
+    a {
+      width: 100%;
+      font-weight: 500;
+    }
+    [aria-current="page"] {
+      background: #ebe8ff;
+      color: #5438cf;
+      font-weight: 650;
+    }
+    aside svg {
+      width: 17px;
+      height: 17px;
+      flex: none;
+    }
+    aside summary {
+      font-weight: 650;
+    }
+    aside summary:after {
+      content: "+";
+      margin-left: auto;
+    }
+    aside details[open] summary:after {
+      content: "−";
+    }
+    aside details[open] {
+      width: 197px;
+    }
+    aside details[open] > div {
+      animation: reveal 0.22s ease-out;
+    }
+    @keyframes reveal {
+      from {
+        opacity: 0;
+        transform: translateY(7px);
+      }
+    }
+    aside hr {
+      border: 0;
+      border-top: 1px solid #dedde7;
+      margin: 6px;
+    }
+    aside .receive {
+      background: #674cde;
+      color: #fff;
+    }
+    .receive:hover {
+      background: #5235ca;
+    }
+    @media (max-height: 520px) {
+      aside {
+        max-height: 90dvh;
+        overflow: auto;
+      }
+    }
+    @media (max-width: 890px) {
+      aside details:not([open]) summary {
+        font-size: 0;
+        padding: 9px;
+        gap: 0;
+      }
+    }
+    @media (max-width: 570px) {
+      body {
+        display: block;
+      }
+      main {
+        width: 100%;
+        height: 100dvh;
+        border-radius: 0;
+        transform: none;
+        padding: 0;
+        background: none;
+        box-shadow: none;
+      }
+      main:before,
+      main:after,
+      header,
+      footer,
       aside {
         display: none;
+      }
+      section {
+        border: 0;
+        border-radius: 0;
+      }
+      iframe {
+        height: 100%;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        transition: none !important;
+        animation: none !important;
       }
     }
   </style>
@@ -166,25 +310,85 @@
           <path d="M72 7v4" stroke="black" stroke-width="2" />
         </svg>
       </header>
-      <iframe
-        title="Saathi by Paytm (Prototype)"
-      ></iframe>
+      <iframe title="Saathi by Paytm (Prototype)"></iframe>
       <footer></footer>
     </section>
   </main>
-  <aside><a href="dist/index.html?judge#/paymentmix">Judge walkthrough · 3 min</a>
-<button onclick="jump('transactions')">Payments</button><button onclick="document.querySelector('iframe').contentWindow.postMessage('receive','*')">Demo +₹250</button>
-    <button onclick="jump('home')">Home</button
-    ><button onclick="jump('splash')">Onboarding</button
-    ><button onclick="jump('saathi')">Saathi AI</button
-    ><a id="operations-link" href="?ops" target="_blank" rel="noopener">Operations ↗</a>
+
+  <aside>
+    <details>
+      <summary aria-label="Demo controls">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        >
+          <path d="M3 6h4m4 0h10M3 18h10m4 0h4" />
+          <circle cx="9" cy="6" r="2.5" />
+          <circle cx="15" cy="18" r="2.5" />
+        </svg>
+        Demo controls
+      </summary>
+      <div>
+        <button data-page="home">Home</button>
+        <button data-page="transactions">Payments</button>
+        <button data-page="saathi">Saathi AI</button>
+        <button data-page="splash">Onboarding</button>
+        <hr />
+        <a href="dist/index.html?judge#/paymentmix"
+          >Judge walkthrough · 3 min</a
+        >
+        <a id="operations-link" href="?ops" target="_blank" rel="noopener"
+          >Operations ↗</a
+        >
+        <button class="receive" id="receipt">Demo +₹250</button>
+      </div>
+    </details>
   </aside>
   <script>
+    const phone = document.querySelector("iframe");
     document.getElementById("operations-link").href = opsURL;
-    function jump(page) {
-      document.querySelector("iframe").src = "dist/index.html?preview#/" + page;
-    }
-    jump(new URLSearchParams(location.search).has("chat") ? "saathi" : "home");
+    phone.src =
+      "dist/index.html?preview#/" +
+      (previewParams.has("chat") ? "saathi" : "intro");
+    const controls = document.querySelector("aside details");
+    const narrow = matchMedia("(max-width: 890px)");
+    controls.open = !narrow.matches;
+    narrow.onchange = () => {
+      controls.open = !narrow.matches;
+    };
+    document.querySelectorAll("[data-page]").forEach((button) => {
+      button.onclick = () => {
+        phone.src = "dist/index.html?preview#/" + button.dataset.page;
+        if (narrow.matches) controls.open = false;
+      };
+    });
+    const send = (command) =>
+      phone.contentWindow.postMessage(
+        command,
+        location.origin === "null" ? "*" : location.origin,
+      );
+    document.querySelector("#receipt").onclick = () => {
+      send("receive");
+      if (narrow.matches) controls.open = false;
+    };
+    window.addEventListener("message", (event) => {
+      if (
+        event.source !== phone.contentWindow ||
+        event.origin !== location.origin
+      )
+        return;
+      const { saathiPage, saathiTheme } = event.data || {};
+      if (saathiTheme === "dark" || saathiTheme === "light")
+        document.documentElement.dataset.theme = saathiTheme;
+      document.querySelectorAll("[data-page]").forEach((b) => {
+        if (b.dataset.page === saathiPage)
+          b.setAttribute("aria-current", "page");
+        else b.removeAttribute("aria-current");
+      });
+    });
     function fit() {
       document.documentElement.style.setProperty(
         "--s",
@@ -194,9 +398,7 @@
     onresize = fit;
     fit();
     onkeydown = (e) => {
-      if (e.key.toLowerCase() === "d")
-        document.querySelector("iframe").contentWindow.postMessage("demo", "*");
+      if (e.key.toLowerCase() === "d" && !e.ctrlKey && !e.altKey) send("demo");
     };
   </script>
 </html>
-

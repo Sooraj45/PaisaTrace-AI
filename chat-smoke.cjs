@@ -110,6 +110,15 @@ async function run(base) {
     await page.goto(new URL("preview.html", base).href, {
       waitUntil: "domcontentloaded",
     });
+    const phone = page.frameLocator("iframe");
+    for (const [heading, action] of [
+      ["Ask Saathi in your language", "Next"],
+      ["See where every rupee went", "Next"],
+      ["Stay ahead of dues", "Get started"],
+    ]) {
+      await phone.getByRole("heading", { name: heading, exact: true }).waitFor({ timeout: 90000 });
+      await phone.getByRole("button", { name: action, exact: true }).click();
+    }
     await page
       .frameLocator("iframe")
       .getByRole("button", { name: /Sales today/ })

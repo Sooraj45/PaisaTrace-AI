@@ -66,6 +66,7 @@ async function run(merchantRoot, opsRoot) {
     await bell.click();
 
     const merchant = merchantPage.frameLocator('iframe[title="Saathi by Paytm (Prototype)"]');
+    await button(merchant, "Skip").click();
     await button(merchant, "Check deposit").click();
     await merchant.getByRole("button", { name: /Difference ₹150/ }).click();
     const frame = merchantPage.frames().find(f => f.url().includes("#/settlements/S0"));
