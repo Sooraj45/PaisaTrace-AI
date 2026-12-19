@@ -60,14 +60,26 @@ function snapshot(ledger, role, owner) {
 function addMessage(ledger, ticket, sender, text, internal = false) {
   ledger.messages.push({ id: randomUUID(), ticketId: ticket.id, createdAt: ticket.updatedAt, sender, internal, text });
 }
+function needsSupervisorReminder(handoff) {
+  return handoff.fromAgent === supervisor && agents.includes(handoff.toAgent) && !handoff.remindedAt;
+}
 function backupIsDue(ticket, now) {
   const handoff = ticket.handoff;
   return active(ticket.status) && handoff?.state === "pending" && ticket.assignedTo === handoff.toAgent &&
-    (handoff.returnedFrom || handoff.returnTo === handoff.fromAgent && agents.includes(handoff.returnTo) || agents.includes(handoff.backupAgent) && handoff.backupAgent !== handoff.toAgent &&
+    (needsSupervisorReminder(handoff) || handoff.returnedFrom || handoff.returnTo === handoff.fromAgent && agents.includes(handoff.returnTo) || agents.includes(handoff.backupAgent) && handoff.backupAgent !== handoff.toAgent &&
     handoff.backupAgent !== handoff.fromAgent) && now >= acceptanceDeadline(ticket, handoff);
 }
 async function activateBackup(ledger, ticket, processedBy, now) {
   const previous = ticket.handoff;
+  if (needsSupervisorReminder(previous)) {
+    previous.remindedAt = now;
+    ticket.updatedAt = Math.max(now, ticket.updatedAt + 1);
+    ticket.version++;
+    ledger.messages.push({id:randomUUID(), ticketId:ticket.id, createdAt:now, sender:"system", internal:true,
+      kind:"supervisor_assignment_overdue", handoffId:previous.id, fromAgent:supervisor, toAgent:previous.toAgent, processedBy,
+      text:previous.toAgent + " missed the acceptance deadline. The supervisor can reassign this handoff."});
+    return;
+  }
   const review = Boolean(previous.returnedFrom);
   const returning = Boolean(previous.returnTo);
   ticket.assignedTo = review ? supervisor : previous.returnTo || previous.backupAgent;
@@ -291,7 +303,7 @@ async function serve(req) {
       throw error;
     }
     ledger.receipts[receiptKey] = ticketId;
-    if (body.action === "escalate" && body.backupAgent) {
+    if ((body.action === "escalate" && body.backupAgent) || (body.action === "redirectHandoff" && body.actor === supervisor)) {
       const handoff = ledger.tickets.find(ticket => ticket.id === ticketId).handoff;
       // Schedule before persisting: never confirm a handoff with no deadline
       // job. An orphaned delivery is harmless because the worker matches IDs.
@@ -320,7 +332,7 @@ module.exports.processBackupDeadline = async function processBackupDeadline(tick
     const {ledger, etag} = await readLedger(true);
     const ticket = ledger.tickets.find(t => t.id === ticketId);
     if (!ticket || !active(ticket.status) || ticket.handoff?.id !== handoffId ||
-        ticket.handoff.state !== "pending" || !(ticket.handoff.backupAgent || ticket.handoff.returnTo || ticket.handoff.returnedFrom)) return;
+        ticket.handoff.state !== "pending" || !(needsSupervisorReminder(ticket.handoff) || ticket.handoff.backupAgent || ticket.handoff.returnTo || ticket.handoff.returnedFrom)) return;
     const now = Date.now();
     if (!backupIsDue(ticket, now)) throw new Error("Backup handoff is not due");
     await activateBackup(ledger, ticket, "scheduler", now);
