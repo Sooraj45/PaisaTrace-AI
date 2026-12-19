@@ -7,6 +7,7 @@ const ledgerPath = "saathi-demo/v1/shared-tickets.json";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const active = status => status === "Received" || status === "Checking";
 const agents = ["Neha", "Amit", "Diya"];
+const supervisor = "Supervisor";
 const acceptanceWindow = ticket => ticket.demoSla ? 60000 : 1800000;
 const acceptanceDeadline = (ticket, handoff) => handoff.acceptDueAt ?? handoff.createdAt + acceptanceWindow(ticket);
 const money = paise => paise / 100;
@@ -52,7 +53,7 @@ function snapshot(ledger, role, owner) {
   const ids = new Set(selected.map(t => t.id));
   return {
     tickets: selected.map(({ owner: hidden, handoff, ...ticket }) =>
-      role === "ops" && handoff ? { ...ticket, handoff: {...handoff, acceptDueAt: handoff.returnedFrom ? undefined : acceptanceDeadline(ticket, handoff)} } : ticket),
+      role === "ops" && handoff ? { ...ticket, handoff: {...handoff, acceptDueAt: handoff.supervisorReview ? undefined : acceptanceDeadline(ticket, handoff)} } : role === "merchant" && ticket.assignedTo === supervisor ? {...ticket, assignedTo: undefined} : ticket),
     messages: ledger.messages.filter(m => ids.has(m.ticketId) && (role === "ops" || !m.internal)),
   };
 }
@@ -62,24 +63,25 @@ function addMessage(ledger, ticket, sender, text, internal = false) {
 function backupIsDue(ticket, now) {
   const handoff = ticket.handoff;
   return active(ticket.status) && handoff?.state === "pending" && ticket.assignedTo === handoff.toAgent &&
-    (handoff.returnTo === handoff.fromAgent && agents.includes(handoff.returnTo) || agents.includes(handoff.backupAgent) && handoff.backupAgent !== handoff.toAgent &&
+    (handoff.returnedFrom || handoff.returnTo === handoff.fromAgent && agents.includes(handoff.returnTo) || agents.includes(handoff.backupAgent) && handoff.backupAgent !== handoff.toAgent &&
     handoff.backupAgent !== handoff.fromAgent) && now >= acceptanceDeadline(ticket, handoff);
 }
 async function activateBackup(ledger, ticket, processedBy, now) {
   const previous = ticket.handoff;
+  const review = Boolean(previous.returnedFrom);
   const returning = Boolean(previous.returnTo);
-  ticket.assignedTo = previous.returnTo || previous.backupAgent;
+  ticket.assignedTo = review ? supervisor : previous.returnTo || previous.backupAgent;
   ticket.updatedAt = Math.max(now, ticket.updatedAt + 1);
   ticket.version++;
   // A backup transfer is single-use. The new recipient gets a full window
   // from the committed transfer, including when a scheduled check was late.
   ticket.handoff = { id: randomUUID(), state: "pending", fromAgent: previous.fromAgent,
-    toAgent: ticket.assignedTo, createdAt: ticket.updatedAt, ...(returning ? {returnedFrom: previous.toAgent} : {returnTo: previous.fromAgent, acceptDueAt: ticket.updatedAt + acceptanceWindow(ticket)}) };
-  if (!returning) await require("../backup-queue.cjs").scheduleBackup(ticket.id, ticket.handoff);
+    toAgent: ticket.assignedTo, createdAt: ticket.updatedAt, ...(review ? {supervisorReview:true} : returning ? {returnedFrom: previous.toAgent, acceptDueAt:ticket.updatedAt + acceptanceWindow(ticket)} : {returnTo: previous.fromAgent, acceptDueAt: ticket.updatedAt + acceptanceWindow(ticket)}) };
+  if (!review) await require("../backup-queue.cjs").scheduleBackup(ticket.id, ticket.handoff);
   ledger.messages.push({id: ticket.handoff.id, ticketId: ticket.id, createdAt: ticket.updatedAt,
-    internal: true, sender: "system", kind: returning ? "handoff_returned" : "handoff_backup_activated", processedBy,
+    internal: true, sender: "system", kind: review ? "supervisor_review" : returning ? "handoff_returned" : "handoff_backup_activated", processedBy,
     fromAgent: previous.fromAgent, previousHandoffId: previous.id, previousAgent: previous.toAgent,
-    toAgent: ticket.assignedTo, text: returning ? previous.toAgent + " missed the backup deadline. The ticket returned to " + ticket.assignedTo + " for a decision." : previous.toAgent + " missed the acceptance deadline. The ticket went automatically to " +
+    toAgent: ticket.assignedTo, text: review ? previous.toAgent + " missed the decision deadline. A supervisor must assign the ticket." : returning ? previous.toAgent + " missed the backup deadline. The ticket returned to " + ticket.assignedTo + " for a decision." : previous.toAgent + " missed the acceptance deadline. The ticket went automatically to " +
       ticket.assignedTo + ", the backup selected by " + previous.fromAgent + "."});
 }
 function createTicket(ledger, body, owner) {
@@ -121,6 +123,7 @@ function updateTicket(ledger, body, role, owner, handoffId) {
   if (body.expectedVersion > ticket.version) throw new RequestError(409, "Waiting for the latest ticket version.", "read_behind");
   const handoff = ticket.handoff;
   if (backupIsDue(ticket, Date.now())) throw new RequestError(409, "The acceptance deadline has passed.", "backup_due");
+  if (body.actor === supervisor) check(body.action === "redirectHandoff", "Choose an agent to handle this ticket.", 403);
   if (body.action === "acceptHandoff") {
     check(role === "ops", "This action requires the Operations portal.", 403);
     check(body.expectedVersion === ticket.version, "This ticket changed. Review the latest details and try again.", 409);
@@ -147,8 +150,8 @@ function updateTicket(ledger, body, role, owner, handoffId) {
     if (redirect) {
       check(active(ticket.status) && handoff?.state === "pending" && ticket.assignedTo === handoff.toAgent,
         "This handoff is no longer awaiting acceptance.", 409);
-      check(agents.includes(body.actor) && body.actor === handoff.fromAgent, "Only the sending agent can reassign this handoff.", 403);
-      check(handoff.returnedFrom || Date.now() >= acceptanceDeadline(ticket, handoff), "The acceptance deadline has not passed.", 409);
+      check(handoff.supervisorReview ? body.actor === supervisor : body.actor === handoff.fromAgent, "Only the sending agent can reassign this handoff.", 403);
+      check(handoff.supervisorReview || handoff.returnedFrom || Date.now() >= acceptanceDeadline(ticket, handoff), "The acceptance deadline has not passed.", 409);
     } else {
       check(active(ticket.status) && Number.isFinite(ticket.slaDueAt) && ticket.slaDueAt < Date.now(),
         "Only open tickets past their response deadline can be escalated.", 409);
@@ -167,10 +170,10 @@ function updateTicket(ledger, body, role, owner, handoffId) {
     ticket.handoff = {id: handoffId, state: "pending", fromAgent: body.actor, toAgent: next, createdAt: ticket.updatedAt,
       acceptDueAt: ticket.updatedAt + acceptanceWindow(ticket), ...(backup ? {backupAgent:backup} : {})};
     ledger.messages.push({id: ticket.handoff.id, ticketId: ticket.id, createdAt: ticket.updatedAt,
-      internal: true, sender: "support", kind: redirect ? "handoff_redirected" : "escalation", fromAgent: body.actor, toAgent: next, reason,
+      internal: true, sender: "support", kind: redirect && handoff.supervisorReview ? "supervisor_assigned" : redirect ? "handoff_redirected" : "escalation", fromAgent: body.actor, toAgent: next, reason,
       ...(backup ? {backupAgent:backup} : {}),
       ...(redirect ? {previousHandoffId: handoff.id, previousAgent: handoff.toAgent} : {}),
-      text: redirect ? body.actor + " reassigned the unaccepted handoff from " + handoff.toAgent + " to " + next + ". " + reason
+      text: redirect && handoff.supervisorReview ? "Supervisor assigned the ticket to " + next + ". " + reason : redirect ? body.actor + " reassigned the unaccepted handoff from " + handoff.toAgent + " to " + next + ". " + reason
         : "Overdue escalation · " + body.actor + " → " + next + " · " + reason});
     return ticket.id;
   }
@@ -257,7 +260,7 @@ async function serve(req) {
   else check(typeof owner === "string" && uuidPattern.test(owner), "Merchant demo session required.", 401);
   if (method === "POST") check(role === "merchant" && body.action === "create", "Only merchants can raise tickets.", 403);
   if (method !== "GET") check(typeof body.requestId === "string" && uuidPattern.test(body.requestId), "Request identifier required.");
-  if (role === "ops" && body.actor !== undefined) check(agents.includes(body.actor), "Choose a current demo agent.");
+  if (role === "ops" && body.actor !== undefined) check(agents.includes(body.actor) || body.actor === supervisor, "Choose a current demo agent.");
   const handoffId = body.action === "escalate" || body.action === "redirectHandoff" ? randomUUID() : undefined;
   for (let attempt = 0; attempt < 6; attempt++) {
     if (attempt) await new Promise(resolve => setTimeout(resolve, 80 * 2 ** (attempt - 1) + Math.random() * 50));
@@ -317,7 +320,7 @@ module.exports.processBackupDeadline = async function processBackupDeadline(tick
     const {ledger, etag} = await readLedger(true);
     const ticket = ledger.tickets.find(t => t.id === ticketId);
     if (!ticket || !active(ticket.status) || ticket.handoff?.id !== handoffId ||
-        ticket.handoff.state !== "pending" || !(ticket.handoff.backupAgent || ticket.handoff.returnTo)) return;
+        ticket.handoff.state !== "pending" || !(ticket.handoff.backupAgent || ticket.handoff.returnTo || ticket.handoff.returnedFrom)) return;
     const now = Date.now();
     if (!backupIsDue(ticket, now)) throw new Error("Backup handoff is not due");
     await activateBackup(ledger, ticket, "scheduler", now);
