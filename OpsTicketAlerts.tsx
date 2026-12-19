@@ -5,13 +5,15 @@ import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
 type Ticket = {
   id: string; merchant: string; reason: string; createdAt: number; assignedTo?: string; status: string;
   demoSla?:boolean;
-  handoff?: { id:string; fromAgent:string; toAgent:string; state:string; createdAt:number; acceptDueAt?:number };
+  handoff?: { id:string; fromAgent:string; toAgent:string; backupAgent?:string; state:string; createdAt:number; acceptDueAt?:number };
 };
-type Entry = { key: string; ticket: Ticket; read: boolean; at:number; title?:string; overdue?:boolean };
+type Entry = { key: string; ticket: Ticket; read: boolean; at:number; title?:string; explicitRead?:boolean };
+type CaseEvent = {id?:string; ticketId:string; kind?:string; internal?:boolean; createdAt:number; fromAgent?:string; toAgent?:string};
 type Props = {
   agent:string;
   inbox: { tickets: Ticket[] } | null;
   tickets:Ticket[];
+  messages:CaseEvent[];
   waiting:boolean;
   path: string;
   openTicket: (id: string) => void;
@@ -34,7 +36,7 @@ function loadBaseline(tickets: Ticket[], agent:string) {
   return new Set(current);
 }
 
-export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, openTicket }: Props) {
+export default function OpsTicketAlerts({ inbox, tickets, messages, waiting, agent, path, openTicket }: Props) {
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [arrival, setArrival] = useState<{ entry:Entry; count:number; title:string } | null>(null);
@@ -44,7 +46,7 @@ export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, 
   const control = useRef<HTMLButtonElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const readPrefix = agent === "Neha" ? "saathi-ops-alert-read-v1:" : "saathi-ops-agent-read-v2:"+agent+":";
-  const now = useHandoffClock(tickets.filter(t=>t.handoff?.state==="pending" && t.handoff.fromAgent===agent).map(handoffDueAt));
+  const now = useHandoffClock(tickets.filter(t=>t.handoff?.state==="pending" && !t.handoff.backupAgent && t.handoff.fromAgent===agent).map(handoffDueAt));
 
   useEffect(() => {
     if (waiting) return;
@@ -64,12 +66,21 @@ export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, 
         record({key:"handoff:"+handoff.id,ticket,at:handoff.createdAt,title:"Handoff from "+handoff.fromAgent,
           read:handoff.state !== "pending" || !["Received","Checking"].includes(ticket.status)});
       }
-      if (handoff?.state === "pending" && handoff.fromAgent === agent && ticket.assignedTo === handoff.toAgent &&
+      if (handoff?.state === "pending" && !handoff.backupAgent && handoff.fromAgent === agent && ticket.assignedTo === handoff.toAgent &&
           ["Received","Checking"].includes(ticket.status)) {
         const due = handoffDueAt(ticket);
         if (due > 0 && due <= now) record({key:"overdue:"+handoff.id,ticket,at:due,
-          title:"Handoff overdue · "+handoff.toAgent,overdue:true,read:false});
+          title:"Handoff overdue · "+handoff.toAgent,explicitRead:true,read:false});
       }
+    }
+    // The original sender can be offline until after the backup has resolved
+    // the case. Build that notification from its durable, private event.
+    const ticketsById = new Map(tickets.map(ticket=>[ticket.id,ticket]));
+    for (const message of messages) {
+      if (message.kind !== "handoff_backup_activated" || !message.internal || message.fromAgent !== agent || !message.id) continue;
+      const ticket = ticketsById.get(message.ticketId);
+      if (ticket) record({key:"backup:"+message.id, ticket, at:message.createdAt,
+        title:"Backup assigned · "+message.toAgent, explicitRead:true, read:false});
     }
     next.sort((a,b)=>b.at-a.at || a.key.localeCompare(b.key));
     const fresh = next.filter(entry => {
@@ -93,7 +104,7 @@ export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, 
     }
     previous.current = new Set(next.map(entry=>entry.key));
     setEntries(next);
-  }, [inbox,tickets,waiting,agent,readPrefix,now]);
+  }, [inbox,tickets,messages,waiting,agent,readPrefix,now]);
 
   useEffect(() => {
     const syncRead = (event: StorageEvent) => {
@@ -119,7 +130,7 @@ export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, 
 
   useEffect(() => {
     const id = path.split("/").pop();
-    const viewed = entries.filter(row=>!row.read && !row.overdue && row.ticket.id===id);
+    const viewed = entries.filter(row=>!row.read && !row.explicitRead && row.ticket.id===id);
     if (viewed.length) markRead(viewed.map(row=>row.key));
   }, [entries, path]);
 

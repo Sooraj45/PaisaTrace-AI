@@ -159,17 +159,19 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
 export function withSharedTickets(db: any, inbox: Snapshot, role: Role | null) {
   if (!role || !inbox.tickets.length) return db;
   const handoffs = role === "ops" ? inbox.messages
-    .filter(m => m.internal && ["escalation","handoff_accepted","handoff_redirected"].includes(m.kind))
+    .filter(m => m.internal && ["escalation","handoff_accepted","handoff_redirected","handoff_backup_activated"].includes(m.kind))
     .map(m => {
       const accepted = m.kind === "handoff_accepted";
-      const previousOwner = m.kind === "handoff_redirected" ? m.previousAgent : m.fromAgent;
-      const transferLabel = m.kind === "handoff_redirected" ? "Handoff reassigned" : "Overdue escalation";
+      const automatic = m.kind === "handoff_backup_activated";
+      const previousOwner = automatic || m.kind === "handoff_redirected" ? m.previousAgent : m.fromAgent;
+      const transferLabel = automatic ? "Backup assigned automatically" : m.kind === "handoff_redirected" ? "Handoff reassigned" : "Overdue escalation";
       return {
         action: accepted ? "Handoff accepted · " + m.ticketId + " · " + m.toAgent
           : transferLabel + " · " + m.ticketId + " · " + previousOwner + " → " + m.toAgent,
         time: new Date(m.createdAt).toLocaleString(), createdAt: m.createdAt,
-        user: (accepted ? m.toAgent : m.fromAgent) || "ops@demo",
-        changes: accepted ? {handoff:["Pending","Accepted"]} : {assignedTo:[previousOwner,m.toAgent], handoffReason:[null,m.reason]},
+        user: automatic ? "Saathi" : (accepted ? m.toAgent : m.fromAgent) || "ops@demo",
+        changes: accepted ? {handoff:["Pending","Accepted"]} : automatic ? {assignedTo:[previousOwner,m.toAgent]} :
+          {assignedTo:[previousOwner,m.toAgent], handoffReason:[null,m.reason]},
       };
     }) : [];
   const credits = new Map<string,number>();

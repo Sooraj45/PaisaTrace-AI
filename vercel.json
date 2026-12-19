@@ -3,5 +3,10 @@
   "installCommand": "npm ci --legacy-peer-deps",
   "buildCommand": "npm run build && node stage-vercel.mjs",
   "outputDirectory": ".vercel-site",
-  "framework": null
+  "framework": null,
+  "functions": {
+    "api/backup-deadline.js": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "saathi-handoff-deadlines" }]
+    }
+  }
 }

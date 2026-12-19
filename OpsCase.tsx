@@ -7,7 +7,7 @@ type Ticket = {
   id: string; merchantId: string; merchant: string; city?: string; reason?: string; category?: string;
   note?: string; status: string; priority?: string; assignedTo?: string; settlementId?: string;
   amount: number; refund?: number; adjusted?: number; createdAt: number; updatedAt: number; slaDueAt?: number; demoSla?:boolean; version?:number;
-  handoff?: {id:string; fromAgent:string; toAgent:string; state:"pending"|"accepted"; createdAt:number; acceptDueAt?:number; acceptedAt?:number};
+  handoff?: {id:string; fromAgent:string; toAgent:string; backupAgent?:string; state:"pending"|"accepted"; createdAt:number; acceptDueAt?:number; acceptedAt?:number};
   settlement?: {id:string; merchantId:string; date:string; gross:number; net:number; status:string};
 };
 type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string; kind?:string};
@@ -121,6 +121,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
   const [reason, setReason] = useState("");
   const [detail, setDetail] = useState("");
   const [handoffAgent, setHandoffAgent] = useState("");
+  const [backupAgent, setBackupAgent] = useState("");
   const [, refreshDeadline] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -131,6 +132,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
   const acceptBy = awaiting ? handoffDueAt(ticket) : 0;
   const now = useHandoffClock(acceptBy ? [acceptBy] : []);
   const lateHandoff = awaiting && acceptBy > 0 && now >= acceptBy;
+  const backupDue = lateHandoff && Boolean(handoff?.backupAgent);
   const myCase = actor === ticket.assignedTo;
   const canWork = open && (!handoff || (handoff.state === "accepted" && myCase));
   const deadline = ticket.slaDueAt;
@@ -148,7 +150,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
   const refundEligible = !!settlement && ticket.amount > 0 && !ticket.refund && !ticket.adjusted;
   const formChanged = !!task && (ticket.version !== task.snapshot.version || ticket.updatedAt !== task.snapshot.updatedAt || ticket.status !== task.snapshot.status);
   const ask = (type:CaseAction) => {
-    setError(""); setReason(""); setDetail(""); setHandoffAgent(""); setAmount(String(ticket.amount || "")); setTask({type, snapshot:ticket});
+    setError(""); setReason(""); setDetail(""); setHandoffAgent(""); setBackupAgent(""); setAmount(String(ticket.amount || "")); setTask({type, snapshot:ticket});
   };
   async function update(target:Ticket, status:string, text:string, patch:Record<string, unknown>={}, internal=false, appendOnly=false) {
     if (pending) return false;
@@ -174,7 +176,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
       }
       ok = await update(task.snapshot,"Checking","Refund approved · " + currency.format(value),{refund:value});
     } else if (task.type === "escalate" && overdue && handoffAgent && handoffAgent !== ticket.assignedTo && detail.trim()) {
-      ok = await update(task.snapshot,task.snapshot.status,detail.trim(),{escalateTo:handoffAgent},true);
+      ok = await update(task.snapshot,task.snapshot.status,detail.trim(),{escalateTo:handoffAgent,...(backupAgent ? {backupAgent} : {})},true);
     } else if (task.type === "request" && detail.trim()) {
       ok = await update(task.snapshot,"Checking","Information requested · " + detail.trim());
     } else if (task.type === "resolve" && reason.trim() && detail.trim()) {
@@ -196,13 +198,15 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
     {error && <div role="alert" className="oc-error">{error}</div>}
     {awaiting && handoff && <section className={"oc-handoff-notice" + (lateHandoff ? " oc-handoff-late" : "")} aria-label="Pending handoff">
       <span className="oc-handoff-symbol"><ArrowUpRight size={19} aria-hidden="true"/></span>
-      <div><h2>{lateHandoff ? "Handoff overdue" : "Awaiting acceptance"}</h2><p>{myCase
+      <div><h2>{backupDue ? "Backup transfer due" : lateHandoff ? "Handoff overdue" : "Awaiting acceptance"}</h2><p>{backupDue
+        ? "The acceptance window has ended. Waiting for the shared case update." : myCase
         ? handoff.fromAgent + " handed this ticket to you. Accept it to reply or resolve it."
         : lateHandoff ? handoff.toAgent + " has yet to accept this ticket." : handoff.fromAgent + " handed this ticket to " + handoff.toAgent + "."}</p>
-        {acceptBy > 0 && <small>Acceptance deadline · {ticket.demoSla ? demoTime.format(acceptBy) + " IST" : at(acceptBy)}</small>}</div>
-      {myCase && <button type="button" className="oc-primary" disabled={pending}
+        {acceptBy > 0 && <small>Acceptance deadline · {ticket.demoSla ? demoTime.format(acceptBy) + " IST" : at(acceptBy)}</small>}
+        {handoff.backupAgent && <small>Backup agent · {handoff.backupAgent}</small>}</div>
+      {myCase && !backupDue && <button type="button" className="oc-primary" disabled={pending}
         onClick={()=>void update(ticket,ticket.status,"",{acceptHandoff:true},true)}><Check size={15}/>Accept handoff</button>}
-      {lateHandoff && actor === handoff.fromAgent && <ReassignHandoff key={handoff.id} ticket={ticket} agents={db.agents} pending={pending}
+      {lateHandoff && !handoff.backupAgent && actor === handoff.fromAgent && <ReassignHandoff key={handoff.id} ticket={ticket} agents={db.agents} pending={pending}
         reassign={(snapshot,recipient,reason)=>update(snapshot,snapshot.status,reason,{redirectHandoffTo:recipient},true)}/>}
     </section>}
     <div className="oc-grid">
@@ -213,7 +217,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
             <li><span className="oc-eventicon"><ReceiptText size={14}/></span><div><div className="oc-eventhead"><strong>Ticket opened</strong><time>{at(ticket.createdAt)}</time></div><p>{ticket.merchant}</p></div></li>
             {messages.map((m,i)=>{
               const internal = isInternal(m);
-              const handoffEvent = m.kind === "handoff_redirected" ? "Handoff reassigned" : m.kind === "escalation" ? "Overdue escalation" : m.kind === "handoff_accepted" ? "Handoff accepted" : "";
+              const handoffEvent = m.kind === "handoff_backup_activated" ? "Backup assigned automatically" : m.kind === "handoff_redirected" ? "Handoff reassigned" : m.kind === "escalation" ? "Overdue escalation" : m.kind === "handoff_accepted" ? "Handoff accepted" : "";
               return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{m.kind === "handoff_accepted" ? <Check size={14}/> : handoffEvent ? <ArrowUpRight size={14}/> : internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{handoffEvent || (internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support")}</strong>{handoffEvent && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
             })}
           </ol>
@@ -257,7 +261,18 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
           {!!ticket.refund && <p className="oc-refunded"><Check size={15}/>{currency.format(ticket.refund)} {ticket.adjusted ? "credited to settlement" : "refund approved"}</p>}
           {!open ? <p className="oc-muted">This case is {ticket.status.toLowerCase()}. Its conversation and settlement evidence are available to review.</p> : task ? <form className="oc-actionform" onSubmit={submitTask}>
             {task.type === "refund" ? <><label>Refund amount<input autoFocus type="number" required step="0.01" min="0.01" max={ticket.amount} value={amount} onChange={e=>setAmount(e.target.value)}/></label><p>The approved amount will be applied to {settlement?.id} when the ticket is resolved.</p></> :
-              task.type === "escalate" ? <><label>Escalate to<select autoFocus required value={handoffAgent} onChange={e=>setHandoffAgent(e.target.value)}><option value="">Choose another agent</option>{db.agents.filter(a=>a.name!==ticket.assignedTo).map(a=><option key={a.id} value={a.name}>{a.name}</option>)}</select></label><label>Handoff reason<textarea required rows={3} maxLength={400} value={detail} onChange={e=>setDetail(e.target.value)}/></label><p>The new owner receives this case at high priority. Only the team sees the reason.</p></> :
+              task.type === "escalate" ? <>
+                <label>Escalate to<select autoFocus required value={handoffAgent} onChange={e=>{setHandoffAgent(e.target.value);setBackupAgent("");}}>
+                  <option value="">Choose another agent</option>
+                  {db.agents.filter(a=>a.name!==ticket.assignedTo).map(a=><option key={a.id} value={a.name}>{a.name}</option>)}
+                </select></label>
+                <label>Backup agent <select aria-label="Backup agent" value={backupAgent} disabled={!handoffAgent} onChange={e=>setBackupAgent(e.target.value)}>
+                  <option value="">None · follow up manually</option>
+                  {handoffAgent && db.agents.filter(a=>a.name!==handoffAgent && a.name!==ticket.assignedTo).map(a=><option key={a.id} value={a.name}>{a.name}</option>)}
+                </select></label>
+                {backupAgent && <p>{backupAgent} receives the ticket automatically if {handoffAgent} misses the {ticket.demoSla ? "1-minute demo" : "30-minute"} acceptance deadline. You’ll get an alert.</p>}
+                <label>Handoff reason<textarea required rows={3} maxLength={400} value={detail} onChange={e=>setDetail(e.target.value)}/></label><p>Only the team sees the reason.</p>
+              </> :
               task.type === "resolve" ? <><label>Reason<input autoFocus required maxLength={180} value={reason} onChange={e=>setReason(e.target.value)}/></label><label>Resolution note<textarea required rows={3} value={detail} maxLength={1200} onChange={e=>setDetail(e.target.value)}/></label></> :
               <label>Information needed<textarea autoFocus required rows={3} maxLength={1200} value={detail} onChange={e=>setDetail(e.target.value)}/></label>}
             {formChanged && <p role="alert">This case changed. Cancel and review it before continuing.</p>}

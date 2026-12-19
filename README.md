@@ -20,7 +20,11 @@ Run `node ops-alerts-escalation-smoke.cjs https://paisatrace-ai.vercel.app/ http
 
 **Unaccepted handoffs.** Each recipient has 30 minutes to accept. When the window expires, the sender gets an in-app alert and can open **My tickets → Needs follow-up**. Choose **Reassign handoff**, select another agent and enter a team-only reason. That agent receives a fresh alert and acceptance window. The original recipient can still accept until the reassignment is confirmed. Acceptance clears the sender’s reminder.
 
+**Automatic backup.** On **Escalate overdue ticket**, select a primary recipient and optionally choose **Backup agent**. The live service schedules a delayed job for that handoff. If the primary accepts in time, the job finishes without changing the ticket. Otherwise the backup becomes the new owner, receives a fresh acceptance window, and the sender sees **Backup assigned** in their bell. The transfer runs even when every demo tab is closed. Leaving the backup empty preserves the manual follow-up flow. Each automatic transfer is recorded privately in Operations.
+
 The one-minute demo setting applies separately to the ticket response and each handoff. Run `node ops-handoff-timeout-smoke.cjs https://paisatrace-ai.vercel.app/ https://saathi-operations.vercel.app/` to rehearse a missed acceptance across merchant, Neha, Amit and Diya sessions.
+
+Run `node ops-backup-handoff-smoke.cjs https://paisatrace-ai.vercel.app/ https://saathi-operations.vercel.app/` to test automatic coverage. The test takes all four clients off the app before the deadline and verifies the scheduled transfer before checking the two notifications, Diya’s resolution and merchant closure.
 
 Both Vercel projects run `api/tickets.js` and connect to the same private Vercel Blob store in Production. The merchant project uses the default app mode. The operator project sets `SAATHI_APP=ops`. The Blob connection supplies server-side credentials. Changes to either binding take effect on redeployment.
 

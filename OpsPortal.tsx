@@ -171,7 +171,7 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
             {demoAgents.map(name=><option key={name}>{name}</option>)}
           </select></label>
           {!judgeMode && <OpsTicketAlerts key={agent} agent={agent} inbox={liveInbox} waiting={liveOps && !liveInbox}
-            tickets={db.tickets} path={path} openTicket={openTicket}/>}
+            tickets={db.tickets} messages={db.messages} path={path} openTicket={openTicket}/>}
         </div>
       </div>
       <div className="ops-content">

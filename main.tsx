@@ -143,6 +143,36 @@ function persist(d: any) {
   store.setItem(key, JSON.stringify(d));
   useDB.setState({ ...d }, true);
 }
+function localBackupDeadline(ticket:any) {
+  const h = ticket.handoff;
+  if (!["Received","Checking"].includes(ticket.status) || h?.state !== "pending" || !h.backupAgent ||
+      h.toAgent !== ticket.assignedTo || h.backupAgent === h.toAgent || h.backupAgent === h.fromAgent) return Infinity;
+  return h.acceptDueAt ?? h.createdAt + (ticket.demoSla ? 60000 : 1800000);
+}
+
+function activateLocalBackups(db:any) {
+  const now = Date.now();
+  let changed = false;
+  for (const ticket of db.tickets) {
+    if (!(localBackupDeadline(ticket) <= now)) continue;
+    const old = ticket.handoff;
+    const backup = old.backupAgent;
+    if (!db.agents.some((agent:any)=>agent.name === backup)) continue;
+    const stamp = Math.max(now, ticket.updatedAt + 1);
+    const newId = crypto.randomUUID();
+    ticket.updatedAt = stamp;
+    ticket.assignedTo = backup;
+    ticket.handoff = {id:newId, fromAgent:old.fromAgent, toAgent:backup, createdAt:stamp,
+      state:"pending", acceptDueAt:stamp + (ticket.demoSla ? 60000 : 1800000)};
+    db.messages.push({id:newId, ticketId:ticket.id, createdAt:stamp, sender:"system", internal:true,
+      kind:"handoff_backup_activated", previousHandoffId:old.id, fromAgent:old.fromAgent, previousAgent:old.toAgent,
+      toAgent:backup, processedBy:"local", text:backup + " was assigned automatically after " + old.toAgent + " missed the acceptance deadline."});
+    db.audit.unshift({action:"Backup assigned · " + ticket.id + " · " + backup, user:"System", createdAt:stamp,
+      time:new Date(stamp).toLocaleString(), changes:{assignedTo:[old.toAgent,backup]}});
+    changed = true;
+  }
+  return changed;
+}
 window.onstorage = (e) => {
   if (e.key === key || e.key === null) useDB.setState(read(), true);
 };
@@ -337,10 +367,22 @@ function App() {
     if (!judgeMode && sharedRole === "merchant" && p === "ops")
       window.location.replace(operationsURL + (path === "/ops" ? "" : "#" + path));
   },[path,p]);
+  const nextLocalBackup = localDB.tickets.reduce((next:number, ticket:any)=>Math.min(next,localBackupDeadline(ticket)),Infinity);
+  useEffect(()=>{
+    if (!Number.isFinite(nextLocalBackup)) return;
+    const reconcile = ()=>void navigator.locks.request(key, ()=>{
+      const latest = read();
+      if (activateLocalBackups(latest)) persist(latest);
+    });
+    const timer = window.setTimeout(reconcile, Math.max(1,nextLocalBackup - Date.now() + 1));
+    window.addEventListener("focus",reconcile);
+    return ()=>{window.clearTimeout(timer);window.removeEventListener("focus",reconcile);};
+  },[nextLocalBackup]);
   function write(action: string, fn: (d: any) => void, silent = false) {
     const commit = () => {
-      let before = read(),
-        d = structuredClone(before);
+      const before = read();
+      if (activateLocalBackups(before)) persist(before);
+      const d = structuredClone(before);
       if (action.startsWith("Edit ")) {
         const entity = action.slice(5);
         if (
@@ -2195,7 +2237,7 @@ function App() {
         const request = {ticketId:x.id, expectedVersion:target.version, actor:ops ? actor : undefined};
         if (accept) await shared.mutate("PATCH", {...request, action:"acceptHandoff"});
         else if (redirectTo || escalateTo) await shared.mutate("PATCH", {...request, action:redirectTo ? "redirectHandoff" : "escalate",
-          assignedTo:redirectTo || escalateTo, reason:text});
+          assignedTo:redirectTo || escalateTo, reason:text, backupAgent:escalateTo ? patch.backupAgent : undefined});
         else await shared.mutate("PATCH", {...request, status:appendOnly ? target.status : status, text, patch, internal, appendOnly});
         modal(null);
         return true;
@@ -2246,12 +2288,16 @@ function App() {
         }
         if (!d.agents.some((agent:any)=>agent.name === next) || y.assignedTo === next || actor === next)
           throw Error("Choose a different receiving agent.");
+        const backupAgent = escalateTo ? patch.backupAgent : undefined;
+        if (backupAgent !== undefined && (backupAgent === actor || backupAgent === next || !d.agents.some((a:any)=>a.name === backupAgent)))
+          throw Error("Choose a backup agent other than the sender and recipient.");
         const reason = text.trim();
         if (!reason || reason.length > 400) throw Error("Enter a handoff reason of up to 400 characters.");
         y.assignedTo = next;
         y.priority = "High";
         y.updatedAt = Math.max(Date.now(), y.updatedAt + 1);
-        y.handoff = {id:id(), state:"pending", fromAgent:actor, toAgent:next, createdAt:y.updatedAt, acceptDueAt:y.updatedAt + acceptanceWindow};
+        y.handoff = {id:crypto.randomUUID(), state:"pending", fromAgent:actor, toAgent:next, createdAt:y.updatedAt,
+          acceptDueAt:y.updatedAt + acceptanceWindow, ...(backupAgent ? {backupAgent} : {})};
         d.messages.push({id:y.handoff.id, ticketId:y.id, createdAt:y.updatedAt, internal:true, sender:"support",
           kind:redirectTo ? "handoff_redirected" : "escalation", fromAgent:actor, toAgent:next, reason,
           ...(redirectTo ? {previousHandoffId:handoff.id,previousAgent:handoff.toAgent} : {}),
