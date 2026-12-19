@@ -1,10 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Camera, X } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
-import sticker from "./demo-upi-sticker.jpg";
-import soundBox from "./demo-sound-box.jpg";
-
-const demoPrefix = "SAATHI:SHOP:";
 export type StickerCapture = { payee: string; photo: string };
 export type Equipment = { upiSticker?: StickerCapture | null; soundBoxPhoto?: string };
 
@@ -33,20 +28,12 @@ function equipmentPhoto(source: HTMLVideoElement | HTMLCanvasElement, x: number,
   throw Error("Move closer and retake the photo.");
 }
 
-function describeCode(value: string, id: string, shop: string) {
-  if (value === demoPrefix + id) return "Demo sticker matches " + shop + ".";
-  if (value.startsWith(demoPrefix)) return "This demo sticker belongs to a different shop.";
-  const address = readPayee(value);
-  if (address) return "UPI sticker read. Payee address: " + address;
-  return "QR code read. Scan a UPI sticker or a Saathi demo sticker.";
-}
-
-type CameraProps = { id: string; shop: string; close: () => void } & (
-  { mode?: "check" } | { mode: "sticker"; attach: (value: StickerCapture) => void } |
+type CameraProps = { shop: string; close: () => void } & (
+  { mode: "sticker"; attach: (value: StickerCapture) => void } |
   { mode: "box"; attach: (photo: string) => void }
 );
 export function Scanner(props: CameraProps) {
-  const { id, shop, close, mode } = props;
+  const { shop, close, mode } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [attempt, setAttempt] = useState(0);
@@ -125,18 +112,16 @@ export function Scanner(props: CameraProps) {
               const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
               const code = decode(pixels.data, pixels.width, pixels.height);
               if (code) {
-                if (mode === "sticker") {
-                  const payee = readPayee(code.data);
-                  if (!payee) { finish("Scan the actual UPI payment sticker showing the shop’s payee address."); return; }
-                  const corners = [code.location.topLeftCorner, code.location.topRightCorner, code.location.bottomLeftCorner, code.location.bottomRightCorner];
-                  const xs = corners.map(p => p.x), ys = corners.map(p => p.y);
-                  const pad = Math.ceil(Math.max(Math.max(...xs)-Math.min(...xs), Math.max(...ys)-Math.min(...ys)) * .15);
-                  const x = Math.max(0, Math.floor(Math.min(...xs))-pad), y = Math.max(0, Math.floor(Math.min(...ys))-pad);
-                  const width = Math.min(canvas.width, Math.ceil(Math.max(...xs))+pad)-x;
-                  const height = Math.min(canvas.height, Math.ceil(Math.max(...ys))+pad)-y;
-                  setPreview({ payee, photo: equipmentPhoto(canvas, x, y, width, height) });
-                  finish("Confirm the payee address: " + payee);
-                } else finish(describeCode(code.data, id, shop));
+                const payee = readPayee(code.data);
+                if (!payee) { finish("Scan the actual UPI payment sticker showing the shop’s payee address."); return; }
+                const corners = [code.location.topLeftCorner, code.location.topRightCorner, code.location.bottomLeftCorner, code.location.bottomRightCorner];
+                const xs = corners.map(p => p.x), ys = corners.map(p => p.y);
+                const pad = Math.ceil(Math.max(Math.max(...xs)-Math.min(...xs), Math.max(...ys)-Math.min(...ys)) * .15);
+                const x = Math.max(0, Math.floor(Math.min(...xs))-pad), y = Math.max(0, Math.floor(Math.min(...ys))-pad);
+                const width = Math.min(canvas.width, Math.ceil(Math.max(...xs))+pad)-x;
+                const height = Math.min(canvas.height, Math.ceil(Math.max(...ys))+pad)-y;
+                setPreview({ payee, photo: equipmentPhoto(canvas, x, y, width, height) });
+                finish("Confirm the payee address: " + payee);
                 return;
               }
             }
@@ -153,7 +138,7 @@ export function Scanner(props: CameraProps) {
     }
     void start();
     return () => { document.removeEventListener("visibilitychange", onHidden); stop(); };
-  }, [attempt, id, shop, mode]);
+  }, [attempt, shop, mode]);
   return <dialog ref={dialog} className="cl-scanner" aria-labelledby="cl-scanner-title" onCancel={close}>
     <header><h2 id="cl-scanner-title">{mode==="box"?"Sound box camera":"Scan QR sticker"}</h2><button type="button" aria-label="Close scanner" onClick={close}><X size={20}/></button></header>
     <p>{shop}</p>
@@ -167,22 +152,12 @@ export function Scanner(props: CameraProps) {
   </dialog>;
 }
 
-export default function ShopProducts({ id, shop, products, upiSticker, soundBoxPhoto }: { id: string; shop: string; products: string[] } & Equipment) {
-  const [scanning, setScanning] = useState(false);
-  const hasSticker = products.includes("UPI Sticker");
-  return <section className="cl-equipment" aria-label="Assigned products">
-    <h3>Assigned products</h3>
-    <div className="cl-products cl-equipment-grid">
-      {hasSticker && <figure><div className="cl-product-image"><div className="cl-product-square">
-        <img src={upiSticker?.photo || sticker} alt={upiSticker?"Scanned UPI sticker":"Demo UPI QR sticker"}/>
-        {!upiSticker && <QRCodeSVG className="cl-sticker-code" value={demoPrefix + id} level="M" marginSize={4} aria-label={"Demo QR for " + shop}/>}
-      </div></div><figcaption><span>UPI Sticker</span><small>{upiSticker?"Scanned at shop":"Demo photo"}</small>{upiSticker&&<strong className="cl-payee">{upiSticker.payee}</strong>}</figcaption></figure>}
-      {products.includes("Sound Box") && <figure><div className="cl-product-image"><div className="cl-product-square">
-        <img src={soundBoxPhoto||soundBox} alt={soundBoxPhoto?"Registered sound box":"Demo payment sound box"}/>
-      </div></div><figcaption><span>Sound Box</span><small>{soundBoxPhoto?"Shop photo":"Demo photo"}</small></figcaption></figure>}
-      {!products.length && <small>No products assigned</small>}
-    </div>
-    {hasSticker && <button type="button" className="op-secondary cl-scan-button" onClick={() => setScanning(true)}><Camera size={16}/> Scan QR sticker</button>}
-    {scanning && <Scanner id={id} shop={shop} close={() => setScanning(false)}/>}
-  </section>;
+export default function ShopProducts({ upiSticker, soundBoxPhoto }: Equipment) {
+  if (!upiSticker && !soundBoxPhoto) return null;
+  return <details className="cl-saved-equipment">
+    <summary>View saved equipment</summary>
+    {upiSticker && <figure><img src={upiSticker.photo} alt="Scanned UPI sticker"/>
+      <figcaption>UPI payee <strong className="cl-payee">{upiSticker.payee}</strong></figcaption></figure>}
+    {soundBoxPhoto && <figure><img src={soundBoxPhoto} alt="Registered sound box"/><figcaption>Sound box photo</figcaption></figure>}
+  </details>;
 }
