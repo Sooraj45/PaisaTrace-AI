@@ -98,6 +98,22 @@ label{display:block;font-weight:700;font-size:14px;margin:0 0 5px}
 const AFTER_LOGIN = "/operations";
 const DIVE_SECONDS = 1.5;
 const DIVE_DELAY_SECONDS = .35;
+function dashboardUrl(){
+  return AFTER_LOGIN+(location.hash.startsWith("#/ops")?location.hash:"#/ops");
+}
+function preloadDashboardAssets(){
+  document.head.append(document.getElementById('dashboard-assets').content);
+}
+function prepareDashboard(){
+  if(!HTMLScriptElement.supports?.('speculationrules'))return;
+  const rules=document.createElement('script');
+  rules.type='speculationrules';
+  rules.textContent=JSON.stringify({prerender:[{source:'list',urls:[dashboardUrl()],eagerness:'immediate'}]});
+  document.head.append(rules);
+}
+window.addEventListener('load',()=>{
+  if(!navigator.connection?.saveData)window.setTimeout(preloadDashboardAssets,300);
+},{once:true});
 async function signIn(email,password,isDemo){
   const response = await fetch("/api/operations", {
     method: "POST",
@@ -138,11 +154,12 @@ window.addEventListener('pageshow',event=>{
 });
 async function enter(isDemo){if(redirecting||form.classList.contains('busy'))return;err('');form.classList.add('busy');let r;
   if(isDemo){$('demo').disabled=true;demoLabel.textContent='Opening demo workspace… '}
-  document.head.append($('dashboard-assets').content);
+  preloadDashboardAssets();
   try{r=await signIn($('email').value,pw.value,isDemo)}catch{r='Could not sign in. Try again.'}
   if(r!==true){resetPending();return err(r)}
   if(isDemo){
     if(!world||still){open();return}
+    prepareDashboard();
     scrollTo({top:0});
     shell.classList.add('gone');
     // Navigate on wall-clock time even if the WebGL render loop stalls.
@@ -156,7 +173,7 @@ function open(){
   if(redirecting)return;
   redirecting=true;
   window.clearTimeout(demoTimeout);
-  const target=AFTER_LOGIN + (location.hash.startsWith("#/ops") ? location.hash : "#/ops");
+  const target=dashboardUrl();
   world?.finishDive();
   shell.classList.remove('gone');
   window.location.assign(target)
@@ -333,12 +350,14 @@ function intro(){tws=[];$('tips').textContent='';last=now+1.2;dk=0;dived=false;r
   tw(.55,k=>{phone.position.y=26*(1-k);phone.rotation.y=5*(1-k)},t=>t*t,1.15,()=>{shk=.9;puff(new T.Vector3(0,.6,0),110,party,11);shops.forEach(s=>hop(s));
     tw(.8,k=>shk=.9*(1-k),lin,0,()=>shk=0);tw(.5,(k,t)=>{phone.scale.set(1+.16*Math.sin(t*12)*(1-t),1-.16*Math.sin(t*12)*(1-t),1)},lin);tw(.6,k=>bunt.scale.setScalar(Math.max(.001,k)),back,.1);tw(.5,k=>sb.scale.setScalar(Math.max(.001,k)),back,.25,boom)})}
 
-function draw(dt){now+=dt;tick();rot+=(goal-rot)*Math.min(1,dt*3.2);W.rotation.y=rot+(still||dk?0:Math.sin(now*.35)*.07);
+let pauseAfterFrame=false,paused=false;
+function draw(dt){if(paused)return;now+=dt;tick();rot+=(goal-rot)*Math.min(1,dt*3.2);W.rotation.y=rot+(still||dk?0:Math.sin(now*.35)*.07);
   if(!still){auto.rotation.y=-now*.3;stroll();
     shops.forEach((s,i)=>{s.man.rotation.y=Math.sin(now*.9+i*2)*.06;const bad=s.state=='bad'||s.state=='fix';s.b.rotation.z=bad?Math.sin(now*28)*.025:0;if(bad)s.alarm.rotation.y=now*4;if(s.state=='bad'&&now-s.t>3.5&&!dived)fix(s)});
     if(!dived&&now-last>idle){const s=free();if(s)(++autoN%4==0)?brk(s):pay(s)}}
   for(let i=0;i<N;i++){const b=bits[i];if(b.l>0){b.l-=dt;b.v.y-=9*dt;b.p.addScaledVector(b.v,dt);D.position.copy(b.p);D.rotation.set(now*5+i,now*4+i,0);D.scale.setScalar(Math.max(.001,Math.min(1,b.l*2)))}else D.scale.setScalar(0);D.updateMatrix();conf.setMatrixAt(i,D.matrix)}conf.instanceMatrix.needsUpdate=true;
-  sky.material.uniforms.t.value=now;sky.material.uniforms.r.value.set(W0,H0);drift();aim();R.render(S,cam);for(const s of shops)if(s.el&&s.el.isConnected)place(s.el,s)}
+  sky.material.uniforms.t.value=now;sky.material.uniforms.r.value.set(W0,H0);drift();aim();R.render(S,cam);for(const s of shops)if(s.el&&s.el.isConnected)place(s.el,s);
+  if(pauseAfterFrame)paused=true}
 auto.children[0].position.x=8.47;
 /* merge everything that moves together into one mesh, so phones keep up */
 function bake(root){root.updateMatrixWorld(true);const inv=root.matrixWorld.clone().invert(),bins={},gone=[];
@@ -366,8 +385,8 @@ return{stats:()=>R.info.render,spark(){const s=shops[nexts++*5%6];if(s.state!='o
     puff(new T.Vector3(0,5,1),120,party,9);boom();
     tw(DIVE_SECONDS,k=>dk=k*(isDemo ? .76 : 1),t=>t*t*t*t,DIVE_DELAY_SECONDS,cb)
   },
-  finishDive(){tws=[];dk=0},
-  surface(){dk=0;dived=false;last=now;if(!still){zoom=.35;tw(1.2,k=>zoom=.35+.65*k)}scr={mode:'ready',k:1};paint()}}
+  finishDive(){tws=[];dk=0;pauseAfterFrame=true},
+  surface(){paused=false;pauseAfterFrame=false;dk=0;dived=false;last=now;if(!still){zoom=.35;tw(1.2,k=>zoom=.35+.65*k)}scr={mode:'ready',k:1};paint()}}
 }
 </script>
 </body></html>
