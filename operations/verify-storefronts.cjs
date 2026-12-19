@@ -6,7 +6,6 @@ const { chromium } = require("playwright-core");
 const origin = "https://saathi-operations.netlify.app";
 const directory = origin + "/operations#/ops/clients";
 const cities = ["Mumbai", "Pune", "Delhi", "Hyderabad"];
-const products = ["UPI Sticker", "Sound Box"];
 
 // Run after deployment: node operations/verify-storefronts.cjs <local-output-directory>
 // Set BROWSER_CHANNEL to an installed Chrome/Edge channel, or install Playwright Chromium.
@@ -45,13 +44,17 @@ async function captureDirectory(browser, output) {
       assert.equal(await profile.locator(".cl-profile p").innerText(), c.shop);
       assert.equal(await profile.locator(".cl-address").innerText(), c.address + ", " + city);
       const labels = (await profile.locator(".cl-products span").allTextContents()).map(s => s.trim());
-      for (const product of products) {
-        assert.ok(c.products.includes(product) && labels.includes(product), c.id + " missing " + product);
-      }
-      for (const alt of ["Demo UPI QR sticker", "Demo payment sound box"]) {
+      assert.deepEqual(labels.sort(), [...c.products].sort(), c.id + " assigned products");
+      const photos = new Map([
+        ["UPI Sticker", c.upiSticker ? ["Scanned UPI sticker", c.upiSticker.photo] : ["Demo UPI QR sticker"]],
+        ["Sound Box", c.soundBoxPhoto ? ["Registered sound box", c.soundBoxPhoto] : ["Demo payment sound box"]]
+      ]);
+      for (const product of c.products) {
+        const [alt, savedPhoto] = photos.get(product);
         const productPhoto = profile.getByAltText(alt, {exact:true});
         assert.ok(await productPhoto.isVisible(), c.id + " missing " + alt);
         await productPhoto.evaluate(async image => { await image.decode(); if (!image.naturalWidth) throw Error("Empty product photo"); });
+        if (savedPhoto) assert.equal(await productPhoto.getAttribute("src"), savedPhoto);
       }
       assert.ok(await profile.getByRole("button", { name: "Scan QR sticker" }).isVisible());
       const photo = profile.locator(".cl-store-photo img");
