@@ -1,5 +1,5 @@
 const { randomUUID } = require("node:crypto");
-const { get, put, BlobPreconditionFailedError } = require("@vercel/blob");
+const { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } = require("@vercel/blob");
 
 // Shared by the two Vercel projects. Only synthetic tickets raised in the live
 // demo go here. Browser fixtures and real payment systems are never imported.
@@ -10,7 +10,7 @@ const money = paise => paise / 100;
 const paise = amount => Math.round(amount * 100);
 
 class RequestError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code) { super(message); this.status = status; this.code = code; }
 }
 function check(valid, message, status = 400) {
   if (!valid) throw new RequestError(status, message);
@@ -26,11 +26,23 @@ function amount(value, label) {
   return value;
 }
 
-async function readLedger() {
+async function readLedger(willWrite) {
+  // Use the object metadata's ETag for the write precondition. A private
+  // download may have a representation-specific HTTP ETag (e.g. compression).
+  // Read the metadata BEFORE the body: an intervening write then fails our
+  // conditional put, even if the body already includes that intervening write.
+  let etag = null;
+  if (willWrite) {
+    try {
+      etag = (await head(ledgerPath)).etag;
+      if (!etag) throw new Error("Shared store did not supply a metadata ETag");
+    } catch (error) {
+      if (!(error instanceof BlobNotFoundError)) throw error;
+    }
+  }
   const result = await get(ledgerPath, { access: "private", useCache: false });
   if (!result) return { ledger: { tickets: [], messages: [], receipts: {} }, etag: null };
-  if (!result.blob.etag) throw new Error("Shared store did not supply an ETag");
-  return { ledger: await new Response(result.stream).json(), etag: result.blob.etag };
+  return { ledger: await new Response(result.stream).json(), etag };
 }
 function snapshot(ledger, role, owner) {
   const selected = ledger.tickets.filter(t => role === "ops" || t.owner === owner);
@@ -77,11 +89,17 @@ function createTicket(ledger, body, owner) {
 function updateTicket(ledger, body, role, owner) {
   const ticket = ledger.tickets.find(t => t.id === body.ticketId && (role === "ops" || t.owner === owner));
   check(ticket, "Ticket unavailable.", 404);
-  check(body.expectedVersion === ticket.version, "This ticket changed. Review the latest details and try again.", 409);
+  check(Number.isSafeInteger(body.expectedVersion) && body.expectedVersion > 0, "Check the ticket version.");
+  if (body.expectedVersion > ticket.version) throw new RequestError(409, "Waiting for the latest ticket version.", "read_behind");
   const patch = body.patch ?? {};
   check(typeof patch === "object" && !Array.isArray(patch) &&
     Object.keys(patch).every(key => ["refund","assignedTo","priority"].includes(key)), "Unsupported ticket update.");
-  const status = body.status;
+  const append = body.appendOnly === true;
+  if (append) check(active(body.status) && active(ticket.status) && !Object.keys(patch).length,
+    "You can only append a message to an open ticket.", 409);
+  if (!append && body.expectedVersion !== ticket.version)
+    throw new RequestError(409, "This ticket changed. Review the latest details and try again.", "ticket_changed");
+  const status = append ? ticket.status : body.status;
   const text = string(body.text, "message", 1600);
   const internal = body.internal ?? false;
   check(typeof internal === "boolean", "Check message visibility.");
@@ -142,11 +160,18 @@ async function serve(req) {
   if (method === "POST") check(role === "merchant" && body.action === "create", "Only merchants can raise tickets.", 403);
   if (method !== "GET") check(typeof body.requestId === "string" && uuidPattern.test(body.requestId), "Request identifier required.");
   for (let attempt = 0; attempt < 6; attempt++) {
-    const {ledger, etag} = await readLedger();
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 80 * 2 ** (attempt - 1) + Math.random() * 50));
+    const {ledger, etag} = await readLedger(method !== "GET");
     if (method === "GET") return snapshot(ledger, role, owner);
     const receiptKey = (role === "merchant" ? owner : "ops") + ":" + body.requestId;
     if (ledger.receipts[receiptKey]) return { ...snapshot(ledger, role, owner), ticketId: ledger.receipts[receiptKey] };
-    const ticketId = method === "POST" ? createTicket(ledger, body, owner) : updateTicket(ledger, body, role, owner);
+    let ticketId;
+    try {
+      ticketId = method === "POST" ? createTicket(ledger, body, owner) : updateTicket(ledger, body, role, owner);
+    } catch (error) {
+      if (error.code === "read_behind" && attempt < 5) continue;
+      throw error;
+    }
     ledger.receipts[receiptKey] = ticketId;
     const content = JSON.stringify(ledger);
     check(Buffer.byteLength(content) <= 3500000, "The shared demo store has reached its workspace limit.", 507);
@@ -160,7 +185,7 @@ async function serve(req) {
       if (!(error instanceof BlobPreconditionFailedError) && !(!etag && /already exists|allowOverwrite|overwrite existing/i.test(error.message))) throw error;
     }
   }
-  throw new RequestError(409, "The queue changed. Refresh and try again.");
+  throw new RequestError(409, "The queue changed. Refresh and try again.", "queue_changed");
 }
 
 module.exports = async function handler(req, res) {
@@ -169,7 +194,7 @@ module.exports = async function handler(req, res) {
   try {
     return res.status(200).json(await serve(req));
   } catch (error) {
-    if (error instanceof RequestError) return res.status(error.status).json({ error: error.message });
+    if (error instanceof RequestError) return res.status(error.status).json({ error: error.message, code: error.code });
     console.error("Saathi private ticket store unavailable", error.name);
     return res.status(503).json({ error: "The shared ticket service is unavailable. Please try again." });
   }
