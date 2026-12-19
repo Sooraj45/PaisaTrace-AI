@@ -32,6 +32,9 @@ async function directoryWithStickers(){
   }
   throw Error("Directory changed during sticker allocation.");
 }
+function validPhoto(value,limit){
+  return value==null || value==="" || (typeof value==="string" && value.length<=limit && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(value));
+}
 function valid(input){
   return input && typeof input.id==="string" && (fixtures.customers.some(c=>c.id===input.id)||/^CL-[a-f0-9-]{36}$/i.test(input.id)) &&
     ["name","shop","address"].every(k=>typeof input[k]==="string" && input[k].trim() && input[k].length<=160) &&
@@ -39,13 +42,13 @@ function valid(input){
     Number.isFinite(input.lng) && Math.abs(input.lng)<=180 && Array.isArray(input.products) && input.products.length<=fixtures.products.length &&
     input.products.every(p=>fixtures.products.includes(p)) && Number.isSafeInteger(input.version) && input.version>=0 &&
     (input.portrait===null || Number.isInteger(input.portrait) && input.portrait>=0 && input.portrait<6) &&
-    (!input.photo || typeof input.photo==="string" && input.photo.length<=120000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(input.photo));
+    validPhoto(input.photo,120000) && validPhoto(input.storePhoto,250000);
 }
 module.exports=async function(req,res){
   res.setHeader("Cache-Control","private, no-store");
   if(process.env.SAATHI_APP!=="ops")return res.status(403).json({error:"Open the Operations demo."});
   try{
-    if(req.method==="GET")return res.json({customers:await directoryWithStickers()});
+    if(req.method==="GET")return res.json({customers:await directoryWithStickers(),supportsStorePhoto:true});
     if(req.method!=="PUT")return res.status(405).json({error:"Use GET or PUT."});
     if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return res.status(415).json({error:"Send a JSON record."});
     const c=req.body;
@@ -55,10 +58,13 @@ module.exports=async function(req,res){
     for(let attempt=0;attempt<5;attempt++){
       const {customers,etag}=await readCustomers(true);
       const existing=customers.find(x=>x.id===record.id);
-      if(existing && JSON.stringify(existing)===JSON.stringify(record))return res.json({customer:existing});
+      // Preserve the storefront on writes from older forms that omit the field.
+      const storefront=c.storePhoto===undefined?existing?.storePhoto:c.storePhoto;
+      const nextRecord=storefront?{...record,storePhoto:storefront}:record;
+      if(existing && JSON.stringify(existing)===JSON.stringify(nextRecord))return res.json({customer:existing});
       if((existing?.version??0)!==c.version)return res.status(409).json({error:"Someone changed this customer. Reopen the latest record before saving."});
-      const next=existing?customers.map(x=>x.id===record.id?record:x):[...customers,record];
-      if(await writeCustomers(next,etag))return res.json({customer:record});
+      const next=existing?customers.map(x=>x.id===record.id?nextRecord:x):[...customers,nextRecord];
+      if(await writeCustomers(next,etag))return res.json({customer:nextRecord});
     }
     return res.status(409).json({error:"The directory is busy. Please retry."});
   }catch{return res.status(503).json({error:"The customer directory is unavailable. Try again."});}
