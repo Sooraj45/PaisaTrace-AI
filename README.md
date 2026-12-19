@@ -20,7 +20,7 @@ Run `node ops-alerts-escalation-smoke.cjs https://paisatrace-ai.vercel.app/ http
 
 **Unaccepted handoffs.** Each recipient has 30 minutes to accept. When the window expires, the sender gets an in-app alert and can open **My tickets → Needs follow-up**. Choose **Reassign handoff**, select another agent and enter a team-only reason. That agent receives a fresh alert and acceptance window. The original recipient can still accept until the reassignment is confirmed. Acceptance clears the sender’s reminder.
 
-**Automatic backup.** On **Escalate overdue ticket**, select a primary recipient and optionally choose **Backup agent**. The live service schedules a delayed job for that handoff. If the primary accepts in time, the job finishes without changing the ticket. Otherwise the backup becomes the new owner, receives a fresh acceptance window, and the sender sees **Backup assigned** in their bell. The transfer runs even when every demo tab is closed. Leaving the backup empty preserves the manual follow-up flow. Each automatic transfer is recorded privately in Operations.
+**Automatic backup.** On **Escalate overdue ticket**, select a primary recipient and optionally choose **Backup agent**. The live service schedules a delayed job for that handoff. If the primary accepts in time, the job finishes without changing the ticket. Otherwise the backup becomes the new owner, receives a fresh acceptance window, and the sender sees **Backup assigned** in their bell. The transfer runs even when every demo tab is closed. Leaving the backup empty preserves the manual follow-up flow. If the backup also misses their acceptance window, the ticket returns to the original sender. Open **Ticket returned to you** in the alert bell and choose **Take ticket back** or **Reassign handoff**. The returned ticket waits for that decision without another timer. Both transfers are recorded privately in Operations.
 
 The one-minute demo setting applies separately to the ticket response and each handoff. Run `node ops-handoff-timeout-smoke.cjs https://paisatrace-ai.vercel.app/ https://saathi-operations.vercel.app/` to rehearse a missed acceptance across merchant, Neha, Amit and Diya sessions.
 
@@ -37,22 +37,6 @@ The hosted app runs a compact multilingual intent model in the browser. It match
 Open [the phone preview](http://127.0.0.1:4817/) while the local server is running. Use a current Edge or Chrome browser. The phone frame is an iPhone concept. The standalone dist/index.html embeds the app, model, fonts and media.
 
 See [how the multilingual model works](semantic-model.md). Run `node chat-smoke.cjs` to check the public chat and judge flow in an isolated Edge session.
-
-## Using the redesigned app
-
-The [GitHub Pages preview](https://sooraj45.github.io/PaisaTrace-AI/) opens with an animated [Paytm wordmark](https://commons.wikimedia.org/wiki/File:Paytm_Logo_(standalone).svg), then introduces multilingual questions, bank deposits and Khata reminders. Swipe or use **Next** and **Back** to explore the three screens. **Skip** and **Get started** take you to Home. The illustrations use sample amounts.
-
-Choose **Onboarding** in the demo controls to replay the tour and continue to language selection and demo sign-in. Direct links to chat, Operations and the judge walkthrough bypass the tour.
-
-Open the **Saathi** tab to type a question or tap the microphone for speech input. Tap a payment method in **Payment mix** to see its total, then tap it again to return to all methods.
-
-In **Payments**, each bar shows the amount received, with the number of successful payments below the weekday. Select a day to see exact totals and its receipts. Use the arrows or calendar for other dates. **Show more** expands the selected day and **View all** opens the searchable transaction history.
-
-Tap the bank row in **Payments** or **Bank Settlements**, select a masked demo account and tap **Save changes**. The app remembers that selection in this browser. It has no connection to real accounts or money transfers.
-
-**Profile → Dark mode** saves the appearance on this browser. The app follows the device’s reduced motion setting. Drag a sheet down by its handle, select **Close**, or press Escape to dismiss it.
-
-The interface uses custom React components and CSS inspired by [ExpoKit’s gallery](https://expokit.in/components). The built app includes its own assets and runs without an Expo installation.
 
 ## Run locally
 

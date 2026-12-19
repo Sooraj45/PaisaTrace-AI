@@ -126,7 +126,6 @@ async function run(merchantSite, opsSite, automaticBackup) {
     ]);
     merchantPage = merchant;
     const phone = merchant.frameLocator('iframe[title="Saathi by Paytm (Prototype)"]');
-    await button(phone, "Skip").click();
     await button(phone, "Check deposit").click();
     await phone.getByRole("button", {name:/Difference ₹150/}).click();
     const frame = merchant.frames().find(f => f.url().includes("#/settlements/S0"));
@@ -172,9 +171,10 @@ async function run(merchantSite, opsSite, automaticBackup) {
     await unavailable(button(amit,"Reassign handoff"));
 
     const next = automaticBackup
-      ? await automaticBackup({neha,amit,diya,frame,first,ticketId,opsCaseUrl,merchantCaseUrl,button,bell,alertRow,capture,caseRecord,events})
+      ? await automaticBackup({neha,amit,diya,frame,first,ticketId,opsCaseUrl,merchantCaseUrl,button,bell,alertRow,capture,caseRecord,events,mutate,merchant,phone})
       : await reassignManually(neha,amit,diya,first);
 
+    if (automaticBackup && next === undefined) { assert.deepEqual(errors,[]); return; }
     await amit.bringToFront();
     await button(amit,"Accept handoff").waitFor({state:"hidden"});
     await unavailable(button(amit,"Resolve ticket"));

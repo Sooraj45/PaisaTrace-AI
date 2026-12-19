@@ -6,7 +6,7 @@ type Ticket = {
   id: string; assignedTo?: string; merchant: string; reason: string; status: string;
   priority?: string; updatedAt: number; slaDueAt?: number;
   demoSla?: boolean;
-  handoff?: { state: string; fromAgent: string; toAgent: string; backupAgent?:string; createdAt:number; acceptDueAt?:number };
+  handoff?: { state: string; fromAgent: string; toAgent: string; backupAgent?:string; returnTo?:string; returnedFrom?:string; createdAt:number; acceptDueAt?:number };
 };
 const filters = ["Open", "Awaiting acceptance", "Needs follow-up", "Completed"] as const;
 type Filter = typeof filters[number];
@@ -20,7 +20,7 @@ export default function OpsMyTickets({agent,tickets,loading,openTicket}:{
   const [limit,setLimit] = useState(20);
   const mine = tickets.filter(ticket => ticket.assignedTo === agent);
   const active = mine.filter(isOpen);
-  const sent = tickets.filter(t => isPending(t) && t.handoff?.fromAgent === agent && !t.handoff.backupAgent && t.assignedTo === t.handoff.toAgent);
+  const sent = tickets.filter(t => isPending(t) && t.handoff?.fromAgent === agent && !t.handoff.backupAgent && !t.handoff.returnTo && !t.handoff.returnedFrom && t.assignedTo === t.handoff.toAgent);
   const now = useHandoffClock(sent.map(handoffDueAt));
   const followUp = sent.filter(t => {const due = handoffDueAt(t); return due > 0 && due <= now;});
   const groups = {Open: active, "Awaiting acceptance": active.filter(isPending), "Needs follow-up":followUp, Completed: mine.filter(t => !isOpen(t))};
@@ -42,8 +42,8 @@ export default function OpsMyTickets({agent,tickets,loading,openTicket}:{
       return <li key={ticket.id}><button className="ops-mine-row" type="button" aria-label={"Open ticket "+ticket.id}
         onClick={()=>openTicket(ticket.id)}>
         <span className="ops-mine-name"><strong>{ticket.merchant}</strong><span>{ticket.reason}</span>
-          <small>{ticket.id}{handoff ? (outgoing ? " · Sent to "+handoff.toAgent : " · From "+handoff.fromAgent) : ""}</small></span>
-        <span className="ops-mine-meta"><span className={isPending(ticket) ? "pending" : ""}>{outgoing ? "Acceptance overdue" : isPending(ticket) ? "Awaiting acceptance" : ticket.status}</span>
+          <small>{ticket.id}{handoff ? (handoff.returnedFrom ? " · Returned from "+handoff.returnedFrom : outgoing ? " · Sent to "+handoff.toAgent : " · From "+handoff.fromAgent) : ""}</small></span>
+        <span className="ops-mine-meta"><span className={isPending(ticket) ? "pending" : ""}>{handoff?.returnedFrom && isPending(ticket) ? "Your decision" : outgoing ? "Acceptance overdue" : isPending(ticket) ? "Awaiting acceptance" : ticket.status}</span>
           {ticket.priority==="High" && isOpen(ticket) && <small>High priority</small>}</span>
         <ArrowUpRight size={15} aria-hidden="true"/>
       </button></li>;
