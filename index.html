@@ -100,7 +100,8 @@ try{let r=await post('/state',{m,data:db,rev:revision});let d=await r.json();if(
 db=d;revision=d.rev;render();toast(r.ok?m:'State changed. Review the latest records and retry.');if(r.ok&&m.startsWith('Demo bank'))lab()
 }catch{toast('Could not verify the save. Refreshing…');busy=false;await sync(true)}finally{busy=false;$('main').inert=false}}
 function ask(text=''){
-pop('Ask PaisaTrace',`<p>English · हिन्दी · मराठी · Hinglish</p><form id=askform><label>Settlement question<input id=question required maxlength=180 placeholder="Where is my ₹600?"></label><button class="primary full">Trace my payment</button></form><br><div class="row wrap">${['Mere ₹600 kaha gaye?','पैसे कब आएंगे','माझे पैसे कुठे गेले','Show proof P105','Open a case'].map(t=>btn(t,`ask('${t}')`)).join('')}</div><br><div id=answer></div><small>Multilingual MiniLM · Local inference · Simulated records</small>`)
+const outstanding=rs(total-sum('Credited'))
+pop('Ask PaisaTrace',`<p>English · हिन्दी · मराठी · Hinglish</p><form id=askform><label>Settlement question<input id=question required maxlength=180 placeholder="Where is my ${outstanding}?"></label><button class="primary full">Trace my payment</button></form><br><div class="row wrap">${[`Mere ${outstanding} kaha gaye?`,'पैसे कब आएंगे','माझे पैसे कुठे गेले','Show proof P105','Open a case'].map(t=>btn(t,`ask('${t}')`)).join('')}</div><br><div id=answer></div><small>Multilingual MiniLM · Local inference · Simulated records</small>`)
 $('#askform').onsubmit=e=>{e.preventDefault();answer($('#question').value)};if(text){$('#question').value=text;answer(text)}}
 async function answer(raw){
 let q=raw.trim().replace(/[०-९]/g,c=>String(c.charCodeAt(0)-2406)),target=$('#answer'),id=Symbol();target.req=id;target.textContent='Reading your question…'
@@ -111,12 +112,17 @@ let r=await post('/intent',{q});if(!r.ok)throw Error()
 let {intent}=await r.json();if(target.req!==id)return
 let ids=[...new Set(q.toUpperCase().match(/\bP\d+\b/g)||[])],numbers=q.replace(/,/g,'').replace(/p\d+/gi,'').match(/\d+/g)||[],i=ids.length?tx.findIndex(x=>x[0]===ids[0]):tx.findIndex(x=>x[1]===+numbers[0])
 let msg='',f='trace()',label=say('Money journey','हिसाब देखें','हिशोब पहा','Hisaab dekho')
-if(ids.length>1||numbers.length>1||ids.length&&i<0||numbers.length&&(i>=0?+numbers[0]!==tx[i][1]:![total,sum('Credited'),total-sum('Credited')].includes(+numbers[0]))||/otp|password|pin\b|fraud|refund|send money|transfer money|cancel|delete|[-−]\s*₹?\d/i.test(q)||intent==='unknown'&&i<0){
+const credited=sum('Credited'),gap=total-credited,amount=Number(numbers[0])
+// P105 is the only demo credit that can change the original settlement gap.
+const originalGap=gap+(db.paid?tx[0][1]:0)
+const gapQuestion=intent==='gap'&&!ids.length&&(amount===gap||amount===originalGap)
+const invalidAmount=numbers.length&&!gapQuestion&&(i>=0?amount!==tx[i][1]:![total,credited,gap].includes(amount))
+if(ids.length>1||numbers.length>1||ids.length&&i<0||invalidAmount||/otp|password|pin\b|fraud|refund|send money|transfer money|cancel|delete|[-−]\s*₹?\d/i.test(q)||intent==='unknown'&&i<0){
 msg=say('Please ask about one settlement or enter a valid payment ID.','एक भुगतान का सही आईडी डालें।','एक वैध पेमेंट आयडी द्या.','Ek sahi payment ID daalo.');f=''}
 else if(intent==='support'){msg=say('Review the payment before creating a case.','शिकायत से पहले भुगतान जाँचें।','तक्रारीपूर्वी पेमेंट तपासा.','Case se pehle payment check karo.');f=`payment(${Math.max(0,i)})`;label='Review payment'}
-else if(i>=0||intent==='proof'){i=Math.max(0,i);let s=state(i);msg=tx[i][0]+' · '+rs(tx[i][1])+' · '+(s==='Credited'?say('Credited','जमा हुआ','जमा झाले','Credit ho gaya'):s==='Scheduled'?say('Scheduled for 21 Dec','21 दिसंबर को निर्धारित','21 डिसेंबरला नियोजित','21 Dec ko scheduled'):say('Bank credit not confirmed','बैंक ने पुष्टि नहीं की','बँकेची पुष्टी नाही','Bank confirmation baki hai'))+(s==='Credited'?' · '+ref(i):'');f=`payment(${i})`;label=tx[i][0]+' →'}
+else if(!gapQuestion&&(i>=0||intent==='proof')){i=Math.max(0,i);let s=state(i);msg=tx[i][0]+' · '+rs(tx[i][1])+' · '+(s==='Credited'?say('Credited','जमा हुआ','जमा झाले','Credit ho gaya'):s==='Scheduled'?say('Scheduled for 21 Dec','21 दिसंबर को निर्धारित','21 डिसेंबरला नियोजित','21 Dec ko scheduled'):say('Bank credit not confirmed','बैंक ने पुष्टि नहीं की','बँकेची पुष्टी नाही','Bank confirmation baki hai'))+(s==='Credited'?' · '+ref(i):'');f=`payment(${i})`;label=tx[i][0]+' →'}
 else{msg=say('₹350 is scheduled for 21 Dec. ','₹350 का भुगतान 21 दिसंबर को निर्धारित है। ','₹350 चे पेमेंट 21 डिसेंबरला नियोजित आहे. ','₹350 ka batch 21 Dec ko hai. ')+(db.paid?say('₹250 credited.','₹250 जमा हुए।','₹250 जमा झाले.','₹250 credit ho gaye.'):say('₹250 is still unverified.','₹250 की पुष्टि बाकी है।','₹250 ची पुष्टी बाकी आहे.','₹250 ka confirmation baki hai.'))}
-target.innerHTML=`<div class="notice space"><b>${rs(total)} − ${rs(sum('Credited'))} = ${rs(total-sum('Credited'))}</b><p>${msg}</p>${f?btn(label,f,'full'):''}</div>`}
+target.innerHTML=`<div class="notice space"><b>${rs(total)} − ${rs(credited)} = ${rs(gap)}</b><p>${msg}</p>${f?btn(label,f,'full'):''}</div>`}
 catch{target.textContent='Model unavailable. Use the payment history to check records.'}}
 async function triage(id){
 let c=find(id),field=$('#reply');if(!field)return
