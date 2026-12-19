@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Store,LocateFixed,Camera} from "lucide-react";
+import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Store,LocateFixed,UsersRound,QrCode,Speaker,Camera,UserRound} from "lucide-react";
 import directory from "./client-directory.json";
 import portraits from "./client-portraits.jpg";
 import StorePhoto from "./StorePhoto";
@@ -104,6 +104,8 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
   function stopCapture(){requestId.current++;setLocating(false);}
   function resetCapture(){stopCapture();setGpsFix(0);setGpsCity("");setLocationMessage("");}
   const [draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loading,setLoading]=useState(true),[saved,setSaved]=useState(""),[revision,refresh]=useState(0);
+  const formHeading=useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{formHeading.current?.focus()},[draft?.id]);
   useEffect(()=>{
     let active=true;const ctrl=new AbortController();
     async function load(){try{let records:Client[];
@@ -115,6 +117,12 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
     return ()=>{active=false;ctrl.abort();clearInterval(timer)};
   },[live,revision]);
   const rows=clients.filter(c=>c.city===city),current=rows.find(c=>c.id===selected)||rows[0];
+  const metrics=[
+    {label:"Registered customers",value:clients.length,detail:"Across the directory",icon:UsersRound},
+    {label:"Customers in "+city,value:rows.length,detail:"Current location filter",icon:MapPin},
+    {label:"UPI stickers",value:clients.filter(c=>c.products.includes("UPI Sticker")).length,detail:"Assigned to shops",icon:QrCode},
+    {label:"Sound boxes",value:clients.filter(c=>c.products.includes("Sound Box")).length,detail:"Assigned to shops",icon:Speaker},
+  ];
   function start(c?:Client){resetCapture();setError("");setSaved("");setDraft(c?{...c,lat:String(c.lat),lng:String(c.lng)}:
     {id:"CL-"+crypto.randomUUID(),name:"",shop:"",address:"",city,lat:"",lng:"",portrait:null,products:["UPI Sticker"],version:0});}
   function field<K extends keyof Draft>(key:K,value:Draft[K]){setDraft(d=>d?{...d,[key]:value}:null);}
@@ -153,15 +161,32 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
       setClients(all=>[...all.filter(c=>c.id!==record.id),record]);setCity(record.city);select(record.id);setDraft(null);setSaved("Customer saved");refresh(v=>v+1);
     }catch(e){setError(e instanceof Error?e.message:"Could not save the customer.");}finally{setBusy(false);}}
   return <section className="cl-page" aria-label="Customer directory">
-    <div className="cl-toolbar"><label className="cl-location"><MapPin size={18}/><span>City</span><select aria-label="Location" disabled={!!draft} value={city} onChange={e=>{setCity(e.target.value);select("");setSaved("");}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select><ChevronDown size={15}/></label>
-      {!draft&&<button className="op-primary" disabled={loading} onClick={()=>start()}><Plus size={16}/> Add customer</button>}</div>
+    {!draft&&<>
+      <div className="cl-toolbar"><label className="cl-location"><MapPin size={18}/><span>City</span><select aria-label="Location" value={city} onChange={e=>{setCity(e.target.value);select("");setSaved("");}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select><ChevronDown size={15}/></label>
+        <button className="op-primary" disabled={loading} onClick={()=>start()}><Plus size={16}/> Add customer</button></div>
+      <dl className="cl-metrics" aria-label="Customer directory metrics">
+        {metrics.map(({label,value,detail,icon:Icon})=><div key={label} className="cl-metric">
+          <dt><span className="cl-metric-icon"><Icon size={18} aria-hidden="true"/></span>{label}</dt>
+          <dd><strong>{loading || (error && !clients.length) ? "–" : value}</strong><span>{detail}</span></dd>
+        </div>)}
+      </dl>
+    </>}
     {error&&<div role="alert" className="cl-error">{error} <button onClick={()=>{setError("");refresh(v=>v+1)}}>Refresh directory</button></div>}{saved&&<p role="status" className="cl-saved">{saved}</p>}
-    {draft?<form className="cl-panel cl-form" onSubmit={save}><h2>{clients.some(c=>c.id===draft.id)?"Edit customer":"Add customer"}</h2>
-      <p className="cl-muted">Shared demo directory. Use sample customer details.</p>
-      <fieldset disabled={busy}><div className="cl-fields">{(["name","shop","address"] as const).map((key,i)=><label key={key}>{["Customer name","Shop name","Street address"][i]}<input required maxLength={160} value={draft[key]} onChange={e=>field(key,e.target.value)}/></label>)}
+    {draft?<form className="cl-form" onSubmit={save} aria-labelledby="cl-form-title">
+      <header className="cl-form-header"><div>
+        <h2 id="cl-form-title" ref={formHeading} tabIndex={-1}>{clients.some(c=>c.id===draft.id)?"Edit customer":"Add customer"}</h2>
+        <p>Use sample customer details in this demo directory.</p>
+      </div></header>
+      <fieldset disabled={busy} className="cl-form-grid">
+      <section className="cl-panel cl-form-section cl-form-details" aria-labelledby="cl-details-heading">
+      <h3 id="cl-details-heading"><UserRound size={18} aria-hidden="true"/>Customer and shop details</h3>
+      <div className="cl-fields">{(["name","shop","address"] as const).map((key,i)=><label key={key}>{["Customer name","Shop name","Street address"][i]}<input required maxLength={160} value={draft[key]} onChange={e=>field(key,e.target.value)}/></label>)}
       {gpsFix===0&&<label>Registered city<select aria-label="Registered city" value={draft.city} onChange={e=>{resetCapture();setDraft({...draft,city:e.target.value,lat:"",lng:""})}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>}
       <label>Customer photo<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(f){setBusy(true);try{field("photo",await readPhoto(f))}catch(err){setError(String(err))}finally{setBusy(false)}}}}/></label></div>
-      <h3>Main store photo</h3>
+      {draft.photo&&<img className="cl-preview" src={draft.photo} alt="Selected customer photo"/>}
+      </section>
+      <section className="cl-panel cl-form-section cl-form-photo" aria-labelledby="cl-photos-heading">
+      <h3 id="cl-photos-heading"><Camera size={18} aria-hidden="true"/>Storefront photo</h3>
       <div className="cl-capture"><button type="button" className="op-secondary" onClick={()=>setEquipmentCamera("store")}>{draft.storePhoto?"Retake store photo":"Take store photo"}</button>
         <span className="cl-muted">Include the UPI QR stand and sound box in one shot of the counter.</span></div>
       {equipmentCamera==="store" && <Scanner mode="store" shop={draft.shop} close={()=>setEquipmentCamera(null)} attach={photo=>{field("storePhoto",photo);setEquipmentCamera(null);setError("");}}/>}
@@ -169,8 +194,9 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
         try{field("storePhoto",await readPhoto(file,true));setError("");}catch(error){setError(error instanceof Error?error.message:"Could not read the store photo.");}finally{setBusy(false);}}}/></label></div>
       {draft.storePhoto&&<figure className="cl-store-preview"><img src={draft.storePhoto} alt="Selected store photo"/><figcaption>Store photo <button type="button" className="op-secondary" onClick={()=>field("storePhoto","")}>Remove store photo</button></figcaption></figure>}
       {!draft.storePhoto&&<StorePhoto shop={draft.shop} products={draft.products}/>}
-      {draft.photo&&<img className="cl-preview" src={draft.photo} alt="Selected customer photo"/>}
-      <h3>Assigned products</h3><div className="cl-checks">{directory.products.map(p=><label key={p}><input type="checkbox" disabled={p==="UPI Sticker"} checked={draft.products.includes(p)} onChange={e=>{
+      </section>
+      <section className="cl-panel cl-form-section cl-form-products" aria-labelledby="cl-products-heading">
+      <h3 id="cl-products-heading"><QrCode size={18} aria-hidden="true"/>Assigned products</h3><div className="cl-checks">{directory.products.map(p=><label key={p}><input type="checkbox" disabled={p==="UPI Sticker"} checked={draft.products.includes(p)} onChange={e=>{
         const checked=e.target.checked;
         setDraft(d=>d?{...d,products:checked?[...d.products,p]:d.products.filter(v=>v!==p),...(!checked && p==="Sound Box"?{soundBoxPhoto:""}:{})}:null);
       }}/>{p}</label>)}</div>
@@ -188,13 +214,16 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
       </div>
       {equipmentCamera==="sticker" && <Scanner mode="sticker" shop={draft.shop} close={()=>setEquipmentCamera(null)} attach={value=>{field("upiSticker",value);setEquipmentCamera(null);}}/>}
       {equipmentCamera==="box" && <Scanner mode="box" shop={draft.shop} close={()=>setEquipmentCamera(null)} attach={photo=>{field("soundBoxPhoto",photo);setEquipmentCamera(null);}}/>}
-      <h3>Shop location</h3><div className="cl-capture"><button type="button" className="op-secondary" disabled={locating} onClick={captureLocation}><LocateFixed size={16}/>{locating?"Locating…":"Use current location"}</button>
+      </section>
+      <section className="cl-panel cl-form-section cl-form-map" aria-labelledby="cl-map-heading">
+      <h3 id="cl-map-heading"><MapPin size={18} aria-hidden="true"/>Shop location</h3><div className="cl-capture"><button type="button" className="op-secondary" disabled={locating} onClick={captureLocation}><LocateFixed size={16}/>{locating?"Locating…":"Use current location"}</button>
       <span className="cl-muted">At the shop, capture your location. Drag the pin, tap the map or edit the coordinates to adjust it.</span></div>
       {locationMessage&&<p role="status" className="cl-location-note">{locationMessage}</p>}
       <ShopMap city={draft.city} rows={[]} editing fix={gpsFix} point={coords(draft.lat,draft.lng)} pick={pick} select={select}/>
       <div className="cl-fields">{(["lat","lng"] as const).map((key,i)=><label key={key}>{i?"Longitude":"Latitude"}<input type="number" required step="any" min={i?-180:-85.05} max={i?180:85.05} value={draft[key]} onChange={e=>{manualAdjustment();field(key,e.target.value)}}/></label>)}</div>
       {gpsFix>0&&<div className="cl-city-review"><label>Confirm registered city<select aria-label="Confirm registered city" required value={gpsCity} onChange={e=>confirmCity(e.target.value)}><option value="">Choose the shop’s city</option>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>{suggestion && !gpsCity&&<button type="button" className="op-secondary" onClick={()=>confirmCity(suggestion)}>Use {suggestion}</button>}</div>}
-      <div className="cl-actions"><button type="submit" className="op-primary" disabled={locating}>{busy?"Saving…":gpsCity?"Save customer in "+gpsCity:"Save customer"}</button><button type="button" className="op-secondary" onClick={()=>{resetCapture();setDraft(null);setError("");}}>Cancel</button></div></fieldset></form>:
+      </section>
+      <div className="cl-panel cl-actions"><button type="button" className="op-secondary" onClick={()=>{resetCapture();setDraft(null);setError("");}}>Cancel</button><button type="submit" className="op-primary" disabled={locating}>{busy?"Saving…":gpsCity?"Save customer in "+gpsCity:"Save customer"}</button></div></fieldset></form>:
       <div className="cl-grid">
       <label className="cl-customer-picker"><span>Customer</span><select aria-label="Select customer" disabled={!rows.length} value={current?.id||""} onChange={e=>select(e.target.value)}>{!rows.length&&<option value="">{loading?"Loading customers…":"No customers in this city"}</option>}{rows.map(c=><option key={c.id} value={c.id}>{c.name} · {c.shop}</option>)}</select></label>
       <div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
