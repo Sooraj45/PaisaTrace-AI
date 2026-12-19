@@ -64,12 +64,12 @@ window.pairing={
  status:()=>ops?'<span data-pair-status>'+statusText()+'</span>':'Live session',
  async open(){
   if(!ops){
-   const link=supportsApk&&!pairing.android&&/Android/i.test(navigator.userAgent)?'<label>Merchant link for the Android app<input readonly onclick="this.select()" value="'+location.origin+'/merchant#pair='+token+'"></label><br>':''
+   const link=supportsApk&&!pairing.android&&/Android/i.test(navigator.userAgent)?'<label>Merchant link for the Android app<input readonly onclick="this.select()" value="'+location.origin+'/merchant#pair='+token+'"></label><p>Copy this link. Open PaisaTrace Mumbai, tap Pair and paste it there.</p>':''
    pop('Live session','<p>Case updates sync with Operations until '+time()+'. Use demo data only.</p>'+link+closeButton()+btn('Leave session','pairing.disconnect()','link full'))
    return
   }
   if(!token){
-   const instructions=supportsApk?'<a href="/PaisaTrace.apk" download>Download Android APK</a>':'Scan the QR code with your phone camera and open the link in your browser.'
+   const instructions=supportsApk?'<a href="/PaisaTrace.apk" download>Download PaisaTrace Mumbai for Android</a><br>Scan the QR with your phone camera to open the app or use your browser.':'Scan the QR code with your phone camera and open the link in your browser.'
    pop('Pair your phone','<p>Start a fresh, one-hour demo with Operations on this laptop and Merchant on your phone. Your existing browser cases stay separate.</p><p>Use simulated data only.</p><p>'+instructions+'</p>'+btn('Start session','pairing.start(this)','primary full'))
    return
   }
@@ -82,7 +82,7 @@ window.pairing={
    pop('Pair your phone',
     '<div style="text-align:center">'+pill('<i class=dot></i>'+pairing.status())+
     '<img style="display:block;margin:auto;width:min(100%,280px)" alt="Scan to open Merchant" src="'+result.qr+'">'+
-    (supportsApk?'Scan with your Android camera or Google Lens to open PaisaTrace or Chrome.':'Scan with your phone camera to open Merchant in your browser.')+
+    (supportsApk?'Scan with your phone camera. If Chrome opens, tap Live and copy the link into Pair in PaisaTrace Mumbai.':'Scan with your phone camera to open Merchant in your browser.')+
     '<p><small>Keep this QR private. Demo expires at '+time()+'.</small></p></div>'+
     '<label hidden id="manualInvite">Merchant link<input readonly value="'+esc(result.url)+'"></label>'+
     btn('Copy merchant link','pairing.copy(this)','blue full')+'<br><br>'+closeButton()+

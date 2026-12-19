@@ -3,7 +3,7 @@ Paytm Build for India, Mumbai. Payments track. Independent merchant settlement p
 
 **Live demo** · [Merchant](https://paisatrace-ai-mumbai.vercel.app/merchant) · [Operations](https://paisatrace-ai-mumbai.vercel.app/operations)
 
-For a two-device demo, start in Operations on the laptop. Choose **Pair phone** → **Start session**. Scan the QR with your phone camera and open the link in your browser. Look for **Live** under Sharma Stores and **Phone joined** in Operations. Share the public portal links with judges and keep each session QR private.
+For a two-device demo, start in Operations on the laptop. Choose **Pair phone** → **Start session**. Scan the QR with your phone camera and open the link in PaisaTrace Mumbai or your browser. Look for **Live** under Sharma Stores and **Phone joined** in Operations. Share the public portal links with judges and keep each session QR private.
 
 ## Start
 Use Node 22 or newer, npm and curl. From this directory run npm ci, then node setup.mjs, then node server.mjs. On Windows double-click Start.cmd. Setup downloads the pinned quantized Xenova/paraphrase-multilingual-MiniLM-L12-v2 model from Hugging Face (about 136 MB). Once installed it runs locally without a cloud API key.
@@ -23,10 +23,10 @@ Open Merchant and Operations in separate tabs or windows on one laptop. In Opera
 ### Check the AI answer after resolution
 Before resetting the demo, open Ask PaisaTrace AI again. The suggested question and input hint should now show ₹350. Try the suggestion, then type “Mere ₹600 kaha gaye?” again. Both answers should explain that ₹250 was credited and ₹350 is scheduled for 21 Dec. “Show proof P105” should return UTR 682104. After a demo reset, the suggested amount should return to ₹600.
 
-## Android Merchant on the original deployment
-The signed Android app is tied to the original `paisatrace-ai.vercel.app` domain. For the Mumbai deployment above, use your phone browser. Sessions are separate across deployments.
+## Android Merchant
+[Download PaisaTrace Mumbai for Android](https://paisatrace-ai-mumbai.vercel.app/PaisaTrace.apk) (version 1.1). This standalone demo installs alongside the original PaisaTrace app. It requires Android 8 or newer, a current Android System WebView and internet access.
 
-[Download the signed demo APK](https://paisatrace-ai.vercel.app/PaisaTrace.apk) for Android 8 or newer. It uses Android System WebView and requires internet. Start a session in Operations, then scan the pairing QR. If Chrome opens instead, tap Live and copy the merchant link. Launch PaisaTrace, tap Pair, paste the link and join.
+Scan the pairing QR with the phone camera. If Chrome opens, tap **Live**, copy the private merchant link, then open **PaisaTrace Mumbai** and choose **Pair** → paste the link → **Join session**. You can also use **Copy merchant link** in Operations. The session ends when you choose **End session** on the laptop or after an hour.
 
 The android directory is a standalone Android Studio project. The hosted APK and public certificate association are in hosted/. Keep signing keys outside the repository. For upgrades, increase the version code and use the same signing key. Update the assetlinks fingerprint if changing keys.
 

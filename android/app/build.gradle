@@ -6,10 +6,10 @@ android {
     namespace 'app.vercel.paisatrace_ai.merchant'
     compileSdk 36
     defaultConfig {
-        applicationId 'app.vercel.paisatrace_ai.merchant'
+        applicationId 'app.vercel.paisatrace_ai.merchant.mumbai'
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
 }

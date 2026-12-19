@@ -1,10 +1,14 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
-      "package_name": "app.vercel.paisatrace_ai.merchant",
-      "sha256_cert_fingerprints": ["06:0B:27:F5:0E:B4:21:7C:A7:80:83:47:A9:24:93:78:79:7A:94:7B:72:18:26:FA:7D:83:B8:96:C4:31:22:EC"]
+      "package_name": "app.vercel.paisatrace_ai.merchant.mumbai",
+      "sha256_cert_fingerprints": [
+        "1F:F5:66:0F:61:B4:E5:5B:F7:2F:5E:10:3B:A7:1F:FD:73:A6:CE:AA:62:3D:01:BE:26:9D:D7:74:AA:F0:9F:88"
+      ]
     }
   }
 ]

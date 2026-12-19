@@ -15,24 +15,17 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 public final class MainActivity extends Activity {
-    private static final String HOST = "paisatrace-ai.vercel.app";
-    private static final String HOME = "https://" + HOST + "/merchant";
     private WebView web;
     private LinearLayout offline;
     private String destination;
 
     private static boolean isMerchant(Uri uri) {
-        return uri != null && "https".equals(uri.getScheme()) && HOST.equals(uri.getEncodedAuthority())
-            && "/merchant".equals(uri.getEncodedPath());
+        return uri != null && MerchantLink.isMerchant(uri.toString());
     }
 
     private void open(Intent intent) {
         Uri uri = intent.getData();
-        String fragment = isMerchant(uri) ? uri.getFragment() : null;
-        destination = HOME;
-        if (fragment != null && fragment.matches("pair=[a-f0-9]{64}")) {
-            destination += "#" + fragment;
-        }
+        destination = MerchantLink.destination(uri == null ? null : uri.toString());
         offline.setVisibility(View.GONE);
         web.loadUrl(destination);
     }
@@ -82,7 +75,7 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        settings.setUserAgentString(settings.getUserAgentString() + " PaisaTraceMerchant/1");
+        settings.setUserAgentString(settings.getUserAgentString() + " PaisaTraceMerchant/2");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {

@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 const load=path=>fs.readFileSync(path,'utf8')
 fs.mkdirSync('dist',{recursive:true})
-// The signed WebView client accepts invites only for its original domain.
-const appHost='paisatrace-ai.vercel.app'
+// The Android App Links association must match the signed WebView client.
+const appHost='paisatrace-ai-mumbai.vercel.app'
 const includeApk=!process.env.VERCEL_PROJECT_PRODUCTION_URL||process.env.VERCEL_PROJECT_PRODUCTION_URL===appHost
 if(includeApk){
  fs.mkdirSync('dist/.well-known',{recursive:true})
