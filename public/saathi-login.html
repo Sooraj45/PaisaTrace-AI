@@ -68,8 +68,6 @@ label{display:block;font-weight:700;font-size:14px;margin:0 0 5px}
 .load{display:none;width:22px;height:22px;border:3px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;margin:auto}
 .busy .main span{display:none}.busy .main .load{display:block}.busy{pointer-events:none}
 .or{display:flex;align-items:center;gap:14px;color:var(--mute);font-size:14px;margin:8px 0}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
-form .note{font-size:13px;text-align:center;margin:12px 0 0}
-#replay{display:block;margin:auto;border:0;background:none;color:var(--deep);font-weight:700;font-size:14px;min-height:44px}
 .gone .card{transform:translateY(110%);opacity:0;position:absolute;bottom:0;left:0;right:0}.gone .stage{height:100vh;height:100dvh}.gone .top,.gone .hud,.gone #tips{opacity:0;transition:opacity .3s}
 @media(min-width:860px){.card{position:absolute;right:36px;top:50%;width:412px;margin:0;border-radius:30px;box-shadow:0 30px 70px #07497a40;padding:34px 34px 14px;translate:0 -50%;max-height:calc(100vh - 24px);overflow:auto}.gone .card{transform:translateX(130%);left:auto;right:36px;bottom:auto}.gone .stage{height:auto}h2{font-size:34px}}
 </style>
@@ -82,8 +80,6 @@ form .note{font-size:13px;text-align:center;margin:12px 0 0}
 <button class="btn main" id="go"><span>Sign in to workspace <b>→</b></span><i class="load"></i></button>
 <div class="or">or</div>
 <button type="button" class="btn" id="demo">Open demo workspace <b>→</b></button>
-<p class="note">Simulated merchant records · Hackathon prototype</p>
-<button type="button" id="replay">↻ Replay intro</button>
 </form></section>
 <style>
 #done{position:fixed;inset:0;z-index:5;background:#fff;overflow:auto;padding:28px 20px;animation:fade .35s}@keyframes fade{from{opacity:0}}
@@ -345,7 +341,6 @@ function intro(){tws=[];$('tips').textContent='';last=now+1.2;dk=0;dived=false;r
   bunt.scale.setScalar(.001);phone.position.y=26;phone.rotation.y=5;sb.scale.setScalar(.001);zoom=1.8;tw(1.7,k=>zoom=1.8-.8*k);scr={mode:'ready',k:1};paint();
   tw(.55,k=>{phone.position.y=26*(1-k);phone.rotation.y=5*(1-k)},t=>t*t,1.15,()=>{shk=.9;puff(new T.Vector3(0,.6,0),110,party,11);shops.forEach(s=>hop(s));
     tw(.8,k=>shk=.9*(1-k),lin,0,()=>shk=0);tw(.5,(k,t)=>{phone.scale.set(1+.16*Math.sin(t*12)*(1-t),1-.16*Math.sin(t*12)*(1-t),1)},lin);tw(.6,k=>bunt.scale.setScalar(Math.max(.001,k)),back,.1);tw(.5,k=>sb.scale.setScalar(Math.max(.001,k)),back,.25,boom)})}
-$('replay').onclick=()=>{scrollTo({top:0,behavior:'smooth'});if(!still)intro()};
 
 function draw(dt){if(!$('dashboard-handoff').hidden)return;now+=dt;tick();if(!$('dashboard-handoff').hidden)return;
   rot+=(goal-rot)*Math.min(1,dt*3.2);W.rotation.y=rot+(still||dk?0:Math.sin(now*.35)*.07);
