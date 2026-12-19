@@ -12,10 +12,13 @@ const cities = ["Mumbai", "Pune", "Delhi", "Hyderabad"];
 async function captureDirectory(browser, output) {
   assert.ok(process.env.SAATHI_OPERATOR_PASSWORD, "Set the Operations operator password in the process environment.");
   const page = await browser.newPage({ viewport: { width: 1200, height: 960 }, deviceScaleFactor: 1 });
-  await page.goto(directory, { waitUntil: "domcontentloaded" });
-  await page.getByLabel("Email address").fill(process.env.SAATHI_OPERATOR_EMAIL || "ops@demo");
-  await page.locator("#password").fill(process.env.SAATHI_OPERATOR_PASSWORD);
-  await page.getByRole("button", { name: /^Sign in to workspace/ }).click();
+  page.setDefaultTimeout(180000);
+  const login = await page.request.post(origin + "/api/operations", {
+    headers: { Origin: origin },
+    data: { email: process.env.SAATHI_OPERATOR_EMAIL || "ops@demo", password: process.env.SAATHI_OPERATOR_PASSWORD }
+  });
+  assert.equal(login.status(), 200);
+  await page.goto(directory, {waitUntil:"commit"});
   await page.locator(".cl-list button").first().waitFor();
 
   const response = await page.request.get(origin + "/api/clients");
@@ -43,23 +46,20 @@ async function captureDirectory(browser, output) {
       assert.equal(await profile.locator("h2").innerText(), c.name);
       assert.equal(await profile.locator(".cl-profile p").innerText(), c.shop);
       assert.equal(await profile.locator(".cl-address").innerText(), c.address + ", " + city);
-      const labels = (await profile.locator(".cl-products span").allTextContents()).map(s => s.trim());
-      assert.deepEqual(labels.sort(), [...c.products].sort(), c.id + " assigned products");
-      const photos = new Map([
-        ["UPI Sticker", c.upiSticker ? ["Scanned UPI sticker", c.upiSticker.photo] : ["Demo UPI QR sticker"]],
-        ["Sound Box", c.soundBoxPhoto ? ["Registered sound box", c.soundBoxPhoto] : ["Demo payment sound box"]]
-      ]);
-      for (const product of c.products) {
-        const [alt, savedPhoto] = photos.get(product);
-        const productPhoto = profile.getByAltText(alt, {exact:true});
-        assert.ok(await productPhoto.isVisible(), c.id + " missing " + alt);
-        await productPhoto.evaluate(async image => { await image.decode(); if (!image.naturalWidth) throw Error("Empty product photo"); });
-        if (savedPhoto) assert.equal(await productPhoto.getAttribute("src"), savedPhoto);
-      }
-      assert.ok(await profile.getByRole("button", { name: "Scan QR sticker" }).isVisible());
+      assert.equal(await row.locator(".cl-list-products").innerText(), c.products.join(" · "));
+      assert.equal(await profile.getByRole("button", {name:"Scan QR sticker"}).count(), 0);
+      const details = profile.locator(".cl-saved-equipment");
+      if (c.upiSticker || c.soundBoxPhoto) {
+        await details.locator("summary").click();
+        if (c.upiSticker) {
+          assert.equal(await details.getByAltText("Scanned UPI sticker").getAttribute("src"), c.upiSticker.photo);
+          assert.equal(await details.locator(".cl-payee").innerText(), c.upiSticker.payee);
+        }
+        if (c.soundBoxPhoto) assert.equal(await details.getByAltText("Registered sound box").getAttribute("src"), c.soundBoxPhoto);
+      } else assert.equal(await details.count(), 0);
       const photo = profile.locator(".cl-store-photo img");
       await photo.evaluate(async img => { await img.decode(); if (!img.naturalWidth) throw Error("Empty storefront"); });
-      assert.equal(await profile.locator(".cl-store-photo figcaption").innerText(), c.storePhoto ? "Store photo" : "Demo store photo");
+      assert.equal(await profile.locator(".cl-store-photo figcaption").innerText(), c.storePhoto ? "Store photo" : c.products.includes("Sound Box") && c.products.includes("UPI Sticker") ? "Demo store photo · UPI QR stand and sound box" : "Demo store photo");
       if (c.storePhoto) assert.equal(await photo.getAttribute("src"), c.storePhoto);
       shots.push((await profile.screenshot()).toString("base64"));
       verified++;
