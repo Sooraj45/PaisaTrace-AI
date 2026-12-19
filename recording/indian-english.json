@@ -1,0 +1,62 @@
+[
+  [
+    "This is Saathi, a money companion for everyday payments.",
+    "Let’s start with a shopkeeper’s collections. Then we’ll join Asha as she pays her first bill.",
+    "All the figures you’ll see are demo data."
+  ],
+  [
+    "How did customers pay this week?",
+    "The shopkeeper can see how much came in by UPI, card and khata, all in one place.",
+    "Each row also shows how many payments there were."
+  ],
+  [
+    "UPI brought in ₹7,820 across 25 payments.",
+    "That’s 67% of the money collected through the app.",
+    "Cards account for another 30%, and khata makes up the remaining 3%."
+  ],
+  [
+    "And how much actually reached the bank?",
+    "This week’s deposits show a processing fee of ₹50.",
+    "The shopkeeper can check the breakdown here, or bring up the QR code for the next customer."
+  ],
+  [
+    "Now let’s look at Asha’s home screen.",
+    "She’s here to pay her electricity bill. The amount, the provider and the due date are right here.",
+    "She can also tap Listen to hear the details."
+  ],
+  [
+    "Asha taps Review bill.",
+    "It’s ₹1,240, payable to BEST. She can check the due date once more before she goes ahead.",
+    "Since this is a practice payment, she can try it out or cancel."
+  ],
+  [
+    "The amount looks right, so Asha confirms.",
+    "She enters a four-digit demo PIN. There’s still one step left.",
+    "The payment goes through only when she taps Pay."
+  ],
+  [
+    "There’s her receipt. Asha’s first bill is paid.",
+    "The pilot records one first-time user completing a bill.",
+    "If she pays another bill tomorrow, she’ll still count just once."
+  ],
+  [
+    "Let’s move the demo clock forward to day 22.",
+    "Asha comes back and opens Bills. That’s a week-four return.",
+    "Opening Bills is enough here. She doesn’t need to make another payment."
+  ],
+  [
+    "Here’s what the judges see in Ops.",
+    "For the same two merchants, Saathi’s share of payment value rose from 38.9% to 50%.",
+    "That comparison includes the money collected through other providers as well."
+  ],
+  [
+    "That’s a gain of 11.1 percentage points.",
+    "Both first-time users paid their first bill. Asha is one of them.",
+    "And three of the four eligible participants came back in week four."
+  ],
+  [
+    "So we can see what changed for the merchant, who paid a first bill, and who came back.",
+    "The counts sit alongside the percentages, and the results are clearly marked as demo data.",
+    "These are the measures we’d take into a field pilot."
+  ]
+]
