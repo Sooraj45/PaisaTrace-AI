@@ -7,13 +7,12 @@ import portraits from "./client-portraits.jpg";
 import storefronts from "./demo-storefronts.json";
 import "./OpsClients.css";
 import ShopProducts,{Scanner,type Equipment} from "./ShopProducts";
+import {demoDirectoryStore,directoryKey as localKey,recordShopActivity} from "./shopActivity.mjs";
 
-type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;storePhoto?:string;version:number} & Equipment;
+type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;storePhoto?:string;activity?:ReturnType<typeof recordShopActivity>;version:number} & Equipment;
 type Draft=Omit<Client,"lat"|"lng"> & {lat:string;lng:string};
 const centres=directory.cities as Record<string,number[]>;
-const localKey="saathi-demo-client-directory-v1";
-const directoryStore = document.querySelector('meta[name="saathi-operations-session"][content="demo"]')
-  ? sessionStorage : localStorage;
+const directoryStore = demoDirectoryStore();
 const coords=(lat:string,lng:string):L.LatLngTuple|null=>{
   const a=Number(lat),b=Number(lng);
   return lat.trim() && lng.trim() && Number.isFinite(a) && Math.abs(a)<=85.05 && Number.isFinite(b) && Math.abs(b)<=180 ? [a,b] : null;
@@ -108,7 +107,7 @@ async function readPhoto(file:File,storefront=false){
     const side=Math.min(image.width,image.height);canvas.getContext("2d")!.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,240,240);return canvas.toDataURL("image/jpeg",0.78);
   }finally{URL.revokeObjectURL(url);}
 }
-export default function OpsClients({live}:{live:boolean}){
+export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
   const [clients,setClients]=useState<Client[]>([]),[city,setCity]=useState("Mumbai"),[selected,select]=useState("");
   const [supportsStorePhoto,setSupportsStorePhoto]=useState(!live);
   const [supportsProductCapture,setSupportsProductCapture]=useState(!live);
@@ -163,9 +162,9 @@ export default function OpsClients({live}:{live:boolean}){
   async function save(e:React.FormEvent){e.preventDefault();if(!draft||busy||locating)return;if(live && draft.storePhoto && !supportsStorePhoto){setError("This service is awaiting the store photo update. Your form is still open.");return;}if(gpsFix && !gpsCity){setError("Confirm the registered city for this pin.");return;}const p=coords(draft.lat,draft.lng);if(!p){setError("Select a shop pin or enter valid coordinates.");return;}
     setBusy(true);setError("");try{let record:Client={...draft,lat:p[0],lng:p[1],name:draft.name.trim(),shop:draft.shop.trim(),address:draft.address.trim()};
       if(live){if((record.upiSticker || record.soundBoxPhoto) && !supportsProductCapture)throw Error("Equipment storage is unavailable. Refresh the directory and retry with this form open.");
-        const r=await fetch("/api/clients",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
+        const r=await fetch("/api/clients",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...record,agent})});
         const result=await r.json();if(!r.ok){if(r.status===409)refresh(v=>v+1);throw Error(result.error||"Could not save this record.");}record=result.customer;}
-      else{const all=localClients(),old=all.find(c=>c.id===record.id);if((old?.version??0)!==record.version)throw Error("This record changed. Reopen it to continue.");record.version++;directoryStore.setItem(localKey,JSON.stringify([...all.filter(c=>c.id!==record.id),record]));}
+      else{const all=localClients(),old=all.find(c=>c.id===record.id);if((old?.version??0)!==record.version)throw Error("This record changed. Reopen it to continue.");record.version++;record.activity=recordShopActivity(old,record,agent);directoryStore.setItem(localKey,JSON.stringify([...all.filter(c=>c.id!==record.id),record]));}
       setClients(all=>[...all.filter(c=>c.id!==record.id),record]);setCity(record.city);select(record.id);setDraft(null);setSaved("Customer saved");refresh(v=>v+1);
     }catch(e){setError(e instanceof Error?e.message:"Could not save the customer.");}finally{setBusy(false);}}
   return <section className="cl-page" aria-label="Customer directory">
@@ -214,6 +213,7 @@ export default function OpsClients({live}:{live:boolean}){
       <div className="cl-grid"><div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
       <div className="cl-detail">{current&&<article className="cl-panel"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
       <StorePhoto shop={current.shop} photo={current.storePhoto} products={current.products}/>
+      <button type="button" className="op-secondary" onClick={()=>{start(current);setEquipmentCamera("store");}}>{current.storePhoto?"Retake main photo":"Replace demo photo"}</button>
       <ShopProducts key={current.id} upiSticker={current.upiSticker} soundBoxPhoto={current.soundBoxPhoto}/>
       <p className="cl-address"><MapPin size={15}/> {current.address}, {current.city}</p></article>}
       <article className="cl-panel cl-map-card"><h2>Shop locations <span>{city}</span></h2><ShopMap rows={rows} city={city} active={current?.id} editing={false} point={null} pick={pick} select={select}/>

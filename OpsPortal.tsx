@@ -10,6 +10,7 @@ import OpsRefunds from "./OpsRefunds";
 import OpsTicketAlerts from "./OpsTicketAlerts";
 import OpsMyTickets from "./OpsMyTickets";
 import "./OpsPortal.css";
+import {demoDirectoryStore,directoryKey} from "./shopActivity.mjs";
 
 const OpsClients = lazy(() => import("./OpsClients"));
 
@@ -97,19 +98,49 @@ function Team({db, showAgent}: any) {
   })}</div>;
 }
 
-function Audit({rows}: any) {
+function Audit({rows,tickets,shared,live}: any) {
   const [query,setQuery] = useState("");
   const [limit,setLimit] = useState(35);
   const [expanded,setExpanded] = useState<any>(null);
-  const visible = rows.filter((x:any)=>[x.action,x.user,x.time].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const [shopEvents,setShopEvents]=useState<any[]>([]);
+  const [issue,setIssue]=useState(false);
+  useEffect(()=>{
+    const controller=new AbortController();
+    async function load(){
+      try{
+        let events;
+        if(live){
+          const response=await fetch("/api/clients?view=activity",{cache:"no-store",signal:controller.signal});
+          if(!response.ok)throw Error();
+          events=(await response.json()).events;
+        }else events=JSON.parse(demoDirectoryStore().getItem(directoryKey)||"[]").flatMap((c:any)=>c.activity||[]);
+        if(!Array.isArray(events))throw Error();
+        if(!controller.signal.aborted){setShopEvents(events);setIssue(false);}
+      }catch{if(!controller.signal.aborted)setIssue(true);}
+    }
+    void load();
+    const timer=setInterval(()=>{if(!document.hidden)void load();},15000);
+    return ()=>{controller.abort();clearInterval(timer);};
+  },[live]);
+  const syncedIds=new Set(shared?.tickets?.map((t:any)=>t.id));
+  const opened=tickets.filter((t:any)=>Number.isFinite(t.createdAt)).map((t:any)=>({
+    id:"opened-"+t.id,action:"Ticket opened · "+t.id,user:t.merchant||"Merchant",
+    createdAt:t.createdAt,detail:t.title||t.category||"Support ticket",
+    source:syncedIds.has(t.id)?"Shared tickets":"Demo data"
+  }));
+  const all=[...rows,...opened,...shopEvents.map(e=>({...e,source:live?"Shop directory":"Demo data"}))]
+    .map(e=>({...e,time:e.time||new Date(e.createdAt).toLocaleString("en-IN")}))
+    .sort((a,b)=>(b.createdAt||Date.parse(b.time)||0)-(a.createdAt||Date.parse(a.time)||0));
+  const visible = all.filter(x=>[x.action,x.user,x.time,x.detail,x.source].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return <div className="op-panel ops-audit"><div className="ops-panel-head"><h2>Workspace activity</h2><label className="ops-search"><Search size={16}/><input value={query} onChange={e=>{setQuery(e.target.value);setLimit(35)}} aria-label="Search activity" placeholder="Search activity"/></label></div>
-    {!visible.length && <div className="ops-empty"><Activity size={26}/><h3>{query?"No matching activity":"No activity recorded yet"}</h3><p>{query?"Try a different search.":"Ticket updates and pilot changes will appear here."}</p></div>}
-    {visible.slice(0,limit).map((a:any,i:number)=><details key={i} className="ops-event"><summary><span className="op-event-icon"><Activity size={16}/></span><span><b>{a.action}</b><small>{a.user} · {a.time}</small></span><ChevronRight size={16}/></summary>
-      <div className="op-audit-fields">{Object.keys(a.changes || {}).length ? Object.keys(a.changes).map(k=><div key={k}><strong>{k}</strong><span>{Array.isArray(a.changes[k]?.[1]) ? a.changes[k][1].length+" updated records" : "Updated"}</span></div>) : "No changed fields"}
-        <button className="op-textlink" onClick={()=>setExpanded(expanded===a?null:a)}>{expanded===a?"Hide change details":"View change details"}</button>
-        {expanded===a && <pre>{JSON.stringify(a.changes,null,2)}</pre>}
+    {issue && <p role="status">Shop activity could not be refreshed. Retrying automatically.</p>}
+    {!visible.length && <div className="ops-empty"><Activity size={26}/><h3>{query?"No matching activity":"No activity recorded yet"}</h3><p>{query?"Try a different search.":"Shop, ticket and pilot updates will appear here."}</p></div>}
+    {visible.slice(0,limit).map((a:any)=>{const key=a.id||[a.action,a.user,a.time].join("|");return <details key={key} className="ops-event"><summary><span className="op-event-icon"><Activity size={16}/></span><span><b>{a.action}</b><small>{a.user} · {a.time}{a.source?" · "+a.source:""}</small></span><ChevronRight size={16}/></summary>
+      <div className="op-audit-fields">{a.detail || (Object.keys(a.changes || {}).length ? Object.keys(a.changes).map(k=><div key={k}><strong>{k}</strong><span>{Array.isArray(a.changes[k]?.[1]) ? a.changes[k][1].length+" updated records" : "Updated"}</span></div>) : "No changed fields")}
+        {a.changes && <button className="op-textlink" onClick={()=>setExpanded(expanded===key?null:key)}>{expanded===key?"Hide change details":"View change details"}</button>}
+        {expanded===key && <pre>{JSON.stringify(a.changes,null,2)}</pre>}
       </div>
-    </details>)}
+    </details>;})}
     {visible.length>limit && <button className="op-textlink" onClick={()=>setLimit(limit+35)}>Show more activity</button>}
   </div>;
 }
@@ -195,8 +226,8 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
         {isCase ? (selectedTicket ? <OpsCase key={agent+":"+selectedTicket.id} actor={agent} db={db} ticket={selectedTicket} change={changeAsAgent}/> : inboxLoading && (ticketId || section).startsWith("TKT-L-") ? null : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo workspace.</p><button className="op-secondary" onClick={()=>openQueue()}>Open ticket queue</button></div>)
         : section === "queue" || section === "refunds" || section === "my-tickets" ? null
         : section === "pilot" ? <div className="ops-pilot-wrap"><Pilot pilot={db.pilot||seedPilot()} write={write}/>{!judgeMode && <a className="op-secondary ops-tour-link" href="?judge#/paymentmix">Start judge walkthrough <ArrowRight size={16}/></a>}</div>
-        : section === "clients" ? <Suspense fallback={<p role="status">Loading client directory…</p>}><OpsClients live={liveOps}/></Suspense>
-        : section === "activity" ? <Audit rows={db.audit}/>
+        : section === "clients" ? <Suspense fallback={<p role="status">Loading client directory…</p>}><OpsClients live={liveOps} agent={agent}/></Suspense>
+        : section === "activity" ? <Audit rows={db.audit} tickets={db.tickets} shared={liveInbox} live={liveOps}/>
         : section === "team" ? <Team db={db} showAgent={(n:string)=>openQueue("all",n)}/>
         : <OpsOverview db={db} openQueue={openQueue} openTicket={openTicket} openPilot={()=>navigate("ops/pilot")}/>}
       </div>
