@@ -2178,14 +2178,16 @@ function App() {
 
   const open = (x: any) => ["Received", "Checking"].includes(x.status),
     time = (n: number) => new Date(n).toLocaleString("en-IN");
-  async function change(x: any, status: string, text: string, patch: any = {}, internal = false) {
+  async function change(x: any, status: string, text: string, patch: any = {}, internal = false, appendOnly = false) {
     if (!ops && (internal || status === "Resolved" || Object.keys(patch).length)) return false;
     if (isSharedTicket(x.id)) {
       try {
-        await shared.mutate("PATCH", { ticketId:x.id, expectedVersion:x.version, status, text, patch, internal });
+        const target = appendOnly ? (shared.latest(x.id) || x) : x;
+        await shared.mutate("PATCH", { ticketId:x.id, expectedVersion:target.version, status:appendOnly ? target.status : status, text, patch, internal, appendOnly });
         modal(null);
         return true;
       } catch (err) {
+        if (ops) throw err;
         say(err instanceof Error ? err.message : "Could not confirm the change. Please retry.");
         return false;
       }
@@ -2253,6 +2255,7 @@ function App() {
               x,
               k === "Resolve" ? "Resolved" : x.status,
               (v.Reason || k) + " · " + v.Note,
+              {}, false, k === "Reply" || k === "Note",
             ),
           k,
         ),
@@ -2418,7 +2421,7 @@ function App() {
             if (entity === "messages" && isSharedTicket(v.ticketId)) {
               const ticket = mine.find((x:any) => x.id === v.ticketId);
               if (!ticket || !open(ticket)) return say("Check your details");
-              return change(ticket,ticket.status,v.text);
+              return change(ticket,ticket.status,v.text,{},false,true);
             }
             if (entity === "settlements") {
               v.expected = v.gross;
@@ -2896,7 +2899,8 @@ function App() {
       </section>
     ),
     tickets: rid ? (
-      panel(mine.find((x: any) => x.id === rid))
+      role && isSharedTicket(rid) && !shared.ready && !mine.some((x:any) => x.id === rid)
+        ? null : panel(mine.find((x: any) => x.id === rid))
     ) : (
       <>
         {btn("Raise ticket", () => ticket())}
@@ -3385,7 +3389,7 @@ function App() {
       {p === "ops" ? (
         <OpsPortal db={db} path={path} go={go} auth={auth} onLogin={() => login(true)}
           onLogout={() => {login(false); go("ops");}} write={write} change={change}
-          judgeMode={judgeMode} tourGuide={tourGuide} syncNotice={syncNotice} />
+          judgeMode={judgeMode} tourGuide={tourGuide} syncNotice={syncNotice} inboxLoading={!!role && !shared.ready} />
       ) : (
         <div key={path} className="page">{tourGuide}{(p === "tickets" || (p === "settlements" && shared.error)) && syncNotice}{pages[p] || home}</div>
       )}

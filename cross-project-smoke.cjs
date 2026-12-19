@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const path = require("node:path");
+const fs = require("node:fs/promises");
 const { chromium } = require("playwright-core");
 
 // Run with two explicit site roots. This creates and closes one labelled demo case.
@@ -18,10 +19,10 @@ async function run(merchantRoot, opsRoot) {
   const button = (scope, name) => scope.getByRole("button", { name, exact: true });
   const heading = (scope, name) => scope.getByRole("heading", { name, exact: true });
   const errors = [];
-  let ticketId;
+  let ticketId, merchantContext;
 
   try {
-    const merchantContext = await browser.newContext({ locale: "en-IN" });
+    merchantContext = await browser.newContext({ locale: "en-IN" });
     const opsContext = await browser.newContext({ locale: "en-IN", viewport: { width: 1440, height: 960 } });
     const merchantResponses = [];
     merchantContext.on("response", response => {
@@ -36,6 +37,14 @@ async function run(merchantRoot, opsRoot) {
     }
     const merchantPage = await merchantContext.newPage();
     const ops = await opsContext.newPage();
+    const commitAction = async (name) => {
+      const [response] = await Promise.all([
+        ops.waitForResponse(r => new URL(r.url()).pathname === "/api/tickets" && r.request().method() === "PATCH"),
+        button(ops, name).click(),
+      ]);
+      const result = await response.json();
+      assert.ok(response.ok(), name + " returned HTTP " + response.status() + " · " + (result.error || "Unknown error"));
+    };
     await Promise.all([merchantPage.goto(merchantRoot), ops.goto(opsRoot)]);
     const merchant = merchantPage.frameLocator('iframe[title="Saathi by Paytm (Prototype)"]');
     await button(merchant, "Check deposit").click();
@@ -69,11 +78,11 @@ async function run(merchantRoot, opsRoot) {
 
     await button(ops, "Internal note").click();
     await ops.getByLabel("Note to team").fill(privateNote);
-    await button(ops, "Add note").click();
-    await ops.getByText(privateNote, { exact: true }).waitFor();
+    await commitAction("Add note");
+    await ops.locator(".oc-timeline").getByText(privateNote, { exact: true }).waitFor();
     await button(ops, "Reply").click();
     await ops.getByLabel("Message to merchant").fill(reply);
-    await button(ops, "Send reply").click();
+    await commitAction("Send reply");
     await merchantPage.bringToFront();
     await merchant.getByText(reply, { exact: false }).first().waitFor();
     assert.equal(await merchant.getByText(privateNote, { exact: false }).count(), 0);
@@ -82,7 +91,7 @@ async function run(merchantRoot, opsRoot) {
     await ops.bringToFront();
     await button(ops, "Approve refund").click();
     await ops.getByLabel("Refund amount").fill(String(refund));
-    await button(ops, "Confirm refund").click();
+    await commitAction("Confirm refund");
     await ops.getByText(money(refund) + " refund approved", { exact: true }).waitFor();
     const deposit = await merchantContext.newPage();
     await deposit.goto(settlementUrl);
@@ -91,7 +100,7 @@ async function run(merchantRoot, opsRoot) {
     await button(ops, "Resolve ticket").click();
     await ops.getByLabel("Reason", { exact: true }).fill("Reconciliation complete");
     await ops.getByLabel("Resolution note").fill("Synthetic test " + stamp + " · demo credit applied.");
-    await button(ops, "Confirm resolution").click();
+    await commitAction("Confirm resolution");
     await merchantPage.bringToFront();
     await merchant.locator(".badge.Resolved").waitFor();
     await heading(deposit, money(baseline + refund)).waitFor();
@@ -122,6 +131,11 @@ async function run(merchantRoot, opsRoot) {
     }
   } catch (error) {
     console.error("Failed synthetic run", stamp, ticketId || "(ticket ID not available yet)");
+    // An optional private scratch directory lets the tester resume this exact demo merchant.
+    if (merchantContext && ticketId && process.env.SAATHI_TEST_RETRY_DIR) {
+      const filename = path.join(process.env.SAATHI_TEST_RETRY_DIR, ticketId + ".json");
+      await fs.writeFile(filename, JSON.stringify(await merchantContext.storageState()), { flag: "wx", mode: 0o600 });
+    }
     throw error;
   } finally {
     await browser.close();

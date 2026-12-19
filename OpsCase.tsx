@@ -17,7 +17,7 @@ type Props = {
     transactions: {id: string; merchantId: string; settlementId?: string; createdAt: string; amount: number; method: string; status: string}[];
   };
   ticket?: Ticket;
-  change: (ticket: Ticket, status: string, text: string, patch?: Record<string, unknown>, internal?: boolean) => Promise<boolean>;
+  change: (ticket: Ticket, status: string, text: string, patch?: Record<string, unknown>, internal?: boolean, appendOnly?: boolean) => Promise<boolean>;
 };
 type CaseAction = "refund" | "request" | "resolve";
 const currency = new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", minimumFractionDigits:0, maximumFractionDigits:2});
@@ -52,15 +52,15 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
   const ask = (type:CaseAction) => {
     setError(""); setReason(""); setDetail(""); setAmount(String(ticket.amount || "")); setTask({type, snapshot:ticket});
   };
-  async function update(target:Ticket, status:string, text:string, patch:Record<string, unknown>={}, internal=false) {
+  async function update(target:Ticket, status:string, text:string, patch:Record<string, unknown>={}, internal=false, appendOnly=false) {
     if (pending) return false;
     setPending(true); setError("");
     try {
-      const ok = await change(target,status,text,patch,internal);
+      const ok = await change(target,status,text,patch,internal,appendOnly);
       if (!ok) setError("The change could not be saved. Check the latest case details and try again.");
       return ok;
-    } catch {
-      setError("The change could not be saved. Check the latest case details and try again.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The change could not be saved. Check the latest case details and try again.");
       return false;
     } finally {setPending(false);}
   }
@@ -107,7 +107,7 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
           </ol>
           {open && !task && <form className="oc-compose" onSubmit={async e => {
             e.preventDefault(); const body = drafts[messageMode].trim(); if (!body) return;
-            if (await update(ticket,ticket.status,body,{},messageMode === "note")) setDrafts(prev=>({...prev,[messageMode]:""}));
+            if (await update(ticket,ticket.status,body,{},messageMode === "note",true)) setDrafts(prev=>({...prev,[messageMode]:""}));
           }}>
             <div className="oc-switch"><button type="button" aria-pressed={messageMode === "reply"} onClick={()=>setMessageMode("reply")}><MessageCircle size={14}/>Reply</button><button type="button" aria-pressed={messageMode === "note"} onClick={()=>setMessageMode("note")}><LockKeyhole size={14}/>Internal note</button></div>
             <label>{messageMode === "note" ? "Note to team" : "Message to merchant"}<textarea required rows={3} maxLength={1200} value={drafts[messageMode]} onChange={e=>setDrafts({...drafts,[messageMode]:e.target.value})}/></label>

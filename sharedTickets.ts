@@ -3,6 +3,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 type Role = "merchant" | "ops";
 type Snapshot = { tickets: any[]; messages: any[]; ticketId?: string };
 const empty: Snapshot = { tickets: [], messages: [] };
+// The demo ledger appends cases and increments versions. A later poll can be
+// served an older snapshot while a confirmed write propagates through storage.
+function latestSnapshot(known: Snapshot, incoming: Snapshot): Snapshot {
+  const received = new Map(incoming.tickets.map(t => [t.id,t]));
+  const preserve = known.tickets.filter(t => !received.has(t.id) || t.version > received.get(t.id).version);
+  if (!preserve.length) return incoming;
+  const ids = new Set(preserve.map(t => t.id));
+  return {
+    ...incoming,
+    tickets: [...preserve, ...incoming.tickets.filter(t => !ids.has(t.id))].sort((a,b) => b.createdAt-a.createdAt),
+    messages: [...incoming.messages.filter(m => !ids.has(m.ticketId)), ...known.messages.filter(m => ids.has(m.ticketId))],
+  };
+}
 const merchantKey = "saathi-ticket-owner-v1";
 const cacheKey = "saathi-merchant-inbox-v1";
 const configured = (import.meta as any).env?.VITE_SAATHI_LIVE_ROLE;
@@ -40,6 +53,7 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
   const [inbox, setInbox] = useState<Snapshot>(() => loadCached(role));
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
+  const confirmed = useRef(inbox);
   const sequence = useRef(0);
   const applied = useRef(0);
   const pending = useRef(new Map<string,string>());
@@ -54,16 +68,26 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
     const capability = role === "merchant" ? await owner() : "";
     if (capability) headers["X-Saathi-Merchant"] = capability;
     let body: string | undefined;
-    const fingerprint = JSON.stringify([role,method,payload]);
+    const identity = payload?.appendOnly ? {...payload, expectedVersion:undefined, status:undefined} : payload;
+    const fingerprint = JSON.stringify([role,method,identity]);
     if (payload) {
       const id = pending.current.get(fingerprint) || crypto.randomUUID();
       pending.current.set(fingerprint,id);
       headers["Content-Type"] = "application/json";
       body = JSON.stringify({ ...payload, role, requestId: id });
     }
-    const response = await fetch("/api/tickets?role=" + role, {
-      method, headers, body, cache: "no-store", signal: AbortSignal.timeout(18000),
+    const send = () => fetch("/api/tickets?role=" + role, {
+      method, headers, body, cache: "no-store", signal: AbortSignal.timeout(12000),
     });
+    let response;
+    try { response = await send(); }
+    catch (e) { if (!payload) throw e; }
+    // The same request ID covers both attempts even if the first response was lost.
+    if (!response || (payload && [429,502,503,504].includes(response.status))) {
+      const seconds = Number(response?.headers.get("Retry-After"));
+      await new Promise(resolve => setTimeout(resolve, Math.min(4000, Math.max(1200, seconds*1000 || 0))));
+      response = await send();
+    }
     const result = await response.json().catch(() => null);
     if (!response.ok || !Array.isArray(result?.tickets) || !Array.isArray(result.messages)) {
       if (response.status >= 400 && response.status < 500 && response.status !== 429) pending.current.delete(fingerprint);
@@ -73,11 +97,13 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
     if (active.current === role && seq >= applied.current &&
         (!capability || localStorage.getItem(merchantKey) === capability)) {
       applied.current = seq;
-      setInbox(result);
+      const latest = latestSnapshot(confirmed.current, result);
+      confirmed.current = latest;
+      setInbox(latest);
       setError("");
       setReady(true);
       if (capability) {
-        try { localStorage.setItem(cacheKey, JSON.stringify({owner: capability, inbox: result})); }
+        try { localStorage.setItem(cacheKey, JSON.stringify({owner: capability, inbox: latest})); }
         catch { /* The authoritative copy remains in the shared ticket service. */ }
       }
     }
@@ -92,10 +118,15 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
     finally { refreshPending.current = false; }
   }, [role, request]);
   useEffect(() => {
-    setInbox(loadCached(role)); setError(""); setReady(false);
+    confirmed.current = loadCached(role);
+    setInbox(confirmed.current); setError(""); setReady(false);
     if (!role) return;
     const changed = (e: StorageEvent) => {
-      if (role === "merchant" && (e.key === cacheKey || e.key === merchantKey)) setInbox(loadCached(role));
+      if (role === "merchant" && (e.key === cacheKey || e.key === merchantKey)) {
+        const saved = loadCached(role);
+        confirmed.current = e.key === merchantKey ? saved : latestSnapshot(confirmed.current,saved);
+        setInbox(confirmed.current);
+      }
     };
     window.addEventListener("storage", changed);
     return () => window.removeEventListener("storage", changed);
@@ -120,7 +151,8 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
       throw e instanceof Error && e.name === "Error" ? e : new Error("Could not confirm the change. Please retry.");
     } finally { mutationsInFlight.current--; }
   }
-  return { inbox: role ? inbox : empty, ready, error, refresh, mutate };
+  return { inbox: role ? inbox : empty, ready, error, refresh, mutate,
+    latest: (id:string) => confirmed.current.tickets.find(t => t.id === id) };
 }
 
 // Treat the server's adjusted amount as a balance, never as a new deposit per poll.
