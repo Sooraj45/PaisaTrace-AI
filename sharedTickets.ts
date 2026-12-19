@@ -24,7 +24,7 @@ export const sharedRole: Role | null = configured === "merchant" || configured =
   location.hostname === "paisatrace-ai.vercel.app" ? "merchant" :
   location.hostname === "saathi-operations.vercel.app" ? "ops" : null;
 export const merchantURL = "https://paisatrace-ai.vercel.app/";
-export const operationsURL = "https://saathi-operations.vercel.app/";
+export const operationsURL = "https://saathi-operations.netlify.app/";
 export const isSharedTicket = (id: string) => id.startsWith("TKT-L-");
 
 function loadCached(role: Role | null): Snapshot {

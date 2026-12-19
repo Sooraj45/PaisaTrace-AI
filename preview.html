@@ -7,10 +7,16 @@
   <script>
     const opsURL =
       location.hostname === "paisatrace-ai.vercel.app"
-        ? "https://saathi-operations.vercel.app/"
+        ? "https://saathi-operations.netlify.app/"
         : "dist/index.html?preview#/ops";
     const previewParams = new URLSearchParams(location.search);
-    if (previewParams.has("ops")) location.replace(opsURL);
+    const merchantOpsHash = location.hostname === "paisatrace-ai.vercel.app" &&
+      /^#\/ops(?:\/|$)/.test(location.hash) && !previewParams.has("judge");
+    if (previewParams.has("ops") || merchantOpsHash) {
+      const destination = new URL(opsURL, location.href);
+      if (merchantOpsHash) destination.hash = location.hash;
+      location.replace(destination.href);
+    }
   </script>
   <style>
     * {
