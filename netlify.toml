@@ -1,0 +1,15 @@
+[build]
+  command = "npm run build && node stage-vercel.mjs ops"
+  publish = ".vercel-site"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NPM_FLAGS = "--legacy-peer-deps"
+  VITE_SAATHI_LIVE_ROLE = "ops"
+
+[functions]
+  node_bundler = "esbuild"
+
+[functions."portal"]
+  included_files = ["dist/index.html"]
