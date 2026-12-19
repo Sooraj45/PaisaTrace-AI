@@ -48,6 +48,12 @@ async function captureDirectory(browser, output) {
       for (const product of products) {
         assert.ok(c.products.includes(product) && labels.includes(product), c.id + " missing " + product);
       }
+      for (const alt of ["Demo UPI QR sticker", "Demo payment sound box"]) {
+        const productPhoto = profile.getByAltText(alt, {exact:true});
+        assert.ok(await productPhoto.isVisible(), c.id + " missing " + alt);
+        await productPhoto.evaluate(async image => { await image.decode(); if (!image.naturalWidth) throw Error("Empty product photo"); });
+      }
+      assert.ok(await profile.getByRole("button", { name: "Scan QR sticker" }).isVisible());
       const photo = profile.locator(".cl-store-photo img");
       await photo.evaluate(async img => { await img.decode(); if (!img.naturalWidth) throw Error("Empty storefront"); });
       assert.equal(await profile.locator("figcaption").innerText(), c.storePhoto ? "Store photo" : "Demo store photo");
