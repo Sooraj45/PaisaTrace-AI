@@ -10,7 +10,7 @@ async function run(merchantRoot, opsRoot) {
   assert.notEqual(new URL(merchantRoot).origin, new URL(opsRoot).origin);
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "msedge" });
   const stamp = randomUUID().slice(0, 8);
-  const note = "Synthetic live alert and handoff test " + stamp;
+  const note = "Demo My tickets and agent acceptance test " + stamp;
   const reason = "Demo handoff " + stamp + " · please review the overdue settlement.";
   const publicReply = "Demo review " + stamp + " complete. No settlement adjustment was required.";
   const errors = [];
@@ -37,17 +37,32 @@ async function run(merchantRoot, opsRoot) {
     await button(page, "Open demo workspace").click();
     await page.getByText("Shared demo tickets", { exact: true }).waitFor();
   };
+  const actor = page => page.getByRole("combobox", { name: "Demo agent" });
+  const myList = (page, agent) => page.getByRole("region", { name: "My tickets for " + agent });
+  const item = (page, agent, id) => button(myList(page, agent), "Open ticket " + id);
+  const showMine = async page => {
+    const menu = button(page, "Open navigation");
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole("navigation", { name: "Operations navigation" }).getByRole("button", { name: "My tickets", exact:true }).click();
+    await page.getByRole("heading", { name:"My tickets", exact:true }).waitFor();
+  };
+  const unavailable = async control => assert.ok(!await control.isVisible() || !await control.isEnabled());
   let merchantContext, ticketId, merchantUrl, opsUrl;
   try {
     merchantContext = await context();
     const merchantPage = await merchantContext.newPage();
     const ops = await (await context()).newPage();
-    await Promise.all([merchantPage.goto(merchantRoot), ops.goto(opsRoot)]);
-    await signIn(ops);
+    const receiver = await (await context(390)).newPage();
+    await Promise.all([merchantPage.goto(merchantRoot), ops.goto(opsRoot), receiver.goto(opsRoot)]);
+    await Promise.all([signIn(ops), signIn(receiver)]);
+    assert.equal(await actor(ops).inputValue(), "Neha");
+    await showMine(ops);
+    await actor(receiver).selectOption("Amit");
+    await myList(receiver, "Amit").waitFor();
     const bell = button(ops, "Ticket alerts");
     const panel = ops.getByRole("region", { name: "Ticket alerts", exact: true });
     await bell.click();
-    await panel.getByText("No new merchant tickets", { exact: true }).waitFor();
+    await panel.waitFor();
     await bell.click();
 
     const merchant = merchantPage.frameLocator('iframe[title="Saathi by Paytm (Prototype)"]');
@@ -74,11 +89,12 @@ async function run(merchantRoot, opsRoot) {
 
     await ops.bringToFront();
     await ops.locator(".ops-alert-toast strong").filter({ hasText: /^New merchant ticket$|^\d+ new merchant tickets$/i }).waitFor();
+    await item(ops, "Neha", ticketId).waitFor();
+    assert.equal(await item(receiver, "Amit", ticketId).count(), 0);
     await bell.click();
     const row = panel.getByRole("button").filter({ hasText: ticketId });
     await row.waitFor();
     assert.equal(await row.count(), 1);
-    if (evidence) await ops.screenshot({ path: path.join(evidence, ticketId + "-alert.png") });
     await row.click();
     await ops.waitForURL(url => url.hash === "#/ops/" + ticketId);
     await ops.getByText(note, { exact: true }).first().waitFor();
@@ -107,34 +123,74 @@ async function run(merchantRoot, opsRoot) {
     assert.equal(events[0].kind, "escalation");
     assert.equal(events[0].fromAgent, "Neha");
     assert.equal(events[0].toAgent, "Amit");
+    assert.equal(next.handoff.state, "pending");
+    assert.equal(next.handoff.id, events[0].id);
     const eventText = events[0].text;
     assert.ok(eventText.includes("Neha") && eventText.includes("Amit"));
     await ops.locator(".oc-timeline").getByText(eventText, { exact: true }).waitFor();
-    if (evidence) await ops.screenshot({ path: path.join(evidence, ticketId + "-handoff.png") });
+    await unavailable(button(ops, "Accept handoff"));
+    await unavailable(button(ops, "Resolve ticket"));
     await ops.reload();
     await ops.locator(".oc-timeline").getByText(eventText, { exact: true }).waitFor();
-    assert.equal(await ops.getByLabel("Assigned agent", { exact: true }).inputValue(), "Amit");
     await bell.click();
     assert.equal(await row.count(), 1);
+    assert.equal(await row.filter({hasText:"Handoff from Neha"}).count(), 0, "Sender received a recipient alert.");
     assert.equal(await row.getByText("Unread", { exact: true }).count(), 0);
     await bell.click();
-    console.log("PASS genuine deadline expired, private handoff moved Neha → Amit; audit and alert survived reload.");
+    await showMine(ops);
+    await item(ops, "Neha", ticketId).waitFor({state:"hidden"});
+    console.log("PASS overdue ticket left Neha’s list. Her alert history has no recipient notification.");
 
-    const receiver = await (await context(390)).newPage();
-    await receiver.goto(opsRoot);
-    await signIn(receiver);
-    await receiver.goto(opsUrl);
+    await receiver.bringToFront();
+    await item(receiver, "Amit", ticketId).waitFor();
+    const receiverBell = button(receiver, "Ticket alerts");
+    const receiverPanel = receiver.getByRole("region", {name:"Ticket alerts",exact:true});
+    await receiverBell.click();
+    const recipientAlert = receiverPanel.getByRole("button").filter({hasText:"Handoff from Neha"}).filter({hasText:ticketId});
+    await recipientAlert.waitFor();
+    assert.equal(await recipientAlert.count(), 1);
+    if (evidence) await receiver.screenshot({path:path.join(evidence,ticketId + "-recipient-alert.png")});
+    await recipientAlert.click();
+    await receiver.waitForURL(url => url.hash === "#/ops/" + ticketId);
     await receiver.locator(".oc-timeline").getByText(eventText, { exact: true }).waitFor();
-    assert.equal(await receiver.getByLabel("Assigned agent", { exact: true }).inputValue(), "Amit");
+    await unavailable(button(receiver,"Resolve ticket"));
+    await showMine(receiver);
+    await button(myList(receiver,"Amit"),"Awaiting acceptance").click();
+    await item(receiver,"Amit",ticketId).waitFor();
+    if (evidence) await receiver.screenshot({path:path.join(evidence,ticketId + "-my-tickets.png")});
+    await item(receiver,"Amit",ticketId).click();
+    const acceptedResult = await commit(receiver, "PATCH", () => button(receiver, "Accept handoff").click());
+    const accepted = acceptedResult.tickets.find(t => t.id === ticketId);
+    assert.equal(accepted.handoff.state, "accepted");
+    assert.equal(accepted.handoff.id, next.handoff.id);
+    assert.equal(accepted.handoff.toAgent, "Amit");
+    assert.equal(acceptedResult.messages.filter(m => m.ticketId === ticketId && m.kind === "handoff_accepted" && m.internal).length, 1);
+    await receiver.reload();
+    await button(receiver,"Resolve ticket").waitFor();
+    await receiver.locator(".oc-timeline").getByText("Handoff accepted",{exact:true}).waitFor();
+    assert.equal(await receiver.locator(".oc-owner-summary strong").innerText(), "Amit");
+    assert.equal(await actor(receiver).inputValue(), "Amit");
+    await unavailable(button(receiver,"Accept handoff"));
     assert.ok(await receiver.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await receiverBell.click();
+    assert.equal(await recipientAlert.filter({hasText:"Unread"}).count(), 0);
+    await receiverBell.click();
+    await showMine(receiver);
+    await button(myList(receiver,"Amit"),"Awaiting acceptance").click();
+    await item(receiver,"Amit",ticketId).waitFor({state:"hidden"});
+    await button(myList(receiver,"Amit"),"Open").click();
+    await item(receiver,"Amit",ticketId).click();
+    console.log("PASS Amit’s live alert opened the correct handoff, acceptance persisted and the case is in his open list.");
     await merchantPage.bringToFront();
     const [merchantResponse] = await Promise.all([
       merchantPage.waitForResponse(async r => ticketAPI(r, "GET") && r.ok() &&
-        (await r.json()).tickets.some(t => t.id === ticketId && t.version >= next.version)),
+        (await r.json()).tickets.some(t => t.id === ticketId && t.version >= accepted.version)),
       frame.goto(merchantUrl),
     ]);
     const merchantSnapshot = await merchantResponse.json();
     assert.ok(!JSON.stringify(merchantSnapshot).includes(reason), "Private handoff reason reached merchant API.");
+    assert.equal(merchantSnapshot.tickets.find(t => t.id === ticketId).handoff, undefined);
+    assert.equal(merchantSnapshot.messages.filter(m => m.ticketId === ticketId && (m.internal || m.kind === "handoff_accepted")).length, 0);
     assert.equal(await merchant.getByText(reason, { exact: false }).count(), 0);
 
     await button(receiver, "Resolve ticket").click();
@@ -146,11 +202,14 @@ async function run(merchantRoot, opsRoot) {
     await merchant.getByText(publicReply, { exact: false }).first().waitFor();
     await commit(merchantPage, "PATCH", () => button(merchant, "Confirm").click());
     await merchant.locator(".badge.Closed").waitFor();
-    await ops.bringToFront();
-    await ops.locator(".oc-status").filter({ hasText: /^Closed$/ }).waitFor();
-    assert.equal(await escalate.count(), 0);
+    await receiver.bringToFront();
+    await receiver.locator(".oc-status").filter({ hasText: /^Closed$/ }).waitFor();
+    await showMine(receiver);
+    await button(myList(receiver,"Amit"),"Completed").click();
+    await item(receiver,"Amit",ticketId).waitFor();
+    if (evidence) await receiver.screenshot({path:path.join(evidence,ticketId + "-completed.png")});
     assert.deepEqual(errors, []);
-    console.log("PASS second operator saw the new owner on mobile; merchant saw the resolution and confirmed closure.", opsUrl);
+    console.log("PASS Amit resolved the case on mobile, the merchant received only the public resolution and confirmed closure, and Amit’s Completed list shows the ticket.", opsUrl);
   } catch (error) {
     console.error("Failed run", stamp, ticketId || "(no shared ticket yet)");
     if (ticketId && process.env.SAATHI_TEST_RETRY_DIR) {
