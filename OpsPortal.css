@@ -79,3 +79,83 @@ main.ops-app {
 @media(max-width:920px){.ops-layout{grid-template-columns:178px minmax(0,1fr)}.ops-sidebar{padding-left:10px;padding-right:10px}.ops-content{padding-left:20px;padding-right:20px}.ops-side-links button{gap:9px;}}
 @media(max-width:740px){.ops-layout{display:block}.ops-sidebar{position:fixed;inset:0 auto 0 0;width:230px;transform:translateX(-105%);visibility:hidden;transition:transform .16s ease,visibility .16s;}.ops-sidebar.expanded{transform:translateX(0);visibility:visible;}.ops-scrim{display:block;position:fixed;inset:0;z-index:11;background:#10263e66;border:0;width:100%;border-radius:0;}.ops-scrim:hover{background:#10263e66;}.ops-top{height:54px;justify-content:flex-start;padding:0 14px;gap:9px;}.ops-top .ops-demo-tag{margin-left:auto}.ops-menu-btn{display:grid;place-items:center;width:36px;background:#edf3f6;color:#27455e;border-radius:7px;}.ops-crumb{gap:5px;font-size:11px;}.ops-crumb>svg:first-child{display:none}.ops-content{padding:21px 14px 40px;}.ops-head{margin-bottom:16px;align-items:flex-start;}.ops-head h1{font-size:26px;}.ops-date{font-size:10px;gap:4px;align-self:center}.ops-date svg{width:13px;}.ops-login-wrap{grid-template-columns:1fr;max-width:490px;}.ops-login-story{min-height:unset;gap:18px;padding:24px 27px;}.ops-login-copy h1{font-size:32px;}.ops-login-copy h1 br{display:none}.ops-login-copy h1 br:after{content:" ";}.ops-login-symbol,.ops-login-metrics{display:none;}.ops-login-story p{margin-top:7px;}.ops-login-form{padding:24px 27px;}.ops-team-card,.ops-audit{padding:16px;}}
 @media(prefers-reduced-motion:reduce){.ops-app *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Saathi operator sign-in — isolated from the authenticated workspace. */
+.ops-app .ops-login {
+  padding: clamp(20px,4vw,72px);
+  background: radial-gradient(ellipse at 0 0,#d8f8fc 0,transparent 53%),
+    radial-gradient(ellipse at 100% 100%,#beeaf7 0,transparent 55%),#f2f8fc;
+}
+.ops-login-wrap { width:min(100%,1160px); grid-template-columns:minmax(0,45fr) minmax(0,55fr); border:1px solid #dce9f1; border-radius:28px; box-shadow:0 24px 65px #0a34571d; }
+.ops-login-story { min-height:640px; padding:clamp(32px,4vw,58px); gap:34px; background:radial-gradient(ellipse at 100% 100%,#008996,transparent 64%),linear-gradient(140deg,#092c4c,#051c36 77%); }
+.ops-login-story:after { width:460px; height:460px; right:-310px; top:-305px; background:#1e7d991a; border:1px solid #51c6db42; box-shadow:0 0 0 35px #12638135,0 0 0 36px #6ccadd26,0 0 0 72px #207c9726,0 0 0 73px #6ad1e224; }
+.ops-login-story .ops-wordmark { width:156px; height:44px; }
+.ops-login-story h1 { font-size:clamp(36px,4vw,56px); line-height:1.08; letter-spacing:-.055em; max-width:13ch; }
+.ops-login-story h1 em { display:block; font-style:normal; color:#57e6df; }
+.ops-login-story p { font-size:clamp(15px,1.45vw,19px); color:#d8e7f1; max-width:29ch; margin:16px 0 0; line-height:1.5; }
+.ops-login-card { position:relative; display:grid; gap:24px; border:1px solid #55dce35d; padding:24px 25px 20px; border-radius:20px; background:linear-gradient(145deg,#1e6b855e,#092b4566 65%,#00a6b335); box-shadow:0 14px 40px #00172b40; }
+.ops-login-card-head { display:flex; gap:13px; align-items:center; }
+.ops-login-card-head>div { display:grid; gap:4px; }
+.ops-login-card-head strong { color:#f5fbff; font-size:16px; line-height:1.25; }
+.ops-login-card-head>div>span { color:#9dbdd0; font-size:11px; }
+.ops-login-card .ops-login-symbol { flex:none; width:47px; height:47px; margin:0; border:1px solid #62d3e16b; border-radius:12px; color:#8ff5f2; background:#1991ab28; }
+.ops-login-card .ops-login-metrics { display:grid; grid-template-columns:1fr 1fr; gap:18px; padding-top:19px; border-color:#a4d3e337; }
+.ops-login-card .ops-login-metrics>div+div { padding-left:18px; border-left:1px solid #a4d3e337; }
+.ops-login-card .ops-login-metrics strong { color:#f6fcff; font-size:36px; font-weight:750; line-height:1; margin-bottom:5px; }
+.ops-login-card .ops-login-metrics span { color:#d3e5f1; font-size:13px; }
+.ops-login-flow { display:flex; align-items:center; justify-content:space-between; max-width:210px; }
+.ops-login-flow span { display:grid; place-items:center; height:31px; width:34px; border-radius:9px; border:1px solid #8ae3e345; color:#9ef7f2; background:#1b77904a; }
+.ops-login-flow i { flex:1; height:1px; background:linear-gradient(90deg,#3aadb95a,#73f2eeb0,#3aadb95a); }
+.ops-login-form { padding:clamp(34px,4.5vw,66px); justify-content:center; }
+.ops-login-form .ops-demo-tag { color:#0c745c; background:#e1f6ee; border:0; font-size:12px; padding:8px 14px; gap:8px; }
+.ops-login-form .ops-demo-tag i { background:#16a979; width:8px; height:8px; }
+.ops-login-form h2 { color:#0c223e; font-size:clamp(30px,3.25vw,44px); line-height:1.13; font-weight:750; letter-spacing:-.047em; margin:18px 0 0; }
+.ops-login-form>p { color:#54677b; font-size:15px; margin:12px 0 23px; line-height:1.55; }
+.ops-login-fields { display:grid; gap:14px; width:100%; }
+.ops-login-fields label { display:grid; gap:7px; color:#152e46; font-size:13px; font-weight:650; margin:0; }
+.ops-login-fields input { box-sizing:border-box; width:100%; min-height:49px; background:#fff; color:#172f48; font:400 14px/1.4 Inter,sans-serif; padding:12px 14px; border:1px solid #cbd7e2; border-radius:10px; }
+.ops-login-fields input::placeholder { color:#8191a4; opacity:1; }
+.ops-login-fields input:focus { border-color:#267fae; }
+.ops-login-password { position:relative; display:block; width:100%; }
+.ops-login-password input { padding-right:51px; }
+.ops-app .ops-password-toggle { position:absolute; display:grid; place-items:center; top:50%; right:8px; transform:translateY(-50%); color:#526a80; background:transparent; padding:0; border:0; width:35px; height:35px; min-height:35px; border-radius:7px; }
+.ops-app .ops-password-toggle:hover { background:#edf4f8; }
+.ops-login-fields .op-error { font-size:12px; margin:0; }
+.ops-app .ops-login-fields>.op-primary { position:relative; width:100%; min-height:52px; display:flex; justify-content:center; padding:13px 45px; border-radius:10px; font-size:15px; background:#075b97; margin-top:4px; }
+.ops-app .ops-login-fields>.op-primary:hover { background:#064c81; }
+.ops-login-fields>.op-primary svg { position:absolute; right:15px; }
+.ops-login-divider { display:flex; width:100%; align-items:center; gap:13px; margin:19px 0; color:#66788b; font-size:12px; }
+.ops-login-divider:before,.ops-login-divider:after { content:""; height:1px; background:#dce4ed; flex:1; }
+.ops-app .ops-demo-button { width:100%; justify-content:center; color:#075b97; border:1.5px solid #a9cee7; min-height:48px; border-radius:10px; font-size:14px; gap:10px; }
+.ops-app .ops-demo-button:hover { background:#f2f9ff; border-color:#5c9dcc; }
+.ops-login-form .ops-signin-details { font-size:12px; border:0; margin:9px 0 7px; padding:0; text-align:center; }
+.ops-login-form .ops-signin-details summary { color:#526b80; padding:5px 0; display:list-item; }
+.ops-login-form .ops-signin-details p { margin:4px 0; font-size:12px; color:#506a7f; }
+.ops-app .ops-login-back { align-self:center; margin-top:7px; color:#14649b; font-size:13px; }
+.ops-login-note { text-align:center; width:100%; margin-top:14px; color:#718397; font-size:11px; }
+@media(max-width:900px) and (min-width:741px) {
+  .ops-login-story,.ops-login-form { padding:30px; }
+  .ops-login-story { min-height:610px; }
+  .ops-login-card { padding:20px; }
+  .ops-login-card .ops-login-metrics strong { font-size:30px; }
+}
+@media(max-width:740px) {
+  .ops-app .ops-login { padding:18px; align-items:start; }
+  .ops-login-wrap { grid-template-columns:1fr; width:100%; max-width:510px; border-radius:22px; }
+  .ops-login-story { min-height:unset; gap:20px; padding:27px; }
+  .ops-login-story .ops-wordmark { width:122px; height:35px; }
+  .ops-login-story h1 { font-size:clamp(29px,7vw,40px); max-width:none; }
+  .ops-login-story h1 em { display:inline; }
+  .ops-login-story p { max-width:none; margin-top:8px; font-size:14px; }
+  .ops-login-card { padding:14px 16px; gap:12px; border-radius:13px; }
+  .ops-login-card .ops-login-symbol { display:grid; width:36px; height:36px; border-radius:9px; }
+  .ops-login-card .ops-login-symbol svg { width:19px; }
+  .ops-login-card-head strong { font-size:14px; }
+  .ops-login-card .ops-login-metrics { display:grid; padding-top:12px; }
+  .ops-login-card .ops-login-metrics strong { font-size:25px; }
+  .ops-login-card .ops-login-metrics span { font-size:11px; }
+  .ops-login-flow { display:none; }
+  .ops-login-form { padding:28px 25px 30px; }
+  .ops-login-form h2 { font-size:32px; }
+  .ops-login-form>p { font-size:14px; margin:10px 0 20px; }
+}
