@@ -1,22 +1,27 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Bell, CheckCheck, X } from "lucide-react";
 
-type Ticket = { id: string; merchant: string; reason: string; createdAt: number };
-type Entry = { ticket: Ticket; read: boolean };
+type Ticket = {
+  id: string; merchant: string; reason: string; createdAt: number; assignedTo?: string; status: string;
+  handoff?: { id:string; fromAgent:string; toAgent:string; state:string; createdAt:number };
+};
+type Entry = { key: string; ticket: Ticket; read: boolean; at:number; from?:string };
 type Props = {
+  agent:string;
   inbox: { tickets: Ticket[] } | null;
+  tickets:Ticket[];
+  waiting:boolean;
   path: string;
   openTicket: (id: string) => void;
 };
-const baselineKey = "saathi-ops-alerts-baseline-v1";
-const readPrefix = "saathi-ops-alert-read-v1:";
 const displayTime = new Intl.DateTimeFormat("en-IN", {
   day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata",
 });
 
 // A first visit starts with a quiet inbox. Subsequent visits can compare the
 // shared ledger to that baseline even if the operator was away for a while.
-function loadBaseline(tickets: Ticket[]) {
+function loadBaseline(tickets: Ticket[], agent:string) {
+  const baselineKey = agent === "Neha" ? "saathi-ops-alerts-baseline-v1" : "saathi-ops-alerts-baseline-v1:"+agent;
   const current = tickets.map(ticket => ticket.id);
   try {
     const saved = JSON.parse(localStorage.getItem(baselineKey) || "null");
@@ -27,51 +32,73 @@ function loadBaseline(tickets: Ticket[]) {
   return new Set(current);
 }
 
-export default function OpsTicketAlerts({ inbox, path, openTicket }: Props) {
+export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, openTicket }: Props) {
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [arrival, setArrival] = useState<{ ticket: Ticket; count: number } | null>(null);
+  const [arrival, setArrival] = useState<{ entry:Entry; count:number; title:string } | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const baseline = useRef<Set<string> | null>(null);
   const previous = useRef<Set<string> | null>(null);
   const read = useRef(new Set<string>());
   const control = useRef<HTMLButtonElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);
+  const readPrefix = agent === "Neha" ? "saathi-ops-alert-read-v1:" : "saathi-ops-agent-read-v2:"+agent+":";
 
   useEffect(() => {
-    if (!inbox) return;
-    const tickets = inbox.tickets;
-    if (!baseline.current) baseline.current = loadBaseline(tickets);
-    const eligible = tickets.filter(ticket => !baseline.current!.has(ticket.id))
-      .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
-    const next = eligible.map(ticket => {
-      try { if (localStorage.getItem(readPrefix + ticket.id)) read.current.add(ticket.id); }
+    if (waiting) return;
+    if (inbox && !baseline.current) baseline.current = loadBaseline(inbox.tickets,agent);
+    const next:Entry[] = [];
+    function record(entry:Entry) {
+      try { if (localStorage.getItem(readPrefix + entry.key)) read.current.add(entry.key); }
       catch { /* Retain this tab's read state when storage is unavailable. */ }
-      return { ticket, read: read.current.has(ticket.id) };
-    });
-    if (previous.current) {
-      const fresh = next.filter(entry => !entry.read && !previous.current!.has(entry.ticket.id));
-      if (fresh.length) {
-        setArrival({ ticket: fresh[0].ticket, count: fresh.length });
-        setAnnouncement(fresh.length === 1 ? "New merchant ticket from " + fresh[0].ticket.merchant :
-          fresh.length + " new merchant tickets");
+      next.push({...entry, read:entry.read || read.current.has(entry.key)});
+    }
+    for (const ticket of inbox?.tickets || []) {
+      if (!baseline.current?.has(ticket.id)) record({key:ticket.id,ticket,read:false,at:ticket.createdAt});
+    }
+    for (const ticket of tickets) {
+      const handoff = ticket.handoff;
+      if (handoff && ticket.assignedTo === agent && handoff.toAgent === agent) {
+        record({key:"handoff:"+handoff.id,ticket,at:handoff.createdAt,from:handoff.fromAgent,
+          read:handoff.state !== "pending" || !["Received","Checking"].includes(ticket.status)});
       }
     }
-    previous.current = new Set(tickets.map(ticket => ticket.id));
+    next.sort((a,b)=>b.at-a.at || a.key.localeCompare(b.key));
+    const fresh = next.filter(entry => {
+      if (entry.read || previous.current?.has(entry.key)) return false;
+      if (!entry.from) return previous.current !== null;
+      // A handoff can already be waiting on this agent's first visit.
+      const announced = readPrefix+"shown:"+entry.key;
+      try {
+        if (sessionStorage.getItem(announced)) return false;
+        sessionStorage.setItem(announced,"1");
+      } catch { /* Event IDs still suppress repeats until the next visit. */ }
+      return true;
+    });
+    if (fresh.length) {
+      const entry = fresh[0];
+      const title = fresh.length === 1 ? (entry.from ? "Handoff from "+entry.from : "New merchant ticket") :
+        fresh.length + (fresh.some(row=>row.from) ? " new ticket alerts" : " new merchant tickets");
+      setArrival({entry,count:fresh.length,title});
+      setAnnouncement(title + (fresh.length===1 ? " · "+entry.ticket.merchant+" · "+entry.ticket.id : ""));
+    } else {
+      setArrival(current => current && next.some(e=>e.key===current.entry.key && !e.read) ? current : null);
+    }
+    previous.current = new Set(next.map(entry=>entry.key));
     setEntries(next);
-  }, [inbox]);
+  }, [inbox,tickets,waiting,agent,readPrefix]);
 
   useEffect(() => {
     const syncRead = (event: StorageEvent) => {
       if (!event.key?.startsWith(readPrefix) || !event.newValue) return;
       const id = event.key.slice(readPrefix.length);
       read.current.add(id);
-      setEntries(rows => rows.map(row => row.ticket.id === id ? { ...row, read: true } : row));
-      setArrival(notice => notice?.ticket.id === id ? null : notice);
+      setEntries(rows => rows.map(row => row.key === id ? { ...row, read: true } : row));
+      setArrival(notice => notice?.entry.key === id ? null : notice);
     };
     window.addEventListener("storage", syncRead);
     return () => window.removeEventListener("storage", syncRead);
-  }, []);
+  }, [readPrefix]);
 
   function markRead(ids: string[]) {
     for (const id of ids) {
@@ -79,16 +106,17 @@ export default function OpsTicketAlerts({ inbox, path, openTicket }: Props) {
       // One key per case preserves simultaneous reads in different tabs.
       try { localStorage.setItem(readPrefix + id, "1"); } catch { /* Stored in memory. */ }
     }
-    setEntries(rows => rows.map(row => read.current.has(row.ticket.id) ? { ...row, read: true } : row));
+    setEntries(rows => rows.map(row => read.current.has(row.key) ? { ...row, read: true } : row));
     setArrival(null);
   }
 
   useEffect(() => {
     const id = path.split("/").pop();
-    if (id && entries.some(row => !row.read && row.ticket.id === id)) markRead([id]);
+    const viewed = entries.filter(row=>!row.read && row.ticket.id===id);
+    if (viewed.length) markRead(viewed.map(row=>row.key));
   }, [entries, path]);
 
-  useEffect(() => { setOpen(false); setArrival(null); }, [path]);
+  useEffect(() => { setOpen(false); }, [path]);
   useEffect(() => {
     if (!arrival) return;
     const timer = window.setTimeout(() => setArrival(null), 12000);
@@ -110,7 +138,7 @@ export default function OpsTicketAlerts({ inbox, path, openTicket }: Props) {
     };
   }, [open]);
 
-  function view(id: string) { markRead([id]); setOpen(false); openTicket(id); }
+  function view(entry: Entry) { markRead([entry.key]); setOpen(false); openTicket(entry.ticket.id); }
   const unread = entries.filter(row => !row.read);
   return <div className="ops-alerts" ref={wrapper}>
     <button ref={control} className="ops-alert-toggle" aria-label="Ticket alerts" title="Ticket alerts"
@@ -123,24 +151,25 @@ export default function OpsTicketAlerts({ inbox, path, openTicket }: Props) {
     <span className="ops-alert-sr" role="status" aria-live="polite">{announcement}</span>
     {open && <section className="ops-alert-panel" id="ops-ticket-alerts" aria-label="Ticket alerts">
       <div className="ops-alert-head"><div><h2>Ticket alerts</h2><small>{unread.length} unread</small></div>
-        {!!unread.length && <button className="op-textlink" onClick={() => markRead(unread.map(row => row.ticket.id))}>
+        {!!unread.length && <button className="op-textlink" onClick={() => markRead(unread.map(row => row.key))}>
           <CheckCheck size={15}/>Mark all read</button>}</div>
-      {entries.length ? <ul>{entries.map(({ ticket, read }) => <li key={ticket.id}>
-        <button className={"ops-alert-row" + (read ? "" : " unread")} onClick={() => view(ticket.id)}>
+      {entries.length ? <ul>{entries.map(entry => <li key={entry.key}>
+        <button className={"ops-alert-row" + (entry.read ? "" : " unread")} onClick={() => view(entry)}>
           <span className="ops-alert-dot" aria-hidden="true"/><span className="ops-alert-detail">
-            <strong>{ticket.merchant}</strong><span>{ticket.reason}</span>
-            <small>{ticket.id} · {displayTime.format(ticket.createdAt)} IST</small>
-            {!read && <span className="ops-alert-sr">Unread</span>}
+            <strong>{entry.from ? "Handoff from "+entry.from : entry.ticket.merchant}</strong>
+            <span>{entry.from ? entry.ticket.merchant+" · " : ""}{entry.ticket.reason}</span>
+            <small>{entry.ticket.id} · {displayTime.format(entry.at)} IST</small>
+            {!entry.read && <span className="ops-alert-sr">Unread</span>}
           </span><ArrowUpRight size={14} aria-hidden="true"/>
         </button></li>)}</ul>
-      : <p>{inbox ? "No new merchant tickets" : "Waiting for the shared ticket feed…"}</p>}
+      : <p>{waiting ? "Waiting for the shared ticket feed…" : "No new merchant tickets"}</p>}
     </section>}
     {!open && arrival && <div className="ops-alert-toast">
       <Bell size={19} aria-hidden="true"/><div>
-        <strong>{arrival.count === 1 ? "New merchant ticket" : arrival.count + " new merchant tickets"}</strong>
-        {arrival.count === 1 && <small>{arrival.ticket.merchant} · {arrival.ticket.reason}</small>}
+        <strong>{arrival.title}</strong>
+        {arrival.count === 1 && <small>{arrival.entry.ticket.merchant} · {arrival.entry.ticket.reason}</small>}
         <button className="op-textlink" onClick={() => {
-          if (arrival.count === 1) view(arrival.ticket.id);
+          if (arrival.count === 1) view(arrival.entry);
           else { setOpen(true); setArrival(null); control.current?.focus(); }
         }}>{arrival.count === 1 ? "Open ticket" : "View alerts"} <ArrowUpRight size={14}/></button>
       </div><button className="ops-alert-dismiss" aria-label="Dismiss ticket notification" onClick={() => setArrival(null)}><X size={15}/></button>

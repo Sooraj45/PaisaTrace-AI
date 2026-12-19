@@ -7,6 +7,7 @@ type TicketRow = {
   id: string; merchant: string; merchantId: string; city: string;
   reason: string; category: string; priority: string; status: string;
   amount: number; createdAt: number; updatedAt: number; slaDueAt?: number; assignedTo?: string;
+  handoff?: {state:"pending"|"accepted"};
 };
 type QueueDB = {
   tickets: TicketRow[];
@@ -37,6 +38,7 @@ const amountFormat = new Intl.NumberFormat("en-IN", {
 });
 const dayInIndia = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
 const isOpen = (ticket: TicketRow) => ticket.status === "Received" || ticket.status === "Checking";
+const canAssign = (ticket: TicketRow) => isOpen(ticket) && !ticket.handoff;
 const deadline = (ticket: TicketRow) => isOpen(ticket) && ticket.slaDueAt ? ticket.slaDueAt : Infinity;
 function inScope(ticket: TicketRow, scope: OpsQueueScope, now: number, day: string) {
   if (scope === "open") return isOpen(ticket);
@@ -195,9 +197,9 @@ export default function OpsQueue({ db, write, change, openTicket, scope, onScope
   const current = Math.min(page, pages);
   const start = (current - 1) * pageSize;
   const shown = matching.slice(start, start + pageSize);
-  const eligible = shown.filter(isOpen);
+  const eligible = shown.filter(canAssign);
   const checked = eligible.filter((ticket) => selected[ticket.id]).length;
-  const selection = matching.filter((ticket) => isOpen(ticket) && Object.hasOwn(selected, ticket.id));
+  const selection = matching.filter((ticket) => canAssign(ticket) && Object.hasOwn(selected, ticket.id));
   const hasFilters = !!(search || activeFacets.length || scope !== "all");
   useEffect(() => {
     const tick = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -259,7 +261,7 @@ export default function OpsQueue({ db, write, change, openTicket, scope, onScope
         if (!current.agents.some(a => a.name === agent)) throw Error("This agent is no longer available.");
         const latest = local.map(snapshot => {
           const ticket = current.tickets.find(t => t.id === snapshot.id);
-          if (!ticket || !isOpen(ticket) || ticket.updatedAt !== snapshot.updatedAt ||
+          if (!ticket || !canAssign(ticket) || ticket.updatedAt !== snapshot.updatedAt ||
             ticket.status !== snapshot.status || ticket.assignedTo !== snapshot.assignedTo) {
             throw Error("A selected ticket changed. Review the queue and select it again.");
           }
@@ -347,8 +349,8 @@ export default function OpsQueue({ db, write, change, openTicket, scope, onScope
           <tbody>{shown.map(ticket => {
             const overdue = deadline(ticket) < now;
             const statusColor = ({ Checking: "blue", Received: "purple", Resolved: "green" } as Record<string, string>)[ticket.status] || "gray";
-            return <tr key={ticket.id} data-selected={Boolean(selected[ticket.id]) && isOpen(ticket)}>
-              <td className="oq-select"><input type="checkbox" aria-label={"Select " + ticket.id} disabled={!isOpen(ticket) || assigning} checked={Boolean(selected[ticket.id]) && isOpen(ticket)} onChange={e => toggleRows([ticket], e.target.checked)} /></td>
+            return <tr key={ticket.id} data-selected={Boolean(selected[ticket.id]) && canAssign(ticket)}>
+              <td className="oq-select"><input type="checkbox" aria-label={"Select " + ticket.id} title={ticket.handoff ? "Manage this handoff in the case" : undefined} disabled={!canAssign(ticket) || assigning} checked={Boolean(selected[ticket.id]) && canAssign(ticket)} onChange={e => toggleRows([ticket], e.target.checked)} /></td>
               <td className="oq-ticket"><button type="button" onClick={() => openTicket(ticket.id)} aria-label={"Open ticket " + ticket.id}>{ticket.id}<ChevronRight size={13} /></button><small>{ticket.reason || ticket.category}</small></td>
               <td className="oq-merchant">{ticket.merchant || ticket.merchantId}<small>{ticket.city || "City unavailable"}</small></td>
               <td className="oq-amount">{amountFormat.format(ticket.amount)}</td>

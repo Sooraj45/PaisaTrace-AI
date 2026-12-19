@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, LayoutDashboard, LogOut, Menu, MessagesSquare, ReceiptIndianRupee, Search, Store, TicketCheck, UsersRound, X } from "lucide-react";
+import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, MessagesSquare, ReceiptIndianRupee, Search, Store, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
 import logo from "./logo.png";
 import { Pilot, seedPilot } from "./pilot";
 import OpsOverview from "./OpsOverview";
@@ -8,10 +8,12 @@ import OpsQueue, { type OpsQueueScope } from "./OpsQueue";
 import OpsCase from "./OpsCase";
 import OpsRefunds from "./OpsRefunds";
 import OpsTicketAlerts from "./OpsTicketAlerts";
+import OpsMyTickets from "./OpsMyTickets";
 import "./OpsPortal.css";
 
 const sections = [
   {id: "", label: "Overview", title: "Operations overview", icon: LayoutDashboard},
+  {id: "my-tickets", label: "My tickets", title: "My tickets", icon: Inbox},
   {id: "queue", label: "Ticket queue", title: "Ticket queue", icon: ClipboardList},
   {id: "refunds", label: "Refund register", title: "Refund register", icon: ReceiptIndianRupee},
   {id: "pilot", label: "Pilot results", title: "Pilot results", icon: ChartNoAxesCombined},
@@ -19,6 +21,15 @@ const sections = [
   {id: "activity", label: "Activity log", title: "Activity log", icon: Activity},
 ];
 const open = (t: any) => t.status === "Received" || t.status === "Checking";
+const demoAgents = ["Neha", "Amit", "Diya"];
+const demoAgentKey = "saathi-ops-demo-agent";
+function sessionAgent() {
+  try {
+    const name = sessionStorage.getItem(demoAgentKey);
+    if (name && demoAgents.includes(name)) return name;
+  } catch { /* Keep the identity in this tab's memory. */ }
+  return demoAgents[0];
+}
 const initials = (name: string) => name.trim().split(/\s+/).slice(0,2).map(p => p[0]).join("").toUpperCase();
 const fmtDate = (n: number) => new Date(n).toLocaleDateString("en-IN", {day:"numeric", month:"short", year:"numeric", timeZone:"Asia/Kolkata"});
 
@@ -93,6 +104,7 @@ function Audit({rows}: any) {
 
 export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change,judgeMode,tourGuide,syncNotice,inboxLoading,liveOps,liveInbox}: any) {
   const [menu,setMenu] = useState(false);
+  const [agent,setAgent] = useState(sessionAgent);
   const navPanel = useRef<HTMLDivElement>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
   useEffect(()=>{
@@ -120,10 +132,18 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
   const isCase = !sectionInfo || Boolean(ticketId);
   const title = isCase ? "Ticket details" : sectionInfo?.title;
   const previousView = sections.find(v => location.state?.from === (v.id ? "/ops/"+v.id : "/ops"));
-  const activeSection = isCase ? (previousView?.id === "refunds" ? "refunds" : "queue") : section;
+  const activeSection = isCase ? (previousView?.id === "refunds" || previousView?.id === "my-tickets" ? previousView.id : "queue") : section;
   const navigate = (view:string) => {setMenu(false);go(view);};
   const openQueue = (next:OpsQueueScope="all",agent="")=>{setAgentFilter(agent);setScope(next);navigate("ops/queue");};
   const openTicket = (id:string)=>navigate("ops/"+id);
+  const changeAsAgent = (ticket:any, status:string, text:string, patch={}, internal=false, appendOnly=false) =>
+    change(ticket,status,text,patch,internal,appendOnly,agent);
+  function switchAgent(next:string) {
+    if (!demoAgents.includes(next)) return;
+    setAgent(next);
+    try { sessionStorage.setItem(demoAgentKey,next); } catch { /* React state persists for this visit. */ }
+    if (section !== "my-tickets") navigate("ops/my-tickets");
+  }
   const merchant = ()=>{setMenu(false);go("home");};
   if(!auth) return <OpsLogin db={db} onLogin={onLogin} onMerchant={merchant}/>;
   const today=fmtDate(Date.now());
@@ -147,7 +167,11 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
       <div className="ops-top"><button ref={menuToggle} className="ops-menu-btn" aria-label="Open navigation" aria-expanded={menu} onClick={()=>setMenu(!menu)}>{menu?<X size={20}/>:<Menu size={20}/>}</button>
         <div className="ops-crumb"><LayoutDashboard size={16}/><span>Workspace</span><ChevronRight size={13}/><b>{isCase ? "Ticket details" : sectionInfo?.label}</b></div>
         <div className="ops-header-tools"><span className="ops-demo-tag"><i/>Demo data</span>
-          {liveOps && <OpsTicketAlerts inbox={liveInbox} path={path} openTicket={openTicket}/>}
+          <label className="ops-agent-picker"><UserRound size={15} aria-hidden="true"/><span>Agent</span><select aria-label="Demo agent" value={agent} onChange={e=>switchAgent(e.target.value)}>
+            {demoAgents.map(name=><option key={name}>{name}</option>)}
+          </select></label>
+          {!judgeMode && <OpsTicketAlerts key={agent} agent={agent} inbox={liveInbox} waiting={liveOps && !liveInbox}
+            tickets={db.tickets} path={path} openTicket={openTicket}/>}
         </div>
       </div>
       <div className="ops-content">
@@ -156,10 +180,11 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
         </div>
         {judgeMode && tourGuide}
         {syncNotice}
-        {activeSection==="queue" && <div hidden={isCase}><OpsQueue key={agentFilter} db={db} write={write} change={change} scope={scope} onScope={setScope} openTicket={openTicket} initialAgent={agentFilter}/></div>}
+        {activeSection==="my-tickets" && <div hidden={isCase}><OpsMyTickets key={agent} agent={agent} tickets={db.tickets} loading={inboxLoading} openTicket={openTicket}/></div>}
+        {activeSection==="queue" && <div hidden={isCase}><OpsQueue key={agent+":"+agentFilter} db={db} write={write} change={changeAsAgent} scope={scope} onScope={setScope} openTicket={openTicket} initialAgent={agentFilter}/></div>}
         {activeSection==="refunds" && <div hidden={isCase}><OpsRefunds db={db} openTicket={openTicket} loading={inboxLoading}/></div>}
-        {isCase ? (selectedTicket ? <OpsCase key={selectedTicket.id} db={db} ticket={selectedTicket} change={change}/> : inboxLoading && (ticketId || section).startsWith("TKT-L-") ? null : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo workspace.</p><button className="op-secondary" onClick={()=>openQueue()}>Open ticket queue</button></div>)
-        : section === "queue" || section === "refunds" ? null
+        {isCase ? (selectedTicket ? <OpsCase key={agent+":"+selectedTicket.id} actor={agent} db={db} ticket={selectedTicket} change={changeAsAgent}/> : inboxLoading && (ticketId || section).startsWith("TKT-L-") ? null : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo workspace.</p><button className="op-secondary" onClick={()=>openQueue()}>Open ticket queue</button></div>)
+        : section === "queue" || section === "refunds" || section === "my-tickets" ? null
         : section === "pilot" ? <div className="ops-pilot-wrap"><Pilot pilot={db.pilot||seedPilot()} write={write}/>{!judgeMode && <a className="op-secondary ops-tour-link" href="?judge#/paymentmix">Start judge walkthrough <ArrowRight size={16}/></a>}</div>
         : section === "activity" ? <Audit rows={db.audit}/>
         : section === "team" ? <Team db={db} showAgent={(n:string)=>openQueue("all",n)}/>

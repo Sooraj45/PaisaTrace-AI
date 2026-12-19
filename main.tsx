@@ -2184,15 +2184,17 @@ function App() {
 
   const open = (x: any) => ["Received", "Checking"].includes(x.status),
     time = (n: number) => new Date(n).toLocaleString("en-IN");
-  async function change(x: any, status: string, text: string, patch: any = {}, internal = false, appendOnly = false) {
+  async function change(x: any, status: string, text: string, patch: any = {}, internal = false, appendOnly = false, actor?: string) {
     if (!ops && (internal || status === "Resolved" || Object.keys(patch).length)) return false;
     const escalateTo = patch.escalateTo;
+    const accept = patch.acceptHandoff === true;
     if (isSharedTicket(x.id)) {
       try {
         const target = appendOnly ? (shared.latest(x.id) || x) : x;
-        await shared.mutate("PATCH", escalateTo ?
-          {ticketId:x.id, expectedVersion:x.version, action:"escalate", assignedTo:escalateTo, reason:text} :
-          {ticketId:x.id, expectedVersion:target.version, status:appendOnly ? target.status : status, text, patch, internal, appendOnly});
+        const request = {ticketId:x.id, expectedVersion:target.version, actor:ops ? actor : undefined};
+        if (accept) await shared.mutate("PATCH", {...request, action:"acceptHandoff"});
+        else if (escalateTo) await shared.mutate("PATCH", {...request, action:"escalate", assignedTo:escalateTo, reason:text});
+        else await shared.mutate("PATCH", {...request, status:appendOnly ? target.status : status, text, patch, internal, appendOnly});
         modal(null);
         return true;
       } catch (err) {
@@ -2201,16 +2203,34 @@ function App() {
         return false;
       }
     }
-    const event = escalateTo ? "Overdue escalation · " + x.id + " · " + (x.assignedTo || "Unassigned") + " → " + escalateTo :
+    const event = accept ? "Handoff accepted · " + x.id + " · " + actor :
+      escalateTo ? "Overdue escalation · " + x.id + " · " + (x.assignedTo || "Unassigned") + " → " + escalateTo :
       patch.assignedTo ? "Assign ticket" : patch.refund !== undefined ? "Approve refund" :
       internal ? "Internal ticket update" : status === x.status ? "Ticket reply" : status;
     const ok = await write(event, (d) => {
       let y = d.tickets.find((a: any) => a.id === x.id);
       if (!y || y.status !== x.status || y.updatedAt !== x.updatedAt)
         throw Error("Ticket changed. Review the latest status.");
+      const handoff = y.handoff;
+      if (accept) {
+        if (!open(y) || handoff?.state !== "pending") throw Error("This ticket has no handoff awaiting acceptance.");
+        if (actor !== handoff.toAgent || actor !== y.assignedTo) throw Error("Only the receiving agent can accept this handoff.");
+        y.updatedAt = Math.max(Date.now(), y.updatedAt + 1);
+        handoff.state = "accepted";
+        handoff.acceptedAt = y.updatedAt;
+        d.messages.push({id:id(), ticketId:y.id, createdAt:y.updatedAt, internal:true, sender:"support", kind:"handoff_accepted",
+          handoffId:handoff.id, fromAgent:handoff.fromAgent, toAgent:actor, text:actor + " accepted the handoff from " + handoff.fromAgent + "."});
+        return;
+      }
+      if (ops && handoff && open(y)) {
+        if (handoff.state !== "accepted") throw Error("The receiving agent must accept this handoff first.");
+        if (actor !== y.assignedTo) throw Error("Only the assigned agent can update this handed-off ticket.");
+        if (patch.assignedTo !== undefined) throw Error("To move this case again, escalate it to another agent.");
+      }
       if (escalateTo) {
         if (!open(y) || !Number.isFinite(y.slaDueAt) || y.slaDueAt >= Date.now())
           throw Error("Only open tickets past their response deadline can be escalated.");
+        if (!actor || actor !== y.assignedTo) throw Error("Only the assigned agent can escalate this ticket.");
         if (!d.agents.some((agent:any)=>agent.name === escalateTo) || y.assignedTo === escalateTo)
           throw Error("Choose a different agent.");
         const reason = text.trim();
@@ -2219,7 +2239,8 @@ function App() {
         y.assignedTo = escalateTo;
         y.priority = "High";
         y.updatedAt = Math.max(Date.now(), y.updatedAt + 1);
-        d.messages.push({id:id(), ticketId:y.id, createdAt:y.updatedAt, internal:true, sender:"support",
+        y.handoff = {id:id(), state:"pending", fromAgent:previous, toAgent:escalateTo, createdAt:y.updatedAt};
+        d.messages.push({id:y.handoff.id, ticketId:y.id, createdAt:y.updatedAt, internal:true, sender:"support",
           kind:"escalation", fromAgent:previous, toAgent:escalateTo, reason,
           text:"Overdue escalation · " + previous + " → " + escalateTo + " · " + reason});
         return;
@@ -2234,7 +2255,8 @@ function App() {
         settlement.adjustment = (settlement.adjustment || 0) + y.refund;
         y.adjusted = y.refund;
       }
-      Object.assign(y, patch, { status, updatedAt: Date.now() });
+      Object.assign(y, patch, { status, updatedAt: Math.max(Date.now(),y.updatedAt + 1) });
+      if (status === "Withdrawn" && handoff?.state === "pending") delete y.handoff;
       d.messages.push({
         ticketId: x.id,
         id: id(),

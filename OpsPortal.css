@@ -111,3 +111,35 @@ main.ops-app {
 .ops-alert-dismiss { width:32px; flex-shrink:0; border:0; border-radius:6px; }
 @media(max-width:740px) { .ops-header-tools {gap:9px;} .ops-alert-toast {right:14px;bottom:14px;} }
 @media(max-width:390px) { .ops-crumb>span, .ops-crumb>span+svg {display:none;} }
+
+.ops-app .ops-agent-picker { display:flex; align-items:center; gap:6px; margin:0; padding:0 7px; border:1px solid #d1e0e9; border-radius:8px; background:#fff; color:#536b80; font-size:12px; }
+.ops-agent-picker select { margin:0; padding:3px 1px; width:auto; min-height:34px; border:0; border-radius:5px; color:#173b57; background:transparent; font-size:13px; font-weight:650; cursor:pointer; }
+.ops-mine { overflow:hidden; }
+.ops-mine-head { display:flex; align-items:center; gap:12px; padding:20px 20px 13px; }
+.ops-mine-avatar { display:grid; place-items:center; width:40px; height:40px; border-radius:13px; background:#e3eff7; color:#1a5d87; }
+.ops-mine-head h2 { margin:0; color:var(--op-ink); font-size:18px; letter-spacing:-.025em; }
+.ops-mine-head p { margin:2px 0 0; font-size:12px; color:var(--op-muted); }
+.ops-mine-filters { display:flex; flex-wrap:wrap; gap:5px; padding:0 16px 13px; }
+.ops-mine-filters button { min-height:32px; border:1px solid transparent; border-radius:8px; background:transparent; padding:5px 9px; color:#43617a; font-size:12px; }
+.ops-mine-filters button[aria-pressed=true] { background:#edf5fb; color:#07578e; border-color:#c2dcef; }
+.ops-mine ul { list-style:none; margin:0; padding:0; }
+.ops-mine li { margin:0; border-top:1px solid #e2eaf0; }
+.ops-mine-row { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:14px 20px; background:white; color:#47637a; border-radius:0; }
+.ops-mine-row:hover { background:#f5f9fc; }
+.ops-mine-row:focus-visible { outline-offset:-3px!important; }
+.ops-mine-name,.ops-mine-meta { display:grid; gap:2px; min-width:0; }
+.ops-mine-name { flex:1; overflow-wrap:anywhere; }
+.ops-mine-name strong { color:var(--op-ink); font-size:14px; }.ops-mine-name>span { color:#41586c; font-size:12px; }
+.ops-mine-name small,.ops-mine-meta small { margin:0; font-size:11px; color:var(--op-muted); font-weight:400; }
+.ops-mine-meta { justify-items:end; flex-shrink:0; }
+.ops-mine-meta>span { border-radius:5px; background:#eef3f6; padding:3px 7px; color:#36546a; font-size:11px; }
+.ops-mine-meta>span.pending { background:#fff1d7; color:#805210; }
+.ops-mine-empty { padding:25px 20px; margin:0; border-top:1px solid #e2eaf0; color:var(--op-muted); }
+.ops-mine-more { margin:7px 20px; }
+@media(max-width:600px){
+  .ops-crumb>span,.ops-crumb>span+svg,.ops-agent-picker>span{display:none}
+  .ops-header-tools { gap:7px; }.ops-top .ops-demo-tag{padding:3px 6px;font-size:10px}
+  .ops-mine-head {padding:15px 13px 10px}.ops-mine-filters{padding:0 9px 10px}.ops-mine-row{padding:12px;gap:6px}
+  .ops-mine-meta {max-width:95px;text-align:right}.ops-mine-row>svg{display:none}
+}
+@media(max-width:380px){.ops-top .ops-crumb {display:none}}

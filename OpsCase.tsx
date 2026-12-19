@@ -6,10 +6,12 @@ type Ticket = {
   id: string; merchantId: string; merchant: string; city?: string; reason?: string; category?: string;
   note?: string; status: string; priority?: string; assignedTo?: string; settlementId?: string;
   amount: number; refund?: number; adjusted?: number; createdAt: number; updatedAt: number; slaDueAt?: number; demoSla?:boolean; version?:number;
+  handoff?: {id:string; fromAgent:string; toAgent:string; state:"pending"|"accepted"; createdAt:number; acceptedAt?:number};
   settlement?: {id:string; merchantId:string; date:string; gross:number; net:number; status:string};
 };
 type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string; kind?:string};
 type Props = {
+  actor: string;
   db: {
     agents: {id: string; name: string}[];
     messages: Conversation[];
@@ -74,12 +76,12 @@ function ReplyTemplates({draft, disabled, onInsert}: {draft:string; disabled:boo
   </details>;
 }
 
-export default function OpsCase({db, ticket, change}:Props) {
+export default function OpsCase({db, ticket, actor, change}:Props) {
   if (!ticket) return <div className="oc-root"><section className="oc-card"><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo records.</p></section></div>;
-  return <CaseDetail key={ticket.id} db={db} ticket={ticket} change={change}/>;
+  return <CaseDetail key={ticket.id + ":" + actor} db={db} ticket={ticket} actor={actor} change={change}/>;
 }
 
-function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
+function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
   const [owner, setOwner] = useState(ticket.assignedTo || "");
   const [messageMode, setMessageMode] = useState<"reply"|"note">("reply");
   const [drafts, setDrafts] = useState({reply:"", note:""});
@@ -94,6 +96,10 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
   const [error, setError] = useState("");
   useEffect(() => {setOwner(ticket.assignedTo || "");},[ticket.assignedTo]);
   const open = ["Received","Checking"].includes(ticket.status);
+  const handoff = ticket.handoff;
+  const awaiting = open && handoff?.state === "pending";
+  const myCase = actor === ticket.assignedTo;
+  const canWork = open && (!handoff || (handoff.state === "accepted" && myCase));
   const deadline = ticket.slaDueAt;
   const overdue = open && !!deadline && deadline < Date.now();
   useEffect(() => {
@@ -125,7 +131,7 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
   }
   async function submitTask(e:React.FormEvent) {
     e.preventDefault();
-    if (!task || formChanged || !open) return;
+    if (!task || formChanged || !canWork) return;
     let ok = false;
     if (task.type === "refund") {
       const value = Number(amount);
@@ -155,6 +161,14 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
       <div className="oc-facts">{facts.map(({label,value,sub,Icon})=><div key={label}><Icon size={16}/><div><small>{label}</small><strong>{value}</strong>{sub && <span>{sub}</span>}</div></div>)}</div>
     </section>
     {error && <div role="alert" className="oc-error">{error}</div>}
+    {awaiting && handoff && <section className="oc-handoff-notice" aria-label="Pending handoff">
+      <span className="oc-handoff-symbol"><ArrowUpRight size={19} aria-hidden="true"/></span>
+      <div><h2>Awaiting acceptance</h2><p>{myCase
+        ? handoff.fromAgent + " handed this ticket to you. Accept it to reply or resolve it."
+        : handoff.fromAgent + " handed this ticket to " + handoff.toAgent + "."}</p></div>
+      {myCase && <button type="button" className="oc-primary" disabled={pending}
+        onClick={()=>void update(ticket,ticket.status,"",{acceptHandoff:true},true)}><Check size={15}/>Accept handoff</button>}
+    </section>}
     <div className="oc-grid">
       <div className="oc-stack">
         <section className="oc-card">
@@ -163,11 +177,11 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
             <li><span className="oc-eventicon"><ReceiptText size={14}/></span><div><div className="oc-eventhead"><strong>Ticket opened</strong><time>{at(ticket.createdAt)}</time></div><p>{ticket.merchant}</p></div></li>
             {messages.map((m,i)=>{
               const internal = isInternal(m);
-              const escalation = m.kind === "escalation";
-              return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{escalation ? <ArrowUpRight size={14}/> : internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{escalation ? "Overdue escalation" : internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support"}</strong>{escalation && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
+              const handoffEvent = m.kind === "escalation" ? "Overdue escalation" : m.kind === "handoff_accepted" ? "Handoff accepted" : "";
+              return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{m.kind === "handoff_accepted" ? <Check size={14}/> : handoffEvent ? <ArrowUpRight size={14}/> : internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{handoffEvent || (internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support")}</strong>{handoffEvent && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
             })}
           </ol>
-          {open && !task && <form className="oc-compose" onSubmit={async e => {
+          {canWork && !task && <form className="oc-compose" onSubmit={async e => {
             e.preventDefault(); const body = drafts[messageMode].trim(); if (!body) return;
             if (await update(ticket,ticket.status,body,{},messageMode === "note",true)) setDrafts(prev=>({...prev,[messageMode]:""}));
           }}>
@@ -193,15 +207,16 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
       <div className="oc-stack">
         <section className="oc-card">
           <h2><UserRound size={18}/>Case owner</h2>
-          {open ? <form onSubmit={async e=>{
+          {open && !handoff ? <form onSubmit={async e=>{
             e.preventDefault(); if (!owner || owner === ticket.assignedTo) return;
             await update(ticket,ticket.status,"Assigned to " + owner,{assignedTo:owner},true);
           }}>
             <label>Assigned agent<select aria-label="Assigned agent" value={owner} onChange={e=>setOwner(e.target.value)}><option value="">Unassigned</option>{db.agents.map(a=><option value={a.name} key={a.id}>{a.name}</option>)}</select></label>
             <button className="oc-soft" disabled={pending || !owner || owner === ticket.assignedTo}>Assign agent</button>
-          </form> : <p className="oc-muted">{ticket.assignedTo || "Unassigned"}</p>}
+          </form> : <div className="oc-owner-summary"><strong>{ticket.assignedTo || "Unassigned"}</strong>
+            {handoff?.state === "accepted" && <small>Accepted handoff{handoff.acceptedAt ? " · " + at(handoff.acceptedAt) : ""}</small>}</div>}
         </section>
-        <section className="oc-card">
+        {(!open || canWork) && <section className="oc-card">
           <h2>Case actions</h2>
           {!!ticket.refund && <p className="oc-refunded"><Check size={15}/>{currency.format(ticket.refund)} {ticket.adjusted ? "credited to settlement" : "refund approved"}</p>}
           {!open ? <p className="oc-muted">This case is {ticket.status.toLowerCase()}. Its conversation and settlement evidence are available to review.</p> : task ? <form className="oc-actionform" onSubmit={submitTask}>
@@ -215,10 +230,10 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
             <button className="oc-primary" disabled={pending} onClick={()=>ask("resolve")}><Check size={15}/>Resolve ticket</button>
             {refundEligible && <button className="oc-soft" disabled={pending} onClick={()=>ask("refund")}>Approve refund</button>}
             <button className="oc-soft" disabled={pending} onClick={()=>ask("request")}>Request more info</button>
-            {overdue && <button className="oc-soft oc-handoff" disabled={pending} onClick={()=>ask("escalate")}><ArrowUpRight size={15}/>Escalate overdue ticket</button>}
+            {overdue && myCase && <button className="oc-soft oc-handoff" disabled={pending} onClick={()=>ask("escalate")}><ArrowUpRight size={15}/>Escalate overdue ticket</button>}
             {!high && <button className="oc-soft" disabled={pending} onClick={()=>update(ticket,"Checking","Marked high priority",{priority:"High"},true)}><Flag size={14}/>Mark high priority</button>}
           </div>}
-        </section>
+        </section>}
       </div>
     </div>
   </div>;

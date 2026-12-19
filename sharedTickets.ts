@@ -158,11 +158,18 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
 // Treat the server's adjusted amount as a balance, never as a new deposit per poll.
 export function withSharedTickets(db: any, inbox: Snapshot, role: Role | null) {
   if (!role || !inbox.tickets.length) return db;
-  const handoffs = role === "ops" ? inbox.messages.filter(m => m.kind === "escalation" && m.internal).map(m => ({
-    action: "Overdue escalation · " + m.ticketId + " · " + m.fromAgent + " → " + m.toAgent,
-    time: new Date(m.createdAt).toLocaleString(), createdAt: m.createdAt, user: "ops@demo",
-    changes: {assignedTo:[m.fromAgent,m.toAgent], handoffReason:[null,m.reason]},
-  })) : [];
+  const handoffs = role === "ops" ? inbox.messages
+    .filter(m => m.internal && (m.kind === "escalation" || m.kind === "handoff_accepted"))
+    .map(m => {
+      const accepted = m.kind === "handoff_accepted";
+      return {
+        action: accepted ? "Handoff accepted · " + m.ticketId + " · " + m.toAgent
+          : "Overdue escalation · " + m.ticketId + " · " + m.fromAgent + " → " + m.toAgent,
+        time: new Date(m.createdAt).toLocaleString(), createdAt: m.createdAt,
+        user: (accepted ? m.toAgent : m.fromAgent) || "ops@demo",
+        changes: accepted ? {handoff:["Pending","Accepted"]} : {assignedTo:[m.fromAgent,m.toAgent], handoffReason:[null,m.reason]},
+      };
+    }) : [];
   const credits = new Map<string,number>();
   if (role === "merchant") for (const t of inbox.tickets) {
     if (t.adjusted > 0 && t.settlementId) {
