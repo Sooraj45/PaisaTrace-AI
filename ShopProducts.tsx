@@ -30,7 +30,7 @@ function equipmentPhoto(source: HTMLVideoElement | HTMLCanvasElement, x: number,
 
 type CameraProps = { shop: string; close: () => void } & (
   { mode: "sticker"; attach: (value: StickerCapture) => void } |
-  { mode: "box"; attach: (photo: string) => void }
+  { mode: "box" | "store"; attach: (photo: string) => void }
 );
 export function Scanner(props: CameraProps) {
   const { shop, close, mode } = props;
@@ -82,14 +82,14 @@ export function Scanner(props: CameraProps) {
         stream.getVideoTracks()[0]?.addEventListener("ended", () => finish("Camera disconnected. Reconnect it and try again."), {once:true});
         await player.play();
         if (closed) return;
-        if (mode === "box") {
-          setMessage("Frame the sound box, then take its photo.");
+        if (mode !== "sticker") {
+          setMessage(mode === "store" ? "Frame the shop counter with the UPI QR stand and sound box together." : "Frame the sound box, then take its photo.");
           shutter.current = () => {
             if (closed) return;
             try {
               const photo = equipmentPhoto(player, 0, 0, player.videoWidth, player.videoHeight);
               setPreview({ photo, payee: "" });
-              finish("Review the sound box photo.");
+              finish(mode === "store" ? "Check that both devices are visible. This will be the shop’s main photo." : "Review the sound box photo.");
             } catch { setMessage("Wait for a clear preview and try again."); }
           };
           setReady(true);
@@ -140,15 +140,15 @@ export function Scanner(props: CameraProps) {
     return () => { document.removeEventListener("visibilitychange", onHidden); stop(); };
   }, [attempt, shop, mode]);
   return <dialog ref={dialog} className="cl-scanner" aria-labelledby="cl-scanner-title" onCancel={close}>
-    <header><h2 id="cl-scanner-title">{mode==="box"?"Sound box camera":"Scan QR sticker"}</h2><button type="button" aria-label="Close scanner" onClick={close}><X size={20}/></button></header>
+    <header><h2 id="cl-scanner-title">{mode==="store"?"Store camera":mode==="box"?"Sound box camera":"Scan QR sticker"}</h2><button type="button" aria-label="Close scanner" onClick={close}><X size={20}/></button></header>
     <p>{shop}</p>
     <video ref={video} muted playsInline hidden={!active} aria-label="Camera preview"/>
-    {preview && <img className="cl-capture-preview" src={preview.photo} alt={mode==="box"?"Sound box photo preview":"Scanned sticker preview"}/>}
+    {preview && <img className="cl-capture-preview" src={preview.photo} alt={mode==="store"?"Store photo preview":mode==="box"?"Sound box photo preview":"Scanned sticker preview"}/>}
     <p role="status">{message}</p>
-    {active && mode==="box" && ready && <button type="button" className="op-primary" onClick={()=>shutter.current()}>Take photo</button>}
-    {preview && props.mode==="box" && <button type="button" className="op-primary" onClick={()=>props.attach(preview.photo)}>Use photo</button>}
+    {active && mode!=="sticker" && ready && <button type="button" className="op-primary" onClick={()=>shutter.current()}>Take photo</button>}
+    {preview && props.mode!=="sticker" && <button type="button" className="op-primary" onClick={()=>props.attach(preview.photo)}>{mode==="store"?"Use as main photo":"Use photo"}</button>}
     {preview && props.mode==="sticker" && <button type="button" className="op-primary" onClick={()=>props.attach(preview)}>Use sticker</button>}
-    {!active && <button type="button" className="op-secondary" onClick={() => setAttempt(n => n + 1)}><Camera size={16}/> {mode==="box"?"Retake photo":"Scan again"}</button>}
+    {!active && <button type="button" className="op-secondary" onClick={() => setAttempt(n => n + 1)}><Camera size={16}/> {mode==="sticker"?"Scan again":"Retake photo"}</button>}
   </dialog>;
 }
 

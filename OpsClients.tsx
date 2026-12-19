@@ -112,7 +112,7 @@ export default function OpsClients({live}:{live:boolean}){
   const [clients,setClients]=useState<Client[]>([]),[city,setCity]=useState("Mumbai"),[selected,select]=useState("");
   const [supportsStorePhoto,setSupportsStorePhoto]=useState(!live);
   const [supportsProductCapture,setSupportsProductCapture]=useState(!live);
-  const [equipmentCamera,setEquipmentCamera]=useState<"sticker"|"box"|null>(null);
+  const [equipmentCamera,setEquipmentCamera]=useState<"sticker"|"box"|"store"|null>(null);
   const requestId=useRef(0);
   const [locating,setLocating]=useState(false),[locationMessage,setLocationMessage]=useState("");
   const [gpsFix,setGpsFix]=useState(0),[gpsCity,setGpsCity]=useState("");
@@ -177,7 +177,11 @@ export default function OpsClients({live}:{live:boolean}){
       <fieldset disabled={busy}><div className="cl-fields">{(["name","shop","address"] as const).map((key,i)=><label key={key}>{["Customer name","Shop name","Street address"][i]}<input required maxLength={160} value={draft[key]} onChange={e=>field(key,e.target.value)}/></label>)}
       {gpsFix===0&&<label>Registered city<select aria-label="Registered city" value={draft.city} onChange={e=>{resetCapture();setDraft({...draft,city:e.target.value,lat:"",lng:""})}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>}
       <label>Customer photo<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(f){setBusy(true);try{field("photo",await readPhoto(f))}catch(err){setError(String(err))}finally{setBusy(false)}}}}/></label></div>
-      <div className="cl-fields"><label>Store photo<input type="file" accept="image/*" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setBusy(true);
+      <h3>Main store photo</h3>
+      <div className="cl-capture"><button type="button" className="op-secondary" onClick={()=>setEquipmentCamera("store")}>{draft.storePhoto?"Retake store photo":"Take store photo"}</button>
+        <span className="cl-muted">Include the UPI QR stand and sound box in one shot of the counter.</span></div>
+      {equipmentCamera==="store" && <Scanner mode="store" shop={draft.shop} close={()=>setEquipmentCamera(null)} attach={photo=>{field("storePhoto",photo);setEquipmentCamera(null);setError("");}}/>}
+      <div className="cl-fields"><label>Upload store photo<input type="file" accept="image/*" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setBusy(true);
         try{field("storePhoto",await readPhoto(file,true));setError("");}catch(error){setError(error instanceof Error?error.message:"Could not read the store photo.");}finally{setBusy(false);}}}/></label></div>
       {draft.storePhoto&&<figure className="cl-store-preview"><img src={draft.storePhoto} alt="Selected store photo"/><figcaption>Store photo <button type="button" className="op-secondary" onClick={()=>field("storePhoto","")}>Remove store photo</button></figcaption></figure>}
       {!draft.storePhoto&&<StorePhoto shop={draft.shop} products={draft.products}/>}
