@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Saathi • iPhone 18 Pro concept</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      display: grid;
+      place-items: center;
+      height: 100dvh;
+      background: radial-gradient(
+        ellipse at 50% 35%,
+        #fff,
+        #e4f2fc 60%,
+        #c4d6eb
+      );
+      overflow: hidden;
+      font: 600 14px Arial;
+      color: #111;
+    }
+    main {
+      position: absolute;
+      width: 420px;
+      height: 880px;
+      border-radius: 72px;
+      background: linear-gradient(
+        121deg,
+        #666,
+        #eee 12%,
+        #86898f 22%,
+        #35373b 47%,
+        #eee 75%,
+        #777
+      );
+      padding: 5px;
+      box-shadow:
+        0 30px 65px #19315142,
+        inset 0 0 2px 2px #555;
+      transform: scale(var(--s, 1));
+    }
+    section {
+      background: white;
+      border: 10px solid #09090c;
+      border-radius: 67px;
+      height: 100%;
+      overflow: hidden;
+      position: relative;
+    }
+    header {
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 31px;
+      font-size: 16px;
+    }
+    header i {
+      width: 116px;
+      height: 33px;
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 30px;
+      background: black;
+    }
+    i:after {
+      content: "";
+      width: 11px;
+      height: 11px;
+      position: absolute;
+      right: 10px;
+      top: 11px;
+      border-radius: 50%;
+      background: radial-gradient(#132249, #07070c);
+    }
+    iframe {
+      display: block;
+      border: 0;
+      width: 100%;
+      height: calc(100% - 52px);
+    }
+    footer {
+      position: absolute;
+      bottom: 4px;
+      height: 5px;
+      width: 127px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: black;
+      border-radius: 8px;
+    }
+    main:before,
+    main:after {
+      content: "";
+      position: absolute;
+      left: -3px;
+      top: 188px;
+      width: 4px;
+      height: 62px;
+      border-radius: 4px 0 0 4px;
+      background: linear-gradient(#999, #48494d);
+      box-shadow: 0 78px #52535a;
+    }
+    main:after {
+      left: auto;
+      right: -3px;
+      top: 250px;
+      height: 95px;
+      box-shadow: none;
+      transform: rotate(180deg);
+    }
+    aside {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      display: grid;
+      gap: 8px;
+    }
+    a,
+    button {
+      color: #002970;
+      text-decoration: none;
+      padding: 12px;
+      background: white;
+      border: 1px solid #c4d6eb;
+      border-radius: 15px;
+      cursor: pointer;
+      font: inherit;
+      text-align: center;
+    }
+    @media (max-width: 790px) {
+      aside {
+        display: none;
+      }
+    }
+  </style>
+  <main>
+    <section>
+      <header>
+        9:41<i></i
+        ><svg width="74" height="18" viewBox="0 0 74 18">
+          <path
+            d="M1 15v-4h3v4zm5 0V8h3v7zm5 0V5h3v10zm5 0V2h3v13zM24 6q9-8 18 0l-2 2q-7-6-14 0zm3 4q6-6 12 0l-2 2q-4-4-8 0zm3 3q3-3 6 0l-3 3z"
+          />
+          <rect
+            x="47"
+            y="3"
+            width="23"
+            height="12"
+            rx="3"
+            stroke="black"
+            fill="none"
+          />
+          <rect x="49" y="5" width="19" height="8" rx="2" />
+          <path d="M72 7v4" stroke="black" stroke-width="2" />
+        </svg>
+      </header>
+      <iframe
+        title="Saathi by Paytm (Prototype)"
+        src="dist/index.html?preview#/home"
+      ></iframe>
+      <footer></footer>
+    </section>
+  </main>
+  <aside><a href="dist/index.html?judge#/paymentmix">Judge walkthrough · 3 min</a>
+<button onclick="jump('transactions')">Payments</button><button onclick="document.querySelector('iframe').contentWindow.postMessage('receive','*')">Demo +₹250</button>
+    <button onclick="jump('home')">Home</button
+    ><button onclick="jump('splash')">Onboarding</button
+    ><button onclick="jump('saathi')">Saathi AI</button
+    ><a href="dist/index.html#/ops" target="_blank">Operations ↗</a>
+  </aside>
+  <script>
+    function jump(page) {
+      document.querySelector("iframe").src = "dist/index.html?preview#/" + page;
+    }
+    function fit() {
+      document.documentElement.style.setProperty(
+        "--s",
+        Math.min((innerWidth - 16) / 420, (innerHeight - 26) / 880, 1.15),
+      );
+    }
+    onresize = fit;
+    fit();
+    onkeydown = (e) => {
+      if (e.key.toLowerCase() === "d")
+        document.querySelector("iframe").contentWindow.postMessage("demo", "*");
+    };
+  </script>
+</html>
+

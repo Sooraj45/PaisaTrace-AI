@@ -1,0 +1,3664 @@
+import { Pilot, pilotEvent, seedPilot, pilotDay } from "./pilot";
+import { ScanQrCode, ListChecks, ChartNoAxesCombined } from "lucide-react";
+import { Settings2, CircleCheckBig } from "lucide-react";
+import { LayoutGrid } from "lucide-react";
+import logo from "./logo.png";
+import {
+  ArrowUpRight,
+  ArrowUp,
+  Headset,
+  ChartPie,
+  Clock3,
+  MessagesSquare,
+  Sparkles,
+} from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
+import {
+  Banknote,
+  BanknoteArrowDown,
+  Landmark,
+  QrCode,
+  Link as LinkIcon,
+  Gift,
+  NotebookTabs,
+  Files,
+  LifeBuoy,
+  ChevronDown,
+  WalletCards,
+  CircleUserRound,
+  Check,
+  IndianRupee,
+  MonitorSpeaker,
+  Download,
+} from "lucide-react";
+import clip from "./ai.mp4";
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { HashRouter, useLocation, useNavigate } from "react-router-dom";
+import { create } from "zustand";
+import {
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
+  PieChart,
+  Pie,
+  XAxis,
+  Tooltip,
+} from "recharts";
+import {
+  House,
+  AudioLines,
+  BookOpen,
+  UserRound,
+  Languages,
+  ChevronRight,
+  ArrowLeft,
+  Mic,
+  Send,
+  Wallet,
+  ReceiptText,
+  PiggyBank,
+  Ticket,
+  HandCoins,
+  ChartColumn,
+  ArrowDownLeft,
+  CheckCircle2,
+  Store,
+  Volume2,
+  VolumeX,
+  Search,
+  Inbox,
+  Bell,
+  ShieldCheck,
+  Plus,
+  X,
+  TrendingUp,
+  Smartphone,
+  Zap,
+  Flame,
+  Tv,
+} from "lucide-react";
+import { seed, date, id } from "./data";
+import { tr, langs } from "./translations";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-700.css";
+import "@fontsource/noto-sans-devanagari/devanagari-400.css";
+import "@fontsource/noto-sans-devanagari/devanagari-700.css";
+import "./style.css";
+const judgeMode = new URLSearchParams(location.search).has("judge");
+const key = judgeMode ? "saathi-judge-v1" : "saathi-v1";
+const store = judgeMode ? sessionStorage : localStorage;
+function read() {
+  const fresh: any = {
+    ...seed(),
+    pilot: seedPilot(),
+    language: location.search.includes("preview") ? "en" : "hi",
+  };
+  if (judgeMode) {
+    fresh.language = "en";
+    fresh.pilot.enabled = true;
+    fresh.pilot.offset = 0;
+    const payer = fresh.pilot.rows.find((r: any) => r.id === "s4")!;
+    payer.id = "active-user";
+    payer.label = "Walkthrough bill payer";
+    fresh.tourStep = 0;
+  }
+  const raw = store.getItem(key);
+  if (!raw) return fresh;
+  try {
+    const saved = JSON.parse(raw);
+    for (const k of Object.keys(fresh)) {
+      if (Array.isArray(fresh[k]) && !Array.isArray(saved[k]))
+        throw Error("Invalid save");
+    }
+    if (
+      !saved.users[0]?.name ||
+      !saved.settlements.some((s: any) => s.id === "S0") ||
+      !saved.credit.length
+    )
+      throw Error("Incomplete save");
+    return { ...fresh, ...saved };
+  } catch {
+    store.setItem(key + "-recovery", raw);
+    store.setItem(key, JSON.stringify(fresh));
+    return fresh;
+  }
+}
+const useDB = create<any>(() => read());
+function persist(d: any) {
+  store.setItem(key, JSON.stringify(d));
+  useDB.setState({ ...d }, true);
+}
+window.onstorage = (e) => {
+  if (e.key === key || e.key === null) useDB.setState(read(), true);
+};
+function reconcileTransactions(before: any, after: any) {
+  const totals = (rows: any[]) => {
+    const result: any = {};
+    for (const row of rows) {
+      const k = row.settlementId;
+      const v = (result[k] ||= [0, 0, 0]);
+      const index = ["Success", "Refunded", "Chargeback"].indexOf(row.status);
+      if (index >= 0) v[index] += row.amount;
+    }
+    return result;
+  };
+  const old = totals(before.transactions),
+    next = totals(after.transactions);
+  for (const settlement of after.settlements) {
+    const delta = (i: number) =>
+      (next[settlement.id]?.[i] || 0) - (old[settlement.id]?.[i] || 0);
+    settlement.gross += delta(0);
+    settlement.expected += delta(0);
+    settlement.refunds += delta(1);
+    settlement.chargebacks += delta(2);
+    settlement.net += delta(0) - delta(1) - delta(2);
+  }
+}
+const money = (n: number) => "₹" + Number(n).toLocaleString("en-IN"),
+  sum = (a: any[]) => a.reduce((s, x) => s + x.amount, 0);
+const names: any = {
+  paymentmix: "Payment mix",
+  more: "More",
+  devices: "Soundbox",
+  reseller: "Reseller",
+  cashback: "Merchant Cashback",
+  home: "Home",
+  saathi: "Saathi",
+  khata: "Khata",
+  profile: "Profile",
+  bills: "Bills",
+  settlements: "Settlements",
+  tickets: "Tickets",
+  credit: "Credit",
+  summary: "Weekly summary",
+  savings: "Savings",
+  transactions: "Transactions",
+  records: "Demo records",
+  ops: "Operations",
+  language: "Language",
+  onboarding: "Your details",
+};
+const icons: any = {
+  home: House,
+  saathi: AudioLines,
+  khata: BookOpen,
+  profile: UserRound,
+  bills: ReceiptText,
+  settlements: Wallet,
+  tickets: Ticket,
+  credit: HandCoins,
+  summary: ChartColumn,
+  savings: PiggyBank,
+  transactions: ArrowDownLeft,
+};
+function CounterPlain({ n }: any) {
+  let [v, set] = useState(0);
+  useEffect(() => {
+    let a = 0,
+      h = setInterval(() => {
+        a++;
+        set(Math.round(n * (1 - (1 - a / 18) ** 3)));
+        if (a === 18) clearInterval(h);
+      }, 24);
+    return () => clearInterval(h);
+  }, [n]);
+  return <>{v.toLocaleString("en-IN")}</>;
+}
+function Avatar() {
+  return (
+    <span className="avatar">
+      <video muted autoPlay loop playsInline src={clip} aria-hidden="true" />
+    </span>
+  );
+}
+function Brand() {
+  return (
+    <div className="identity">
+      <img src={logo} alt="Saathi" />
+      <small>by Paytm (Prototype)</small>
+    </div>
+  );
+}
+function Art() {
+  return (
+    <svg viewBox="0 0 340 245" aria-hidden="true" className="art">
+      <circle cx="170" cy="136" r="106" fill="#c6f2ff" />
+      <path fill="#a7e6ff" d="M12 214v-78h24v-30h32v108h205V89h28v59h25v66" />
+      <ellipse cx="168" cy="218" rx="154" ry="10" fill="#89daf7" />
+      <rect x="78" y="80" width="184" height="136" rx="8" fill="white" />
+      <rect x="94" y="121" width="77" height="76" rx="5" fill="#a2e8ff" />
+      <path d="M106 174l36-41m-20 48 36-41" stroke="white" strokeWidth="6" />
+      <rect x="183" y="121" width="60" height="95" rx="4" fill="#002970" />
+      <path d="M194 175h6" stroke="white" strokeWidth="5" />
+      {Array.from({ length: 7 }, (_, i) => (
+        <path
+          key={i}
+          d={
+            "M" +
+            (86 + 24 * i) +
+            " 59h24L" +
+            (95 + 30 * i) +
+            " 97a15 15 0 0 1-30 0Z"
+          }
+          fill={i % 2 ? "#fff" : "#00b9f1"}
+        />
+      ))}
+      <rect x="83" y="46" width="174" height="20" rx="8" fill="#002970" />
+      <g transform="translate(223 106) rotate(9)">
+        <rect width="71" height="112" rx="13" fill="#002970" />
+        <rect x="5" y="6" width="61" height="99" rx="10" fill="white" />
+        <circle cx="35" cy="50" r="22" fill="#1DB954" />
+        <path d="M24 50l8 8 15-17" fill="none" stroke="white" strokeWidth="5" />
+        <path d="M20 85h30" stroke="#00b9f1" strokeWidth="5" />
+      </g>
+      <circle cx="67" cy="163" r="29" fill="#ffbf40" />
+      <text x="55" y="176" fontSize="36" fontWeight="bold" fill="#002970">
+        ₹
+      </text>
+      <path
+        d="M271 30v24m-12-12h24M47 65v16m-8-8h16"
+        stroke="#00b9f1"
+        strokeWidth="5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+let timer: any;
+function App() {
+  const db = useDB(),
+    u = db.users[0],
+    l = db.language,
+    t = (k: string) => tr(l, k),
+    nav = useNavigate(),
+    locationInfo = useLocation(),
+    path = locationInfo.pathname,
+    [, route, rid] = path.split("/"),
+    p = route || "splash",
+    go = (s: string) => {
+      modal(null);
+      if (path !== "/" + s) nav("/" + s, { state: { from: path } });
+    };
+  const [sheet, modal] = useState<any>(null),
+    [toast, msg] = useState(""),
+    [demo, toggle] = useState(false),
+    [auth, login] = useState(judgeMode),
+    [step, next] = useState(0),
+    [loading, load] = useState(false),
+    [thinking, think] = useState(false),
+    [q, query] = useState(""),
+    [rev, reverse] = useState(false),
+    [filters, filter] = useState<any>({}),
+    [selected, select] = useState<string[]>([]),
+    [party, celebrate] = useState(false);
+  const ops = p === "ops" && auth,
+    say = (s = "Done") => {
+      msg(t(s));
+      clearTimeout(timer);
+      timer = setTimeout(() => msg(""), 2400);
+    };
+  function write(action: string, fn: (d: any) => void, silent = false) {
+    const commit = () => {
+      let before = read(),
+        d = structuredClone(before);
+      if (action.startsWith("Edit ")) {
+        const entity = action.slice(5);
+        if (
+          Array.isArray(db[entity]) &&
+          JSON.stringify(db[entity]) !== JSON.stringify(before[entity])
+        )
+          throw Error("Records changed. Reopen the record before editing.");
+      }
+      fn(d);
+      reconcileTransactions(before, d);
+      const changes: any = {};
+      for (let k in d)
+        if (
+          k !== "audit" &&
+          JSON.stringify(before[k]) !== JSON.stringify(d[k])
+        ) {
+          let a = before[k],
+            b = d[k];
+          changes[k] = Array.isArray(b)
+            ? [
+                a.filter(
+                  (v: any, i: number) =>
+                    JSON.stringify(v) !== JSON.stringify(b[i]),
+                ),
+                b.filter(
+                  (v: any, i: number) =>
+                    JSON.stringify(v) !== JSON.stringify(a[i]),
+                ),
+              ]
+            : [a, b];
+        }
+      d.audit.unshift({
+        action,
+        user: ops ? "ops@demo" : u.name,
+        time: new Date().toLocaleString(),
+        changes,
+      });
+      persist(d);
+      if (!silent) say();
+    };
+    return navigator.locks
+      .request(key, commit)
+      .catch((e) => say(e.message || "Check your details"));
+  }
+  const setLang = (x: string) => {
+    window.speechSynthesis?.cancel();
+    msg(tr(x, "Done"));
+    clearTimeout(timer);
+    timer = setTimeout(() => msg(""), 1000);
+    write(
+      "Language",
+      (d) => {
+        d.language = x;
+        d.users[0].language = x;
+      },
+      true,
+    );
+  };
+  useEffect(() => {
+    document.documentElement.lang = l;
+    document.title = "Saathi by Paytm (Prototype)";
+  }, [l]);
+  useEffect(() => {
+    query("");
+    filter({});
+    reverse(false);
+    window.scrollTo(0, 0);
+    modal(null);
+    if (p === "onboarding") next(0);
+    load(
+      [
+        "khata",
+        "tickets",
+        "settlements",
+        "transactions",
+        "bills",
+        "savings",
+      ].includes(p) && !rid,
+    );
+    let h = setTimeout(() => load(false), 400);
+    return () => clearTimeout(h);
+  }, [path]);
+  useEffect(() => {
+    window.onmessage = (e) => {
+      if (e.source === window.parent && e.data === "demo") toggle((v) => !v);
+    };
+    window.onkeydown = (e) => {
+      if (e.key === "Escape") {
+        modal(null);
+        toggle(false);
+      }
+      if (
+        e.key.toLowerCase() === "d" &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !/INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName)
+      )
+        toggle((v) => !v);
+    };
+    let h = setInterval(() => {
+      if (
+        useDB
+          .getState()
+          .tickets.some(
+            (x: any) =>
+              x.auto &&
+              x.status === "Received" &&
+              Date.now() - x.createdAt >= 3000,
+          )
+      )
+        advance(true);
+    }, 500);
+    return () => clearInterval(h);
+  }, []);
+  function advance(auto = false) {
+    write(
+      "Checking",
+      (d) =>
+        d.tickets.forEach((x: any) => {
+          if (
+            x.status === "Received" &&
+            (!auto || (x.auto && Date.now() - x.createdAt >= 3000))
+          ) {
+            x.status = "Checking";
+            x.updatedAt = Date.now();
+            d.messages.push({
+              id: id(),
+              ticketId: x.id,
+              sender: "system",
+              text: "Checking",
+              createdAt: Date.now(),
+            });
+          }
+        }),
+      auto,
+    );
+  }
+  const voice = (text: string, force = false) => {
+    if (db.mute && !force) return;
+    if (!window.speechSynthesis) return say("Voice unavailable");
+    speechSynthesis.cancel();
+    let a = new SpeechSynthesisUtterance(text);
+    a.lang = (l === "mix" ? "hi" : l) + "-IN";
+    a.onerror = (e) => {
+      if (e.error !== "interrupted" && e.error !== "canceled")
+        say("Voice unavailable");
+    };
+    a.rate = db.speed === "Slow" ? 0.8 : db.speed === "Fast" ? 1.2 : 1;
+    speechSynthesis.speak(a);
+  };
+  function listen(language = false) {
+    let C =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+    const fail = () => {
+      say(language ? "Language" : "Tap to type");
+      document.getElementById("question")?.focus();
+    };
+    if (!C) return fail();
+    try {
+      let a = new C();
+      a.lang = (language ? "en" : l === "mix" ? "hi" : l) + "-IN";
+      a.onerror = fail;
+      a.onresult = (e: any) => {
+        let s = e.results[0][0].transcript.toLowerCase();
+        if (language) {
+          let i = [
+            "english",
+            "hindi",
+            "marathi",
+            "gujarati",
+            "tamil",
+            "telugu",
+            "kannada",
+            "bengali",
+            "punjabi",
+            "hinglish",
+          ].findIndex((v) => s.includes(v));
+          if (i >= 0) setLang(Object.keys(langs)[i]);
+          else fail();
+        } else ask(s);
+      };
+      a.start();
+      say("Listening…");
+    } catch {
+      fail();
+    }
+  }
+  const btn = (label: string, click: any, cls = "primary") => (
+    <button type="button" className={cls} onClick={click}>
+      {t(label)}
+    </button>
+  );
+  const lang = (
+    <select
+      aria-label="Language"
+      value={l}
+      onChange={(e) => setLang(e.target.value)}
+    >
+      {Object.keys(langs).map((x) => (
+        <option key={x} value={x}>
+          {langs[x]}
+        </option>
+      ))}
+    </select>
+  );
+  const field = (
+    k: string,
+    v: any = "",
+    type: any = "text",
+    opts: any = {},
+  ) => (
+    <label key={k}>
+      {t(k)}
+      {Array.isArray(type as any) ? (
+        <select name={k} defaultValue={v}>
+          {(type as any).map((x: string) => (
+            <option key={x} value={x}>
+              {t(x)}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          name={k}
+          type={type}
+          required
+          defaultValue={v}
+          min={type === "number" ? 1 : undefined}
+          {...opts}
+        />
+      )}
+    </label>
+  );
+  function form(children: any, submit: any, label = "Save") {
+    return (
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          let f = e.currentTarget;
+          if (!f.checkValidity()) return say("Check your details");
+          let v: any = Object.fromEntries(new FormData(f));
+          for (let a of Array.from(f.querySelectorAll("input"))) {
+            if (a.required && !a.value.trim()) return say("Check your details");
+            if (a.type === "number") v[a.name] = +a.value;
+          }
+          submit(v);
+        }}
+      >
+        {children}
+        <button className="primary">{t(label)}</button>
+      </form>
+    );
+  }
+  function confirm(title: string, fn: any, body: any = null) {
+    modal(
+      <>
+        <h2>{t(title)}</h2>
+        {body}
+        {btn("Confirm", () => {
+          modal(null);
+          fn();
+        })}
+      </>,
+    );
+  }
+  const badge = (s: string) => <span className={"badge " + s}>{t(s)}</span>;
+  const row = (
+    title: any,
+    sub: any,
+    amount: any,
+    fn: any,
+    I: any = ChevronRight,
+    k: any = title,
+  ) => (
+    <button key={k} className="row" onClick={fn}>
+      <i>
+        <I size={21} />
+      </i>
+      <span className="grow">
+        {title}
+        <small>{sub}</small>
+      </span>
+      <strong>{amount}</strong>
+      <ChevronRight size={16} />
+    </button>
+  );
+  const empty = (
+    fn = () => {
+      query("");
+      filter({});
+      go("home");
+    },
+  ) => (
+    <center>
+      <Inbox size={42} />
+      <p>No results</p>
+      {btn("Home", fn)}
+    </center>
+  );
+  const today = db.transactions.filter((x: any) => x.createdAt === date()),
+    paid = today.filter((x: any) => x.status === "Success"),
+    pending = today.filter((x: any) => x.status === "Pending"),
+    total = sum(paid),
+    yday = sum(
+      db.transactions.filter(
+        (x: any) => x.createdAt === date(-1) && x.status === "Success",
+      ),
+    ),
+    bills = db.bills.filter((x: any) => x.status === "Due"),
+    mine = db.tickets.filter((x: any) => x.merchantId === "M0"),
+    bal = (c: any) =>
+      sum(
+        db.entries.filter(
+          (e: any) => e.customerId === c.id && e.type === "Credit",
+        ),
+      ),
+    due = db.customers.filter((c: any) => bal(c) > 0);
+  const insight =
+    money(total) +
+    " • " +
+    paid.length +
+    " " +
+    t("Payments") +
+    " • " +
+    pending.length +
+    " " +
+    t("Pending");
+  const tx = (x: any) =>
+    row(
+      db.customers.find((c: any) => c.id === x.customerId)?.name || x.id,
+      x.method + " · " + x.createdAt,
+      <span className={x.status}>
+        {money(x.amount)}
+        <small>{t(x.status)}</small>
+      </span>,
+      () => detail(x),
+      ArrowDownLeft,
+      x.id,
+    );
+  const detail = (x: any) =>
+    x.method
+      ? modal(
+          <>
+            <h2>
+              {money(x.amount)} {badge(x.status)}
+            </h2>
+            <p>{db.customers.find((c: any) => c.id === x.customerId)?.name}</p>
+            <small>
+              {x.id} · {t(x.method)} · {x.createdAt}
+            </small>
+            {x.status === "Success" &&
+              row(
+                t("Settlements"),
+                x.settlementId,
+                "",
+                () => go("settlements/" + x.settlementId),
+                Landmark,
+              )}
+            {btn(
+              "Help & Support",
+              () =>
+                ticket(
+                  db.settlements.find((v: any) => v.id === x.settlementId),
+                ),
+              "link",
+            )}
+          </>,
+        )
+      : x.provider
+        ? modal(
+            <>
+              <h2>
+                {x.provider} · {money(x.amount)}
+              </h2>
+              {badge(x.status)}
+              <p>
+                {t(x.type)} · {x.id}
+              </p>
+              <small>
+                {t("Due")} · {x.dueDate}
+              </small>
+              {btn("Done", () => modal(null))}
+            </>,
+          )
+        : modal(
+            <>
+              {Object.entries(x).map(([k, v]) => (
+                <p key={k}>
+                  {k} <b>{String(v)}</b>
+                </p>
+              ))}
+            </>,
+          );
+  const switchers = ["sales", "khata", "offers"].map((k, i) => (
+    <button
+      key={k}
+      role="switch"
+      aria-checked={u[k]}
+      className="row"
+      onClick={() => {
+        let fn = () => write(k, (d) => (d.users[0][k] = !u[k]));
+        u[k] ? confirm("Turn off?", fn) : fn();
+      }}
+    >
+      <span className="grow">
+        {t(
+          [
+            "Let Saathi read my sales",
+            "Use my khata for summaries",
+            "Suggest offers",
+          ][i],
+        )}
+        <small>
+          {t(
+            [
+              "Show payment insights",
+              "Include unpaid balances",
+              "Show credit options",
+            ][i],
+          )}
+        </small>
+      </span>
+      <em className={u[k] ? "on" : ""} />
+    </button>
+  ));
+  const [chosenBusiness, chooseBusiness] = useState(u.businessType);
+  const details = form(
+    <>
+      {field("Name", u.name)}
+      <div
+        onChange={(e) => chooseBusiness((e.target as HTMLSelectElement).value)}
+      >
+        {field("Business", u.businessType, [
+          "Shop",
+          "Service",
+          "Just paying bills",
+        ] as any)}
+      </div>
+      {chosenBusiness !== "Just paying bills" &&
+        field("Store", u.store, "text", { required: false })}
+      {field("City", u.city)}
+    </>,
+    (v: any) => {
+      write("Profile", (d) =>
+        Object.assign(d.users[0], {
+          name: v.Name,
+          city: v.City,
+          store: v.Store || u.store,
+          businessType: v.Business,
+          ...(v.Business === "Just paying bills"
+            ? { sales: false, khata: false, offers: false }
+            : {}),
+        }),
+      );
+      p === "profile" ? modal(null) : next(2);
+    },
+    "Continue",
+  );
+  function ticket(s: any = null) {
+    const active =
+      s &&
+      mine.find(
+        (v: any) =>
+          v.settlementId === s.id &&
+          ["Received", "Checking", "Resolved"].includes(v.status),
+      );
+    if (active) {
+      go("tickets/" + active.id);
+      return;
+    }
+    modal(
+      form(
+        <>
+          <h2>{t("Raise ticket")}</h2>
+          {field("Reason", "", [
+            "Amount short",
+            "Deduction unclear",
+            "Missing payment",
+            "Other",
+          ] as any)}
+          {field("Note", "", "text", { required: false })}
+        </>,
+        (v: any) => {
+          let tid = "";
+          write("Create ticket", (d) => {
+            const active =
+              s &&
+              d.tickets.find(
+                (r: any) =>
+                  r.merchantId === u.id &&
+                  r.settlementId === s.id &&
+                  ["Received", "Checking", "Resolved"].includes(r.status),
+              );
+            if (active) {
+              tid = active.id;
+              return;
+            }
+            tid =
+              "TKT-" +
+              (1 +
+                Math.max(
+                  24816,
+                  ...d.tickets.map((r: any) => Number(r.id.slice(4)) || 0),
+                ));
+            d.tickets.unshift({
+              id: tid,
+              merchantId: "M0",
+              merchant: u.store,
+              city: u.city,
+              category: s ? "Settlement" : "Other",
+              reason: v.Reason,
+              note: v.Note,
+              settlementId: s?.id,
+              status: "Received",
+              amount: s ? s.expected - s.net : 0,
+              auto: true,
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              slaDueAt: Date.now() + 86400000,
+              priority: "Normal",
+              assignedTo: "Neha",
+            });
+            d.messages.push({
+              id: id(),
+              ticketId: tid,
+              text: "Received",
+              sender: "system",
+              createdAt: Date.now(),
+            });
+          }).then(() => {
+            if (tid) go("tickets/" + tid);
+          });
+        },
+        "Raise ticket",
+      ),
+    );
+  }
+
+  const personal = u.businessType === "Just paying bills";
+  const enrolled = db.pilot?.rows.find(
+    (r: any) => r.id === (personal ? "active-user" : "active-shop"),
+  );
+  useEffect(() => {
+    if (!db.pilot?.enabled || !enrolled) return;
+    const age = pilotDay(db.pilot) - enrolled.start + 1;
+    if (
+      !enrolled.visits.includes(age) &&
+      (personal ? p === "bills" : ["transactions", "settlements"].includes(p))
+    )
+      write("Pilot visit", (d) => pilotEvent(d, personal, "visit"), true);
+  }, [p, personal, db.pilot?.enabled, enrolled?.id, db.pilot?.offset]);
+  const weekStart = date(-6),
+    weekEnd = date();
+  const weekReceipts = db.transactions.filter(
+    (x: any) =>
+      x.merchantId === u.id &&
+      x.status === "Success" &&
+      x.createdAt >= weekStart &&
+      x.createdAt <= weekEnd,
+  );
+  const volume = sum(weekReceipts);
+  const methods = ["UPI", "Card", "Cash-in-khata"]
+    .map((name) => {
+      const rows = weekReceipts.filter((x: any) => x.method === name);
+      return {
+        name,
+        amount: sum(rows),
+        count: rows.length,
+        share: volume ? Math.round((100 * sum(rows)) / volume) : 0,
+      };
+    })
+    .sort((a, b) => b.amount - a.amount);
+  const mix = methods
+    .map((m) => t(m.name) + " · " + money(m.amount) + " · " + m.share + "%")
+    .join("\n");
+  const recentSettlements = db.settlements.filter(
+    (x: any) => x.date >= weekStart && x.date <= weekEnd,
+  );
+  const service = u.businessType === "Service";
+  const nextBill = [...bills].sort((a, b) =>
+    a.dueDate.localeCompare(b.dueDate),
+  )[0];
+  const nextSunday = date(
+    (7 - new Date(weekEnd + "T12:00:00Z").getUTCDay()) % 7,
+  );
+  const reviewKey = u.id + "-" + nextSunday;
+  const overdue = due.filter((c: any) =>
+    db.entries.some(
+      (e: any) =>
+        e.customerId === c.id && e.type === "Credit" && e.date < date(-3),
+    ),
+  );
+  const late =
+    overdue.map((c: any) => c.name + " · " + money(bal(c))).join("\n") ||
+    t("Paid");
+  async function ask(s: string) {
+    if (!s.trim()) return say("Check your details");
+    let a = s.toLowerCase(),
+      dest = [
+        "transactions",
+        "settlements",
+        "bills",
+        "khata",
+        "savings",
+        "tickets",
+        "credit",
+      ].find(
+        (k, i) =>
+          (i === 0 && a === t("Sales today").toLowerCase()) ||
+          a.includes(t(i ? names[k] : "Sales today").toLowerCase()) ||
+          [
+            /sales|bika|bikri|बिक|विक्री|payment|कमाई/,
+            /settle|सेटल/,
+            /bill|बिल/,
+            /khata|udhaar|खात/,
+            /saving|बचत/,
+            /ticket|help|support|तक्रार/,
+            /loan|credit|कर्ज/,
+          ][i].test(a),
+      );
+    think(true);
+    let ai: any = {};
+    if (location.port === "4817" && db.mode !== "Instant")
+      try {
+        ai = await (
+          await fetch("/ask", {
+            method: "POST",
+            body: JSON.stringify({
+              question: s.slice(0, 350),
+              facts: {
+                sales: !personal && u.sales ? insight : null,
+                mix: !personal && u.sales ? mix : null,
+                bills: sum(bills),
+                late: !personal && u.khata ? overdue.length : null,
+              },
+            }),
+            signal: AbortSignal.timeout(7500),
+          })
+        ).json();
+      } catch {}
+    if (a === t("Payment mix") || /method|mix|सबसे|सर्वाधिक/.test(a))
+      dest = "methods";
+    if (a === t("Late customers") || /late|overdue|उशीर|देरी/.test(a))
+      dest = "late";
+    if (
+      !dest &&
+      [
+        "methods",
+        "late",
+        "transactions",
+        "settlements",
+        "bills",
+        "khata",
+        "savings",
+        "credit",
+        "tickets",
+      ].includes(ai.intent)
+    )
+      dest = ai.intent;
+    if (/advice|invest|legal|stocks|crypto|shares/i.test(s)) dest = undefined;
+    if (
+      personal &&
+      [
+        "transactions",
+        "settlements",
+        "khata",
+        "credit",
+        "late",
+        "methods",
+      ].includes(dest || "")
+    )
+      dest = undefined;
+    let answer = t("What would you like to check?"),
+      source = "Saathi";
+    if (dest === "methods" || dest === "late") {
+      let ok = dest === "methods" ? u.sales : u.khata;
+      answer = ok ? (dest === "methods" ? mix : late) : t("Consent");
+      source = dest === "methods" ? "Transactions" : "Khata";
+      dest = ok ? (dest === "methods" ? "paymentmix" : "khata") : "profile";
+    } else if (dest) {
+      source = names[dest];
+      let top = ["UPI", "Card", "Cash-in-khata"].sort(
+        (x, y) =>
+          paid.filter((z: any) => z.method === y).length -
+          paid.filter((z: any) => z.method === x).length,
+      )[0];
+      answer =
+        (
+          {
+            transactions:
+              insight +
+              "\n" +
+              top +
+              " · " +
+              paid.filter((x: any) => x.method === top).length +
+              "\n" +
+              t("Yesterday") +
+              " " +
+              money(yday) +
+              (total >= yday ? " · +" : " · ") +
+              money(total - yday),
+            settlements:
+              t("Difference") +
+              " " +
+              money(db.settlements[0].expected - db.settlements[0].net) +
+              "\nMDR " +
+              money(db.settlements[0].mdr) +
+              " + " +
+              t("Refunds") +
+              " " +
+              money(db.settlements[0].refunds),
+            bills: t("Due") + " " + money(sum(bills)),
+            khata:
+              t("Due") +
+              " " +
+              money(due.reduce((v: number, c: any) => v + bal(c), 0)),
+            savings: db.savings
+              .map(
+                (g: any) =>
+                  g.name + " " + money(g.saved) + " / " + money(g.target),
+              )
+              .join("\n"),
+            tickets: mine.map((x: any) => x.id + " " + t(x.status)).join("\n"),
+            credit: t(db.credit[0].status),
+          } as any
+        )[dest] || "—";
+      if (
+        (["transactions", "settlements"].includes(dest) && !u.sales) ||
+        (dest === "khata" && !u.khata) ||
+        (dest === "credit" && !u.offers)
+      ) {
+        answer = t("Consent");
+        dest = "profile";
+        source = "Profile";
+      }
+    }
+    if (
+      ai.intent &&
+      dest === "transactions" &&
+      source === "Transactions" &&
+      !/mix|method/.test(a) &&
+      l === "en" &&
+      ai.intro &&
+      ai.intro !== "Summary"
+    )
+      answer = ai.intro + "\n" + answer.split("\n").slice(1).join("\n");
+    if (db.lengthMode === "Short") answer = answer.split("\n")[0];
+    setTimeout(() => {
+      write(
+        "Saathi",
+        (d) =>
+          d.chat.unshift({
+            thread: db.activeThread || "original",
+            s,
+            answer,
+            source,
+            language: l,
+            dest: dest === "settlements" ? "settlements/S0" : dest,
+            ai:
+              (dest === "transactions" &&
+                !!ai.intro &&
+                ai.intro !== "Summary" &&
+                !/mix|method/.test(a)) ||
+              (!!ai.intent && ai.intent === dest) ||
+              (ai.intent === "methods" && dest === "transactions") ||
+              (ai.intent === "late" && dest === "khata"),
+          }),
+        true,
+      );
+      think(false);
+      voice(answer);
+    }, 550);
+  }
+
+  const [draft, setDraft] = useState("");
+  const topics: any[] = personal
+    ? [
+        ["Bills", ReceiptText],
+        ["Savings", PiggyBank],
+        ["Tickets", Ticket],
+        ["Weekly summary", ChartColumn],
+      ]
+    : [
+        ...(u.sales
+          ? [
+              ["Sales today", TrendingUp],
+              ["Settlements", Landmark],
+              ["Payment mix", ChartPie],
+            ]
+          : []),
+        ...(u.khata ? [["Late customers", Clock3]] : []),
+        ["Bills", ReceiptText],
+        ["Savings", PiggyBank],
+      ];
+  const [allTopics, moreTopics] = useState(false);
+  const chips = (
+    <div className="topics">
+      {topics.slice(0, allTopics ? topics.length : 4).map(([label, Icon]) => (
+        <button
+          key={label}
+          onClick={() => {
+            window.scrollTo(0, 0);
+            label === "Weekly summary" ? go("summary") : ask(t(label));
+          }}
+        >
+          <span>
+            <Icon size={21} strokeWidth={2} />
+          </span>
+          <ArrowUpRight size={16} className="jump" />
+          <b>{t(label)}</b>
+        </button>
+      ))}
+    </div>
+  );
+  function editor(k: string, x: any = {}) {
+    let goal = k === "savings",
+      cust = k === "customers";
+    modal(
+      form(
+        <>
+          <h2>
+            {t(x.id ? "Edit" : "Add")} · {t(goal ? "Savings" : "Khata")}
+          </h2>
+          {field(cust || goal ? "Name" : "Item", x.name || x.item)}
+          {cust
+            ? field("Phone", "", "tel", { pattern: "[0-9]{10}" })
+            : field(
+                goal ? "Target" : "Amount",
+                x.target || x.amount,
+                "number",
+                { min: x.saved || 1 },
+              )}
+          {goal
+            ? field("Deadline", x.deadline || date(30), "date", { min: date() })
+            : !cust && field("Note", x.note, "text", { required: false })}
+        </>,
+        (v: any) => {
+          let y = goal
+            ? {
+                userId: u.id,
+                name: v.Name,
+                target: v.Target,
+                saved: x.saved || 0,
+                deadline: v.Deadline,
+              }
+            : cust
+              ? { name: v.Name, phone: v.Phone, merchantId: u.id }
+              : {
+                  item: v.Item,
+                  amount: v.Amount,
+                  note: v.Note,
+                  customerId: rid,
+                  date: x.date || date(),
+                  type: x.type || "Credit",
+                };
+          write(k, (d) =>
+            x.id
+              ? Object.assign(
+                  d[k].find((r: any) => r.id === x.id),
+                  y,
+                )
+              : d[k].unshift({ ...y, id: id() }),
+          );
+          modal(null);
+        },
+      ),
+    );
+  }
+  function fund(g: any) {
+    const add = (n: number) =>
+      confirm(money(n) + " → " + g.name, () => {
+        write(
+          "Savings",
+          (d) => {
+            let y = d.savings.find((x: any) => x.id === g.id);
+            if (!y || !Number.isFinite(n) || n <= 0 || y.saved + n > y.target)
+              throw Error("Goal changed. Check the remaining amount.");
+            y.saved += n;
+            if (y.saved === y.target) {
+              celebrate(true);
+              setTimeout(() => celebrate(false), 3000);
+              d.chat.unshift({
+                thread: db.activeThread || "original",
+                answer: t("Goal complete") + " · " + g.name,
+                source: "Savings",
+              });
+              say("Goal complete");
+            }
+          },
+          g.saved + n === g.target,
+        );
+      });
+    modal(
+      <>
+        <h2>
+          {t("Add money")} · {g.name}
+        </h2>
+        <div className="chips">
+          {[...new Set([100, 500, 1000, g.target - g.saved])]
+            .filter((n) => n <= g.target - g.saved)
+            .map((n) => (
+              <button key={n} onClick={() => add(n)}>
+                {money(n)}
+              </button>
+            ))}
+        </div>
+        {form(
+          field("Amount", "", "number", { max: g.target - g.saved }),
+          (v: any) => add(v.Amount),
+        )}
+      </>,
+    );
+  }
+  function card(x: any, k: string) {
+    let goal = k === "savings";
+    return (
+      <section key={x.id}>
+        <h3>
+          {t(x.name || x.item)}{" "}
+          {goal ? null : badge(x.type === "Credit" ? "Due" : "Paid")}
+        </h3>
+        <h2>
+          {money(goal ? x.saved : x.amount)}{" "}
+          {goal && <small>/ {money(x.target)}</small>}
+        </h2>
+        {goal && <progress value={x.saved} max={x.target} />}
+        <small>
+          {x.deadline || x.date} {x.note}
+        </small>
+        <div className="chips">
+          {goal
+            ? x.saved < x.target
+              ? btn("Add money", () => fund(x))
+              : badge("Goal complete")
+            : x.type === "Credit" &&
+              btn("Mark paid", () =>
+                confirm(money(x.amount), () =>
+                  write(
+                    "Paid",
+                    (d) =>
+                      (d.entries.find((z: any) => z.id === x.id).type = "Paid"),
+                  ),
+                ),
+              )}
+          {btn("Edit", () => editor(k, x), "")}
+          {btn(
+            "Delete",
+            () =>
+              confirm("Delete", () =>
+                write(
+                  "Delete",
+                  (d) => (d[k] = d[k].filter((z: any) => z.id !== x.id)),
+                ),
+              ),
+            "red",
+          )}
+        </div>
+      </section>
+    );
+  }
+  function bill(x: any) {
+    return renderBill(x, false);
+  }
+  function reviewBill(x: any) {
+    return renderBill(x, true);
+  }
+  function renderBill(x: any, review: boolean) {
+    const show = () =>
+      x.status === "Paid"
+        ? detail(x)
+        : confirm(
+            t("Pay") + " " + money(x.amount),
+            () =>
+              modal(
+                form(
+                  <>
+                    <h2>
+                      {x.provider} · {money(x.amount)}
+                    </h2>
+                    {field("Demo PIN • 4 digits", "", "password", {
+                      inputMode: "numeric",
+                      pattern: "[0-9]{4}",
+                    })}
+                  </>,
+                  () => {
+                    write("Bill paid", (d) => {
+                      const bill = d.bills.find((b: any) => b.id === x.id);
+                      if (bill.status !== "Paid") {
+                        bill.status = "Paid";
+                        pilotEvent(d, personal, "bill");
+                      }
+                    });
+                    modal(
+                      <center>
+                        <CheckCircle2 size={64} color="#15914c" />
+                        <h2>
+                          {money(x.amount)} · {t("Paid")}
+                        </h2>
+                        {btn("Done", () => modal(null))}
+                      </center>,
+                    );
+                  },
+                  "Pay",
+                ),
+              ),
+            <>
+              <p>
+                {x.provider} · {t("Due")} {x.dueDate}
+              </p>
+              <small>{t("Demo money only")}</small>
+              {btn("Cancel", () => modal(null), "link")}
+            </>,
+          );
+    if (review) {
+      show();
+      return null;
+    }
+    return row(
+      t(x.type),
+      x.provider + " · " + x.dueDate,
+      <>
+        {money(x.amount)}
+        <small>{badge(x.status)}</small>
+      </>,
+      show,
+      ({ Electricity: Zap, Phone: Smartphone, Gas: Flame, DTH: Tv } as any)[
+        x.type
+      ],
+      x.id,
+    );
+  }
+  const reminder = (c: any) =>
+    modal(
+      form(
+        field(
+          "Note",
+          c.name +
+            ", " +
+            money(bal(c)) +
+            " " +
+            t("Due") +
+            ". " +
+            t("Pay") +
+            " — " +
+            u.store,
+        ),
+        (v: any) => {
+          write(
+            "Reminder",
+            (d) =>
+              (d.customers.find((z: any) => z.id === c.id).reminder = v.Note),
+          );
+          modal(null);
+        },
+        "Send",
+      ),
+    );
+  const weekly = [
+    ...(!personal && u.sales
+      ? [
+          t("Transactions") +
+            " · " +
+            money(
+              sum(
+                db.transactions.filter(
+                  (x: any) =>
+                    x.status === "Success" &&
+                    x.createdAt >= date(-6) &&
+                    x.createdAt <= date(),
+                ),
+              ),
+            ),
+        ]
+      : []),
+    t("Bills") + " · " + money(sum(bills)),
+    t("Savings") +
+      " · " +
+      money(db.savings.reduce((s: number, g: any) => s + g.saved, 0)),
+    ...(!personal && u.khata
+      ? [t("Khata") + " · " + due.length + " " + t("Due")]
+      : []),
+  ].join("\n");
+  function listing(data: any[], render: any, by = "status") {
+    let a = data.filter(
+      (x) =>
+        JSON.stringify(x).toLowerCase().includes(q.toLowerCase()) &&
+        Object.keys(filters).every((k) => !filters[k] || x[k] === filters[k]),
+    );
+    if (rev) a.reverse();
+    return (
+      <>
+        <div className="flex gap-1 findbar">
+          <input
+            placeholder={t("Search")}
+            value={q}
+            onChange={(e) => query(e.target.value)}
+          />
+          {data[0]?.[by] && filterBy(data, by)}
+          {btn(rev ? "↑" : "↓", () => reverse(!rev), "sort")}
+        </div>
+        {loading ? (
+          <div className="skeleton" />
+        ) : a.length ? (
+          a.map(render)
+        ) : (
+          empty()
+        )}
+      </>
+    );
+  }
+  function filterBy(data: any[], k: string) {
+    return (
+      <select
+        key={k}
+        aria-label={k}
+        value={filters[k] || ""}
+        onChange={(e) => filter({ ...filters, [k]: e.target.value })}
+      >
+        <option value="">{t(k === "status" ? "Status" : k)}</option>
+        {Array.from(new Set<string>(data.map((x) => x[k]))).map((x) => (
+          <option key={x} value={x}>
+            {t(x)}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  const tile = (k: string) => {
+    let Icon = icons[k];
+    return (
+      <button
+        key={k}
+        aria-current={p === k ? "page" : undefined}
+        className={p === k ? "active" : ""}
+        onClick={() => (p === k ? window.scrollTo(0, 0) : go(k))}
+      >
+        <i>
+          <Icon size={23} />
+        </i>
+        {t(names[k])}
+      </button>
+    );
+  };
+  const head = (k: string) => (
+    <button className="heading" onClick={() => go(k)}>
+      {t(names[k])}
+      <ChevronRight />
+    </button>
+  );
+  const shortcut = (label: string, Icon: any, fn: any) => (
+    <button key={label} onClick={fn}>
+      <i>
+        <Icon strokeWidth={1.6} />
+      </i>
+      {t(label)}
+    </button>
+  );
+  function qr() {
+    modal(
+      <center>
+        <Brand />
+        <h2>{u.store}</h2>
+        <QRCodeSVG value={"SAATHI-DEMO-ONLY-" + u.id} size={198} />
+        <p>Demo QR · No real payments</p>
+        {btn("Request Money", request)}
+      </center>,
+    );
+  }
+  function request() {
+    modal(
+      form(
+        <>
+          <h2>Request Money</h2>
+          {field("Amount", "", "number", { max: 100000 })}
+          {field("Note", "", "text", { required: false })}
+          {(db.links || []).map((x: any) => (
+            <p key={x.id}>
+              {money(x.amount)} · {x.note}
+              <small>demo.invalid/{x.id}</small>
+            </p>
+          ))}
+        </>,
+        (v: any) => {
+          let code = id();
+          write("Payment link", (d) => {
+            d.links ||= [];
+            d.links.unshift({ id: code, amount: v.Amount, note: v.Note });
+          });
+          modal(
+            <>
+              <h2>{money(v.Amount)}</h2>
+              <p>Demo link · Cannot collect funds</p>
+              <input readOnly value={"https://demo.invalid/" + code} />
+              {btn("Copy link", async () => {
+                try {
+                  await navigator.clipboard.writeText(
+                    "https://demo.invalid/" + code,
+                  );
+                  say("Copied");
+                } catch {
+                  say("Select link to copy");
+                }
+              })}
+            </>,
+          );
+        },
+        "Create demo link",
+      ),
+    );
+  }
+  function order(k: string) {
+    modal(
+      <>
+        <h2>{k}</h2>
+        <p>
+          {u.store} · {u.city}
+        </p>
+        {db.orders?.includes(k)
+          ? badge("Request sent")
+          : btn("Request demo", () =>
+              confirm(k, () =>
+                write("Order", (d) => {
+                  d.orders ||= [];
+                  d.orders.push(k);
+                }),
+              ),
+            )}
+      </>,
+    );
+  }
+  function SaveBanner() {
+    return (
+      <button
+        className="feature saving"
+        onClick={() => (p === "savings" ? editor("savings") : go("savings"))}
+      >
+        <strong>{t("Save a little every week")}</strong>
+        <span>
+          {t(p === "savings" ? "Add" : "Savings")} <ChevronRight size={15} />
+        </span>
+      </button>
+    );
+  }
+
+  const currentTicket = mine.find(
+    (v: any) => v.settlementId === "S0" && v.status !== "Withdrawn",
+  );
+  const attention = db.alerts[0];
+  const savingGoal = db.savings.find((g: any) => g.saved < g.target);
+  const bankGap = db.settlements[0].expected - db.settlements[0].net;
+  function preferences() {
+    modal(
+      form(
+        <>
+          <h2>{t("AI settings")}</h2>
+          <label>
+            {t("Language")}
+            <select name="locale" defaultValue={l}>
+              {Object.keys(langs).map((x) => (
+                <option key={x} value={x}>
+                  {langs[x]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {field("Answer mode", db.mode || "Local AI", ["Local AI", "Instant"])}
+          <small>
+            {location.port === "4817"
+              ? "Qwen 3 · Ollama · 127.0.0.1"
+              : t("Instant")}{" "}
+            · {t("No cloud")}
+          </small>
+          {field("Reply length", db.lengthMode || "Detailed", [
+            "Short",
+            "Detailed",
+          ])}
+          {field("Voice", db.mute ? "Off" : "On", ["On", "Off"])}
+          {field("Speed", db.speed || "Normal", ["Slow", "Normal", "Fast"])}
+          {btn("Consent", () => go("profile"), "link")}
+        </>,
+        (v: any) => {
+          window.speechSynthesis?.cancel();
+          write("AI settings", (d) => {
+            d.language = v.locale;
+            d.users[0].language = v.locale;
+            d.mute = v.Voice === "Off";
+            d.mode = v["Answer mode"];
+            d.lengthMode = v["Reply length"];
+            d.speed = v.Speed;
+          });
+          msg(tr(v.locale, "Done"));
+          modal(null);
+        },
+      ),
+    );
+  }
+  function notifications() {
+    modal(
+      <>
+        <h2>{t("Notifications")}</h2>
+        {db.alerts.map((a: any) =>
+          row(
+            a.id,
+            a.text,
+            badge("Resolved"),
+            () => go("tickets/" + a.id),
+            CircleCheckBig,
+          ),
+        )}
+        {!db.alerts.length && <p>{t("No new alerts")}</p>}
+        {btn("Tickets", () => go("tickets"))}
+      </>,
+    );
+  }
+  const home = personal ? (
+    <>
+      <section>
+        <Avatar />
+        <h2>
+          {t("Hello")}, {u.name.split(" ")[0]}
+        </h2>
+        <small>{t("Demo money only")}</small>
+      </section>
+      <section>
+        <h3>{t(nextBill ? "Your next bill" : "All bills paid")}</h3>
+        {nextBill && (
+          <>
+            <p>
+              {t(nextBill.type)} · {nextBill.provider}
+            </p>
+            <h2>{money(nextBill.amount)}</h2>
+            <p>
+              {t("Due")} · {nextBill.dueDate}
+            </p>
+            <div className="chips">
+              {btn(
+                "Listen",
+                () =>
+                  voice(
+                    [
+                      t(nextBill.type),
+                      nextBill.provider,
+                      money(nextBill.amount),
+                      t("Due"),
+                      nextBill.dueDate,
+                      t("Demo money only"),
+                    ].join(". "),
+                    true,
+                  ),
+                "",
+              )}
+              {btn("Review bill", () => reviewBill(nextBill))}
+            </div>
+          </>
+        )}
+        {btn("Bills", () => go("bills"), "link")}
+      </section>
+      <section>
+        {row(t("Savings"), t("Target"), null, () => go("savings"), PiggyBank)}
+        {row(t("Ask Saathi"), langs[l], null, () => go("saathi"), AudioLines)}
+      </section>
+      {btn("Weekly summary", () => go("summary"))}
+    </>
+  ) : (
+    <div className="merchant">
+      <div className="bluePanel">
+        <div className="jaali" aria-hidden="true" />
+        <button
+          className="daily"
+          onClick={() => {
+            if (u.sales) {
+              go("saathi");
+              ask(t("Sales today"));
+            } else go("transactions");
+          }}
+        >
+          <span>
+            {t("Sales today")} <ChevronRight size={17} />
+          </span>
+          <b>
+            ₹<CounterPlain n={total} />
+          </b>
+          <small>
+            {paid.length} {t("Payments")} <i /> {pending.length} {t("Pending")}
+          </small>
+        </button>
+        <button
+          className="speakNow"
+          onClick={() => {
+            go("saathi");
+            listen();
+          }}
+          aria-label={t("Ask Saathi")}
+        >
+          <Mic size={25} />
+        </button>
+        <div className="primaryActions">
+          {shortcut("Show QR", ScanQrCode, qr)}
+          {shortcut("Check deposit", ListChecks, () => go("settlements"))}
+          {shortcut("Send link", LinkIcon, request)}
+          {u.sales
+            ? shortcut("Payment mix", ChartPie, () => go("paymentmix"))
+            : shortcut("View report", ChartNoAxesCombined, () => go("summary"))}
+        </div>
+      </div>
+      <div className="receipts">
+        <button className="receiptsTop" onClick={() => go("transactions")}>
+          <b>{t("Recent payments")}</b>
+          <span>
+            {t("View all")}
+            <ChevronRight size={16} />
+          </span>
+        </button>
+        {paid.slice(0, 2).map((x: any, i: number) => (
+          <button className="receiptLine" key={x.id} onClick={() => detail(x)}>
+            <i>
+              <ArrowDownLeft size={22} />
+            </i>
+            <span>
+              {db.customers.find((c: any) => c.id === x.customerId)?.name ||
+                x.id}
+              <small>
+                {t(x.method)} · {x.clock || (i ? "11:15 am" : "11:18 am")}
+              </small>
+            </span>
+            <b>+{money(x.amount)}</b>
+          </button>
+        ))}
+        {attention ? (
+          <button
+            className="notice"
+            onClick={() => go("tickets/" + attention.id)}
+          >
+            <CircleCheckBig />
+            <span>
+              {t("Resolved")} · {attention.id}
+              <small>{attention.text}</small>
+            </span>
+            <ChevronRight />
+          </button>
+        ) : currentTicket && currentTicket.status !== "Closed" ? (
+          <section className="track">
+            {row(
+              t("Tickets") + " · " + currentTicket.id,
+              t(currentTicket.reason),
+              badge(currentTicket.status),
+              () => go("tickets/" + currentTicket.id),
+              Ticket,
+            )}
+          </section>
+        ) : u.sales &&
+          bankGap > 0 &&
+          !currentTicket &&
+          !db.settlements[0].reviewed ? (
+          <div className="saathiband difference">
+            <div>
+              <button onClick={() => go("settlements/S0")}>
+                <Avatar />
+                <strong>
+                  {money(bankGap)} {t("Settlement kam aaya")}
+                </strong>
+                <span>
+                  {t("See why")} <ChevronRight size={15} />
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+      <div className="secondaryActions">
+        {shortcut("Bills", ReceiptText, () => go("bills"))}
+        {shortcut("Savings", PiggyBank, () => go("savings"))}
+        {u.offers
+          ? shortcut("Credit", HandCoins, () => go("credit"))
+          : shortcut("Tickets", Ticket, () => go("tickets"))}
+        {shortcut("More", LayoutGrid, () => go("more"))}
+      </div>{" "}
+      {!attention &&
+        (!currentTicket ||
+          ["Closed", "Withdrawn"].includes(currentTicket.status)) && (
+          <button className="campaign" onClick={qr}>
+            <span className="campaignCopy">
+              <b>{t("campaignTitle")}</b>
+              <span>
+                <QrCode size={15} />
+                {t("showQR")}
+                <ChevronRight size={14} />
+              </span>
+            </span>
+          </button>
+        )}{" "}
+      {(bills.length > 0 || savingGoal) && (
+        <section className="overview">
+          {row(
+            t("Weekly summary"),
+            weekStart + " — " + weekEnd,
+            db.weekReviews?.[reviewKey] ? badge("Reviewed") : null,
+            () => go("summary"),
+            ChartColumn,
+          )}
+          {bills.length > 0 &&
+            row(
+              t(bills[0].type),
+              t("Due") + " · " + bills[0].dueDate,
+              money(bills[0].amount),
+              () => go("bills"),
+              Zap,
+            )}
+          {savingGoal &&
+            row(
+              t(savingGoal.name),
+              t("Target") + " · " + money(savingGoal.target),
+              money(savingGoal.saved),
+              () => fund(savingGoal),
+              PiggyBank,
+            )}
+        </section>
+      )}
+    </div>
+  );
+
+  const threadOf = (m: any, index: number) =>
+    m.thread ||
+    (index < db.chat.length - (db.chatStart || 0) ? "original" : "archive");
+  const currentThread = db.activeThread || "original";
+  const visibleMessages = db.chat
+    .map((m: any, index: number) => ({ ...m, thread: threadOf(m, index) }))
+    .filter(
+      (m: any) =>
+        !(
+          (!u.sales || personal) &&
+          ["Transactions", "Settlements"].includes(m.source)
+        ) &&
+        !((!u.khata || personal) && m.source === "Khata") &&
+        !(m.source === "Credit" && !u.offers),
+    );
+  const historyItems = visibleMessages.filter(
+    (m: any) => m.thread === currentThread,
+  );
+  function selectThread(key: string) {
+    window.speechSynthesis?.cancel();
+    setDraft("");
+    write(
+      "Select chat",
+      (d) => {
+        d.chat.forEach((m: any, i: number) => (m.thread = threadOf(m, i)));
+        d.activeThread = key;
+      },
+      true,
+    );
+    modal(null);
+    window.scrollTo(0, 0);
+  }
+  function history() {
+    const threads = Array.from(
+      new Set<string>(visibleMessages.map((m: any) => m.thread)),
+    );
+    modal(
+      <>
+        <h2>{t("Chat history")}</h2>
+        {threads.length ? (
+          threads.map((key) => {
+            const items = visibleMessages.filter((m: any) => m.thread === key);
+            return row(
+              items.find((m: any) => m.s)?.s || t(items[0].source),
+              items[0].answer.split("\n")[0],
+              items.length,
+              () => selectThread(key),
+              MessagesSquare,
+              key,
+            );
+          })
+        ) : (
+          <p>{t("No conversations yet")}</p>
+        )}
+        {btn("New chat", () => selectThread(id()), "link")}
+      </>,
+    );
+  }
+  const chat = (
+    <div
+      className={
+        "dialogue " + (historyItems.length || thinking ? "hasChat" : "")
+      }
+    >
+      <div className="chatRoutes">
+        <button onClick={history}>
+          <MessagesSquare size={17} />
+          {t("Chat history")}
+        </button>
+        {historyItems.length > 0 && (
+          <button onClick={() => selectThread(id())}>
+            <Plus size={17} />
+            {t("New chat")}
+          </button>
+        )}
+        <button onClick={() => go("records")}>
+          <Files size={17} />
+          {t("Manage records")}
+        </button>
+      </div>
+      {!historyItems.length && !thinking && (
+        <div className="greet">
+          <button onClick={() => listen()} aria-label={t("Ask Saathi")}>
+            <Avatar />
+          </button>
+          <h2>
+            {t("Hello")}, {u.name.split(" ")[0]}!
+          </h2>
+          <p>{t("What would you like to check?")}</p>
+        </div>
+      )}
+      {thinking && (
+        <div className="thinking">
+          <Avatar />
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
+      {historyItems
+        .filter(
+          (m: any) =>
+            !(
+              (!u.sales || personal) &&
+              ["Transactions", "Settlements"].includes(m.source)
+            ) &&
+            !((!u.khata || personal) && m.source === "Khata") &&
+            !(m.source === "Credit" && !u.offers),
+        )
+        .map((m: any, i: number) => (
+          <div key={i}>
+            {m.s && <div className="bubble">{m.s}</div>}
+            <section className="answer">
+              {m.answer}
+              <small>
+                {t("Source")} · {t(m.source)} · {m.ai ? "Qwen 3" : "Demo"}
+              </small>
+              {m.dest &&
+                btn(names[m.dest.split("/")[0]], () => go(m.dest), "link")}
+            </section>
+          </div>
+        ))}
+
+      {historyItems.length ? (
+        <details className="otherTopics">
+          <summary>{t("What would you like to check?")}</summary>
+          {chips}
+        </details>
+      ) : (
+        chips
+      )}
+      <div className="helpLine">
+        {topics.length > 4 &&
+          historyItems.length === 0 &&
+          btn(
+            allTopics ? "Show less" : "More",
+            () => moreTopics(!allTopics),
+            "link",
+          )}
+        <button className="support" onClick={() => ticket()}>
+          <Headset size={18} />
+          {t("Talk to a person")}
+          <ChevronRight size={15} />
+        </button>
+      </div>
+      <div className="dock">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (draft.trim()) {
+              window.scrollTo(0, 0);
+              ask(draft);
+              setDraft("");
+            } else listen();
+          }}
+        >
+          <MessagesSquare size={21} />
+          <input
+            id="question"
+            autoComplete="off"
+            aria-label={t("Tap to type")}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={l === "en" ? "Ask Saathi anything…" : t("Tap to type")}
+          />
+          <button
+            className={draft.trim() ? "sending" : "speaking"}
+            aria-label={draft.trim() ? t("Send") : t("Ask Saathi")}
+          >
+            {draft.trim() ? <ArrowUp /> : <Mic size={23} />}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+  const s = db.settlements.find((x: any) => x.id === rid),
+    customer = db.customers.find((x: any) => x.id === rid),
+    offer = db.credit[0];
+  function breakdown(x: any) {
+    let linked = mine.find(
+      (v: any) =>
+        v.settlementId === x.id &&
+        ["Received", "Checking", "Resolved"].includes(v.status),
+    );
+    return (
+      <>
+        <section>
+          <small>
+            {x.id} · {x.date}
+          </small>
+          <h1>{money(x.net)}</h1>
+          {x.adjustment > 0 && <p>Support adjustment +{money(x.adjustment)}</p>}
+          {badge(x.status)}
+          {[
+            ["Gross sales", "gross", "Before deductions"],
+            ["MDR", "mdr", "Fee for accepting digital payments"],
+            ["GST", "gst", "Tax on the fee"],
+            ["Refunds", "refunds", "Returned to customers"],
+            ["Chargebacks", "chargebacks", "Reversed by the bank"],
+            ["Holds", "holds", "Temporarily held"],
+          ].map(([title, k, info]) => (
+            <div className="row" key={k}>
+              <span className="grow">
+                {t(title)}
+                <small>{t(info)}</small>
+              </span>
+              {k !== "gross" && x[k] ? "−" : ""}
+              {money(x[k])}
+            </div>
+          ))}
+          <h3>
+            {t("Received")} · {money(x.net)}
+          </h3>
+        </section>
+        {linked
+          ? btn(t("Tickets") + " · " + linked.id, () =>
+              go("tickets/" + linked.id),
+            )
+          : btn("This is wrong", () => ticket(x))}
+        {!linked &&
+          btn(
+            "Looks right",
+            () => {
+              write(
+                "Reviewed",
+                (d) =>
+                  (d.settlements.find((v: any) => v.id === x.id).reviewed =
+                    true),
+              );
+              go("settlements");
+            },
+            "link",
+          )}
+      </>
+    );
+  }
+
+  const open = (x: any) => ["Received", "Checking"].includes(x.status),
+    time = (n: number) => new Date(n).toLocaleString("en-IN"),
+    age = (n: number) =>
+      Math.max(0, Math.floor((Date.now() - n) / 3600000)) + "h";
+  function change(x: any, status: string, text: string, patch: any = {}) {
+    if (!ops && (status === "Resolved" || patch.refund !== undefined)) return;
+    write(status, (d) => {
+      let y = d.tickets.find((a: any) => a.id === x.id);
+      if (!y || y.status !== x.status || y.updatedAt !== x.updatedAt)
+        throw Error("Ticket changed. Review the latest status.");
+      if (status === "Resolved" && y.refund && !y.adjusted) {
+        const settlement = d.settlements.find(
+          (s: any) => s.id === y.settlementId,
+        );
+        if (!settlement) throw Error("Missing settlement");
+        settlement.net += y.refund;
+        settlement.adjustment = (settlement.adjustment || 0) + y.refund;
+        y.adjusted = y.refund;
+      }
+      Object.assign(y, patch, { status, updatedAt: Date.now() });
+      d.messages.push({
+        ticketId: x.id,
+        id: id(),
+        sender: ops ? "support" : "merchant",
+        text,
+        createdAt: Date.now(),
+      });
+      if (
+        status === "Resolved" &&
+        x.status !== status &&
+        x.merchantId === u.id
+      ) {
+        let body = y.adjusted
+          ? money(y.adjusted) +
+            " " +
+            t("added back. It will reach your account in 1 working day.")
+          : text;
+        d.alerts.unshift({ id: x.id, text: body });
+        d.chat.unshift({
+          thread: db.activeThread || "original",
+          answer: body,
+          source: "Tickets",
+          dest: "tickets/" + x.id,
+        });
+      }
+      if (!open(y) && status !== "Resolved")
+        d.alerts = d.alerts.filter((a: any) => a.id !== x.id);
+    });
+    modal(null);
+  }
+  function panel(x: any) {
+    if (!x) return empty();
+    const message = (k: string) =>
+      modal(
+        form(
+          <>
+            {k === "Resolve" && field("Reason")}
+            {field("Note")}
+          </>,
+          (v: any) =>
+            change(
+              x,
+              k === "Resolve" ? "Resolved" : x.status,
+              (v.Reason || k) + " · " + v.Note,
+            ),
+          k,
+        ),
+      );
+    return (
+      <>
+        <section>
+          <h2>
+            {x.id} {badge(x.status)}
+          </h2>
+          <p>
+            {t(x.reason)} · {money(x.amount)}
+          </p>
+          {x.note}
+          <progress
+            max={3}
+            value={
+              x.status === "Received" ? 1 : x.status === "Checking" ? 2 : 3
+            }
+          />
+          <small>
+            {t("Received")} → {t("Checking")} → {t("Resolved")}
+          </small>
+          <p>{time(x.createdAt)}</p>
+          <details>
+            <summary>
+              {t("Transactions")} · {x.settlementId || x.id}
+            </summary>
+            <small>
+              {x.settlementId}{" "}
+              {db.transactions
+                .filter((v: any) => v.settlementId === x.settlementId)
+                .map(
+                  (v: any) =>
+                    v.id +
+                    (ops ? " " + v.createdAt + " " + money(v.amount) : ""),
+                )
+                .join(" · ")}
+            </small>
+          </details>
+        </section>
+        {ops && open(x) && (
+          <section>
+            <b>AI suggestion, human decides</b>
+            <p>{x.reason} · Check fees and reversals against bank records.</p>
+            <div className="chips">
+              {btn("Approve refund", () =>
+                modal(
+                  form(
+                    field("Amount", x.amount, "number", {
+                      max: x.amount || undefined,
+                    }),
+                    (v: any) =>
+                      confirm("Approve " + money(v.Amount) + "?", () =>
+                        change(
+                          x,
+                          "Checking",
+                          "Refund approved " + money(v.Amount),
+                          { refund: v.Amount },
+                        ),
+                      ),
+                  ),
+                ),
+              )}
+              {btn("Request more info", () => message("Request more info"), "")}
+              {btn(
+                "Escalate",
+                () => change(x, "Checking", "Escalated", { priority: "High" }),
+                "",
+              )}
+              {btn("Resolve", () => message("Resolve"))}
+            </div>
+          </section>
+        )}
+        <section>
+          {db.messages
+            .filter((v: any) => v.ticketId === x.id)
+            .map((v: any, i: number) => (
+              <p key={i}>
+                <small>
+                  {v.sender} · {time(v.createdAt)}
+                </small>
+                {t(v.text)}
+              </p>
+            ))}
+          {db.alerts.find((a: any) => a.id === x.id)?.text}
+          <div className="chips">
+            {open(x) && (
+              <>
+                {btn("Reply", () => message("Reply"))}
+                {btn("Note", () => message("Note"), "")}
+                {!ops &&
+                  btn(
+                    "Withdraw",
+                    () =>
+                      confirm("Withdraw", () =>
+                        change(x, "Withdrawn", "Withdrawn"),
+                      ),
+                    "red",
+                  )}
+              </>
+            )}
+            {!ops &&
+              x.status === "Resolved" &&
+              btn("Confirm", () => change(x, "Closed", "Closed"))}
+          </div>
+          <small>Audit history retained · {time(x.updatedAt)}</small>
+        </section>
+      </>
+    );
+  }
+  function dashboard() {
+    if (!auth)
+      return (
+        <section>
+          <Brand />
+          {form(
+            <>
+              {field("Email", "ops@demo")}
+              {field("Password", "", "password")}
+            </>,
+            (v: any) =>
+              v.Email === "ops@demo" && v.Password === "demo"
+                ? login(true)
+                : say("Check your details"),
+            "Login",
+          )}
+        </section>
+      );
+    if (rid === "pilot")
+      return (
+        <>
+          {btn("Operations", () => go("ops"), "link")}
+          {!judgeMode && (
+            <a className="tourEntry" href="?judge#/paymentmix">
+              Start judge walkthrough · 3 minutes
+            </a>
+          )}
+          <Pilot pilot={db.pilot || seedPilot()} write={write} />
+        </>
+      );
+    let all = db.tickets,
+      active = all.filter(open),
+      late = active.filter((x: any) => x.slaDueAt < Date.now()),
+      done = all.filter((x: any) => ["Resolved", "Closed"].includes(x.status)),
+      rows = all.filter(
+        (x: any) =>
+          Object.keys(filters).every(
+            (k) => !filters[k] || filters[k] === x[k],
+          ) && JSON.stringify(x).toLowerCase().includes(q.toLowerCase()),
+      );
+    let reasons = Array.from(new Set(all.map((x: any) => x.reason))).map(
+        (name) => ({
+          name,
+          count: all.filter((x: any) => x.reason === name).length,
+        }),
+      ),
+      days = Array.from({ length: 7 }, (_, i) => ({
+        name: date(i - 6).slice(5),
+        count: all.filter((x: any) =>
+          new Date(x.createdAt + 19800000)
+            .toISOString()
+            .startsWith(date(i - 6)),
+        ).length,
+      }));
+    return (
+      <>
+        <div className="flex justify-between">
+          <Brand />
+          {btn("Log out", () => login(false), "link")}
+        </div>
+        <h2>Operations · Payments</h2>
+        {!judgeMode && (
+          <a className="tourEntry" href="?judge#/paymentmix">
+            Start judge walkthrough · 3 minutes
+          </a>
+        )}
+        {btn("Pilot mode · Demo data", () => go("ops/pilot"))}
+        <div className="stats">
+          {[
+            ["Open tickets", active.length],
+            ["Overdue", late.length],
+            [
+              "Resolved today",
+              done.filter(
+                (x: any) =>
+                  new Date(x.updatedAt).toDateString() ===
+                  new Date().toDateString(),
+              ).length,
+            ],
+            [
+              "Average resolution",
+              Math.round(
+                done.reduce(
+                  (n: number, x: any) => n + x.updatedAt - x.createdAt,
+                  0,
+                ) /
+                  Math.max(1, done.length) /
+                  3600000,
+              ) + "h",
+            ],
+            ["AI suggestions", active.length],
+          ].map(([k, v]) => (
+            <section key={k}>
+              <small>{k}</small>
+              <h2>{v}</h2>
+            </section>
+          ))}
+        </div>
+        <div className="charts">
+          <section>
+            Reasons
+            <BarChart width={290} height={144} data={reasons}>
+              <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+              <Tooltip />
+              <Bar dataKey="count" fill="#00b9f1" />
+            </BarChart>
+          </section>
+          <section>
+            Tickets per day
+            <LineChart width={290} height={144} data={days}>
+              <XAxis dataKey="name" tick={{ fontSize: 10 }} />
+              <Tooltip />
+              <Line dataKey="count" stroke="#002970" />
+            </LineChart>
+          </section>
+          <section>
+            Open within SLA
+            <PieChart width={240} height={144}>
+              <Pie
+                dataKey="count"
+                innerRadius={32}
+                data={[
+                  {
+                    name: "On time",
+                    count: active.length - late.length,
+                    fill: "#1db954",
+                  },
+                  { name: "Late", count: late.length, fill: "#e5484d" },
+                ]}
+              />
+              <Tooltip />
+            </PieChart>
+          </section>
+        </div>
+        <section className="flex gap-3 flex-wrap">
+          {db.agents.map((a: any) => (
+            <b key={a.id}>
+              {a.name} ·{" "}
+              {active.filter((x: any) => x.assignedTo === a.name).length}
+            </b>
+          ))}
+        </section>
+        <section>
+          <div className="flex gap-2 flex-wrap">
+            <input
+              style={{ maxWidth: 210 }}
+              placeholder="Search"
+              value={q}
+              onChange={(e) => query(e.target.value)}
+            />
+            {["category", "priority", "status", "city"].map((k) =>
+              filterBy(all, k),
+            )}
+          </div>
+          <div className="overflow-auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    <input
+                      type="checkbox"
+                      aria-label="Select all"
+                      onChange={(e) =>
+                        select(
+                          e.target.checked ? rows.map((x: any) => x.id) : [],
+                        )
+                      }
+                    />
+                  </th>
+                  {[
+                    "ID",
+                    "Merchant",
+                    "Category",
+                    "Amount",
+                    "Age",
+                    "SLA",
+                    "Agent",
+                    "Status",
+                  ].map((k) => (
+                    <th key={k}>{k}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((x: any) => (
+                  <tr key={x.id}>
+                    <td>
+                      <input
+                        aria-label={x.id}
+                        type="checkbox"
+                        checked={selected.includes(x.id)}
+                        onChange={(e) =>
+                          select(
+                            e.target.checked
+                              ? [...selected, x.id]
+                              : selected.filter((v) => v !== x.id),
+                          )
+                        }
+                      />
+                    </td>
+                    <td>{btn(x.id, () => go("ops/" + x.id), "link")}</td>
+                    <td>{x.merchant}</td>
+                    <td>{x.category}</td>
+                    <td>{money(x.amount)}</td>
+                    <td>{age(x.createdAt)}</td>
+                    <td>
+                      {badge(
+                        !open(x)
+                          ? "Closed"
+                          : late.includes(x)
+                            ? "Overdue"
+                            : x.slaDueAt - Date.now() < 14400000
+                              ? "Pending"
+                              : "OK",
+                      )}
+                    </td>
+                    <td>{x.assignedTo}</td>
+                    <td>{badge(x.status)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        <section>
+          <h3>Audit log</h3>
+          {db.audit.map((a: any, i: number) => (
+            <details key={i}>
+              <summary>
+                {a.time} · {a.user} · {a.action}
+              </summary>
+              <pre>{JSON.stringify(a.changes, null, 2)}</pre>
+            </details>
+          ))}
+        </section>
+        {rid && (
+          <div className="veil">
+            <article>
+              {btn("Back", () => go("ops"), "link")}
+              {panel(all.find((x: any) => x.id === rid))}
+            </article>
+          </div>
+        )}
+      </>
+    );
+  }
+  const [entity, choose] = useState("transactions");
+  function records() {
+    const model: any = {
+      users: {
+        name: "",
+        phone: "",
+        city: "",
+        businessType: ["Shop", "Service", "Just paying bills"],
+        store: "",
+      },
+      customers: { name: "", phone: "" },
+      entries: {
+        customerId: db.customers.map((a: any) => a.id),
+        date: date(),
+        item: "",
+        amount: 1,
+        type: ["Credit", "Paid"],
+        note: "",
+      },
+      transactions: {
+        amount: 1,
+        method: ["UPI", "Card", "Cash-in-khata"],
+        status: ["Success", "Pending", "Refunded", "Chargeback"],
+        createdAt: date(),
+        customerId: db.customers.map((a: any) => a.id),
+        settlementId: db.settlements.map((a: any) => a.id),
+      },
+      settlements: {
+        date: date(),
+        gross: 1,
+        mdr: 0,
+        gst: 0,
+        refunds: 0,
+        chargebacks: 0,
+        holds: 0,
+        status: ["Paid", "On hold", "Processing"],
+      },
+      bills: {
+        type: ["Electricity", "Phone", "Gas", "DTH"],
+        provider: "",
+        amount: 1,
+        dueDate: date(),
+        status: ["Due", "Paid"],
+      },
+      savings: { name: "", target: 1, saved: 0, deadline: date(30) },
+      credit: { amount: 1, tenureMonths: 12, rateNote: "12% flat / year" },
+      agents: { name: "", team: "Payments" },
+      messages: { ticketId: mine.filter(open).map((a: any) => a.id), text: "" },
+      tickets: {},
+    };
+    const createRecord = (existing?: any) => {
+      if (entity === "tickets") return ticket();
+      const schema = model[entity];
+      if (entity === "messages" && !schema.ticketId.length)
+        return say("Raise ticket");
+      modal(
+        form(
+          <>
+            <h2>{entity}</h2>
+            {Object.keys(schema).map((k) => {
+              let value = schema[k];
+              return field(
+                k,
+                existing?.[k] ?? (Array.isArray(value) ? value[0] : value),
+                Array.isArray(value)
+                  ? value
+                  : typeof value === "number"
+                    ? "number"
+                    : k === "phone"
+                      ? "tel"
+                      : /^\d{4}-/.test(value)
+                        ? "date"
+                        : "text",
+                k === "phone"
+                  ? { pattern: "[0-9]{10}" }
+                  : value === 0
+                    ? { min: 0 }
+                    : { required: k !== "note" },
+              );
+            })}
+          </>,
+          (v: any) => {
+            if (v.saved > v.target) return say("Check your details");
+            if (entity === "settlements") {
+              v.expected = v.gross;
+              v.net =
+                v.gross -
+                v.mdr -
+                v.gst -
+                v.refunds -
+                v.chargebacks -
+                v.holds +
+                (existing?.adjustment || 0);
+              if (v.net < 0) return say("Check your details");
+            }
+            if (!existing && entity === "users")
+              Object.assign(v, {
+                sales: false,
+                khata: false,
+                offers: false,
+                language: l,
+              });
+            if (!existing && entity === "messages")
+              Object.assign(v, { sender: "merchant", createdAt: Date.now() });
+            if (!existing && entity === "credit") v.status = "Offered";
+            write((existing ? "Edit " : "Create ") + entity, (d) =>
+              existing
+                ? Object.assign(
+                    d[entity].find((r: any) => r.id === existing.id),
+                    v,
+                  )
+                : d[entity].push({
+                    id: id(),
+                    merchantId: u.id,
+                    userId: u.id,
+                    ...v,
+                  }),
+            );
+            modal(null);
+          },
+        ),
+      );
+    };
+    return (
+      <>
+        <select
+          aria-label="Record type"
+          value={entity}
+          onChange={(e) => {
+            choose(e.target.value);
+            filter({});
+            query("");
+          }}
+        >
+          {Object.keys(model).map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
+        {btn("Add", () => createRecord())}
+        <section>
+          {listing(
+            entity === "tickets" ? mine : db[entity],
+            (x: any) =>
+              row(
+                x.name || x.provider || x.item || x.id,
+                x.text || x.status || x.city || x.date,
+                x.amount ? money(x.amount) : x.id,
+                () =>
+                  entity === "tickets"
+                    ? go("tickets/" + x.id)
+                    : modal(
+                        <>
+                          <h2>{x.name || x.item || x.provider || x.id}</h2>
+                          {Object.keys(model[entity]).map((k) => (
+                            <p key={k}>
+                              {t(k)} · {String(x[k] ?? "")}
+                            </p>
+                          ))}
+                          {entity !== "tickets" &&
+                            btn("Edit", () => createRecord(x))}
+                          {entity !== "tickets" &&
+                            btn(
+                              "Delete",
+                              () => {
+                                const referenced =
+                                  (entity === "users" && u.id === x.id) ||
+                                  (entity === "credit" &&
+                                    db.credit[0].id === x.id) ||
+                                  (entity === "settlements" &&
+                                    (x.id === "S0" ||
+                                      db.transactions.some(
+                                        (r: any) => r.settlementId === x.id,
+                                      ) ||
+                                      db.tickets.some(
+                                        (r: any) => r.settlementId === x.id,
+                                      ))) ||
+                                  (entity === "customers" &&
+                                    [...db.entries, ...db.transactions].some(
+                                      (r: any) => r.customerId === x.id,
+                                    )) ||
+                                  (entity === "agents" &&
+                                    db.tickets.some(
+                                      (r: any) => r.assignedTo === x.name,
+                                    ));
+                                if (referenced) {
+                                  say("Record in use");
+                                  return;
+                                }
+                                confirm("Delete", () =>
+                                  write(
+                                    "Delete " + entity,
+                                    (d) =>
+                                      (d[entity] = d[entity].filter(
+                                        (r: any) => r.id !== x.id,
+                                      )),
+                                  ),
+                                );
+                              },
+                              "red",
+                            )}
+                          {btn("Back", () => modal(null), "link")}
+                        </>,
+                      ),
+                Files,
+                x.id,
+              ),
+            Object.keys(model[entity]).find((k) =>
+              Array.isArray(model[entity][k]),
+            ) || "id",
+          )}
+        </section>
+      </>
+    );
+  }
+
+  const tabs = (
+    <div className="tabs">
+      {btn(
+        "Payments",
+        () => go("transactions"),
+        p === "transactions" ? "chosen" : "",
+      )}
+      {btn(
+        "Bank Settlements",
+        () => go("settlements"),
+        p === "settlements" ? "chosen" : "",
+      )}
+    </div>
+  );
+
+  const [receipt, showReceipt] = useState<any>(null),
+    [expanded, expand] = useState(false);
+  function receive() {
+    const x = {
+      id: "TX" + id(),
+      merchantId: "M0",
+      amount: 250,
+      method: "UPI",
+      status: "Success",
+      createdAt: date(),
+      clock: new Date().toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      customerId: "C4",
+      settlementId: "S0",
+    };
+    write(
+      "Demo receipt",
+      (d) => {
+        d.transactions.unshift(x);
+        pilotEvent(d, personal, "receipt", x.amount);
+      },
+      true,
+    );
+    showReceipt(x);
+    toggle(false);
+    setTimeout(
+      () => showReceipt((v: any) => (v?.id === x.id ? null : v)),
+      8000,
+    );
+  }
+  useEffect(() => {
+    function demoPay(e: MessageEvent) {
+      if (
+        e.source === window.parent &&
+        e.origin === location.origin &&
+        e.data === "receive" &&
+        p !== "ops"
+      )
+        receive();
+    }
+    window.addEventListener("message", demoPay);
+    return () => window.removeEventListener("message", demoPay);
+  }, [p, db]);
+  const closeMore = () =>
+    locationInfo.state?.from ? nav(-1) : nav("/home", { replace: true });
+  const modules = [
+    ...(u.sales && !personal ? [["paymentmix", "Payment mix", ChartPie]] : []),
+    ["transactions", "Transactions", WalletCards],
+    ["settlements", "Settlements", Landmark],
+    ["tickets", "Help & Support", LifeBuoy],
+    ["summary", "Weekly summary", ChartColumn],
+    ["khata", "Khata", NotebookTabs],
+    ["bills", "Bills", ReceiptText],
+    ["savings", "Savings", PiggyBank],
+    ["records", "Demo records", Files],
+    ["devices", "Soundbox", MonitorSpeaker],
+    ["reseller", "Reseller", Store],
+    ["cashback", "Merchant Cashback", Gift],
+    ...(u.offers ? [["credit", "Credit", HandCoins]] : []),
+  ] as const;
+  const pages: any = {
+    paymentmix:
+      personal || !u.sales ? (
+        btn("Consent", () => go("profile"))
+      ) : (
+        <>
+          <section>
+            <small>
+              {weekStart} — {weekEnd}
+            </small>
+            <h2>{t("Payment mix")}</h2>
+            <b>{money(volume)}</b> · {weekReceipts.length} {t("Payments")}
+            {methods.map((m) => (
+              <div key={m.name} className="methodRow">
+                <p>
+                  <b>{t(m.name)}</b>
+                  <span>
+                    {money(m.amount)} · {m.share}%
+                  </span>
+                </p>
+                <progress value={m.share} max={100} />
+                <small>
+                  {m.count} {t("Payments")}
+                </small>
+              </div>
+            ))}
+          </section>
+          <section>
+            <h3>{t("Fees on deposits")}</h3>
+            <p>
+              MDR ·{" "}
+              {money(
+                recentSettlements.reduce((n: number, x: any) => n + x.mdr, 0),
+              )}
+            </p>
+            <small>
+              {t("Deposit dates")} · {weekStart} — {weekEnd}
+            </small>
+            {btn("Check deposit", () => go("settlements"), "link")}
+          </section>
+          <section>
+            <small>{t(u.businessType)}</small>
+            <h3>
+              {t(
+                service ? "Collect after a service" : "Collect at your counter",
+              )}
+            </h3>
+            <p>
+              {t(
+                service
+                  ? "Send the customer a payment link after the job."
+                  : "Show your QR at checkout. Check the deposit after the sale.",
+              )}
+            </p>
+            {btn(service ? "Send link" : "Show QR", service ? request : qr)}
+          </section>
+        </>
+      ),
+    more: home,
+    devices: (
+      <section>
+        <MonitorSpeaker />
+        <h2>{t("Soundbox")}</h2>
+        <p>{u.store}</p>
+        {db.orders?.includes("Soundbox")
+          ? badge("Request sent")
+          : btn("Request demo", () => order("Soundbox"))}
+      </section>
+    ),
+    reseller: (
+      <section>
+        <Store />
+        <h2>{t("Reseller")}</h2>
+        <p>{u.city}</p>
+        {db.orders?.includes("Reseller")
+          ? badge("Request sent")
+          : btn("Request demo", () => order("Reseller"))}
+      </section>
+    ),
+    cashback: (
+      <section>
+        <Gift />
+        <h2>{money(0)}</h2>
+        <p>No rewards yet</p>
+        {btn("Payments", () => go("transactions"))}
+      </section>
+    ),
+    splash: (
+      <div className="welcome">
+        <div className="flex justify-between items-center">
+          <Brand />
+          {lang}
+        </div>
+        <div>
+          <Art />
+          <h1>{t("Hello")}!</h1>
+          <h2>
+            {l === "hi"
+              ? "पैसों का आपका साथी"
+              : l === "mr"
+                ? "पैशांचा तुमचा साथी"
+                : "Your money companion"}
+          </h2>
+          <p>
+            {t("Sales today")} · {t("Khata")} · {t("Bills")}
+          </p>
+        </div>
+        <div>
+          {btn("Start", () => go("language"))}
+          <small>Demo only · No real payments</small>
+        </div>
+      </div>
+    ),
+    language: (
+      <>
+        <h2>{t("Choose your language")}</h2>
+        <div className="grid grid-cols-2 gap-2 my-4">
+          {Object.keys(langs).map((k) => (
+            <button
+              className={"language " + (l === k ? "chosen" : "")}
+              key={k}
+              onClick={() => setLang(k)}
+            >
+              {langs[k]}
+            </button>
+          ))}
+        </div>
+        {btn("Speak language", () => listen(true), "link")}
+        {btn("Continue", () => go("onboarding"))}
+      </>
+    ),
+    onboarding: (
+      <>
+        <progress max={3} value={step + 1} />
+        <section>
+          <h2>
+            {step + 1}/3 · {t(["Phone", "Your details", "Consent"][step])}
+          </h2>
+          {step === 0 ? (
+            form(
+              <>
+                {field("Phone", u.phone, "tel", { pattern: "[0-9]{10}" })}
+                {field("Demo OTP • 1234", "", "text", {
+                  pattern: "1234",
+                  inputMode: "numeric",
+                })}
+              </>,
+              (v: any) => {
+                write("Phone", (d) => (d.users[0].phone = v.Phone));
+                next(1);
+              },
+              "Continue",
+            )
+          ) : step === 1 ? (
+            details
+          ) : (
+            <>
+              {personal ? <p>{t("Demo money only")}</p> : switchers}
+              {btn("Continue", () => go("home"))}
+            </>
+          )}
+        </section>
+      </>
+    ),
+    home,
+    saathi: chat,
+    transactions: (
+      <section>
+        {tabs}
+        <button className="shop" onClick={() => go("profile")}>
+          <Store size={23} />
+          <span>
+            {u.store}
+            <small>Bank •••• 2345</small>
+          </span>
+          <ChevronRight size={17} />
+        </button>
+        <div className="totals">
+          <span>
+            {t("Today")} · {t("Payments")}
+            <b>{paid.length}</b>
+          </span>
+          <span>
+            {t("Received")}
+            <b>{money(total)}</b>
+          </span>
+        </div>
+        {expanded ? (
+          listing(db.transactions, tx)
+        ) : (
+          <>
+            {paid.slice(0, 4).map((x: any, i: number) => (
+              <button className="payline" key={x.id} onClick={() => detail(x)}>
+                <small>
+                  {x.clock ||
+                    ["11:18 am", "11:15 am", "11:02 am", "10:57 am"][i]}
+                </small>
+                <span>
+                  {db.customers.find((c: any) => c.id === x.customerId)?.name ||
+                    x.id}
+                </span>
+                <b>{money(x.amount)}</b>
+                <i>{t(x.method)}</i>
+              </button>
+            ))}
+          </>
+        )}
+        {btn(
+          expanded ? "Show less" : "Show more",
+          () => expand(!expanded),
+          "link",
+        )}
+        {u.offers && (
+          <button className="feature reporting" onClick={() => go("credit")}>
+            <strong>{t("Stock up for your shop")}</strong>
+            <span>
+              {t("Credit")} <ChevronRight size={15} />
+            </span>
+          </button>
+        )}
+      </section>
+    ),
+    settlements: rid ? (
+      s ? (
+        breakdown(s)
+      ) : (
+        empty()
+      )
+    ) : (
+      <section>
+        {tabs}
+        <h3>{t("Settlements")}</h3>
+        <div className="summary">
+          <span>
+            {t("Gross sales")}
+            <b>{money(db.settlements[0].gross)}</b>
+          </span>
+          <span>
+            {t("Difference")}
+            <b>{money(db.settlements[0].gross - db.settlements[0].net)}</b>
+          </span>
+          <span>
+            {t("Received")}
+            <b>{money(db.settlements[0].net)}</b>
+          </span>
+        </div>
+        {listing(db.settlements, (x) =>
+          row(
+            x.date,
+            t("Expected") +
+              " " +
+              money(x.expected) +
+              " · " +
+              t("Difference") +
+              " " +
+              money(x.expected - x.net),
+            money(x.net),
+            () => go("settlements/" + x.id),
+            Wallet,
+            x.id,
+          ),
+        )}
+      </section>
+    ),
+    tickets: rid ? (
+      panel(mine.find((x: any) => x.id === rid))
+    ) : (
+      <>
+        {btn("Raise ticket", () => ticket())}
+        <section>
+          {listing(mine, (x) =>
+            row(
+              x.id,
+              t(x.reason),
+              badge(x.status),
+              () => go("tickets/" + x.id),
+              Ticket,
+              x.id,
+            ),
+          )}
+        </section>
+      </>
+    ),
+    khata: customer ? (
+      <>
+        <h2>
+          {customer.name} · {money(bal(customer))}
+        </h2>
+        {btn("Add", () => editor("entries"))}
+        {btn("Send reminder", () => reminder(customer), "link")}
+        {listing(
+          db.entries.filter((x: any) => x.customerId === rid),
+          (x) => card(x, "entries"),
+          "type",
+        )}
+      </>
+    ) : (
+      <>
+        <div className="ledgerTop">
+          <div>
+            {t("Outstanding")}
+            <b>{money(due.reduce((n: number, c: any) => n + bal(c), 0))}</b>
+          </div>
+          <button onClick={() => editor("customers")}>
+            <Plus size={17} />
+            {t("Customer")}
+          </button>
+        </div>
+        <section>
+          {listing(db.customers, (c) =>
+            row(
+              c.name,
+              overdue.includes(c) ? t("Over 3 days") : c.phone,
+              money(bal(c)),
+              () => go("khata/" + c.id),
+              UserRound,
+              c.id,
+            ),
+          )}
+        </section>
+      </>
+    ),
+    bills: <section>{listing(db.bills, bill)}</section>,
+    savings: (
+      <>
+        <SaveBanner />
+        {listing(db.savings, (x) => card(x, "savings"))}
+      </>
+    ),
+    credit: u.offers ? (
+      <section>
+        <HandCoins size={44} />
+        <p>Pre-approved · {offer.tenureMonths} months</p>
+        <h1>{money(offer.amount)}</h1>
+        <p>
+          Subject to checks by partner lender. Saathi is a demo interface. A
+          licensed partner would check eligibility, issue the agreement and
+          disburse funds. No lender is connected.
+        </p>
+        {offer.status === "Offered" ? (
+          btn("See details", () =>
+            modal(
+              <>
+                <h2>{money(offer.amount)}</h2>
+                <p>
+                  {offer.rateNote} · {offer.tenureMonths} months
+                </p>
+                <p>
+                  Total repayment {money(offer.amount * 1.12)}. The lender makes
+                  the decision. Demo only.
+                </p>
+                {btn("Accept", () => {
+                  write(
+                    "Credit request",
+                    (d) => (d.credit[0].status = "Sent to partner lender"),
+                  );
+                  modal(null);
+                })}
+              </>,
+            ),
+          )
+        ) : (
+          <b>{offer.status} · Lender decides</b>
+        )}
+      </section>
+    ) : (
+      btn("Consent", () => go("profile"))
+    ),
+    summary: (
+      <section>
+        {!personal && (
+          <button
+            className="feature reporting"
+            onClick={() => go("transactions")}
+          >
+            <strong>{t("Weekly summary")}</strong>
+            <span>
+              {t("Payments")} <ChevronRight size={15} />
+            </span>
+          </button>
+        )}
+        <Avatar />
+        <h2>
+          {t("Sunday")} · {t("Weekly summary")}
+        </h2>
+        <small>
+          {weekStart} — {weekEnd}
+        </small>
+        <p className="whitespace-pre-line leading-9">{weekly}</p>
+        {db.weekReviews?.[reviewKey]
+          ? badge("Reviewed")
+          : btn(
+              "Mark reviewed",
+              () =>
+                write("Weekly review", (d) => {
+                  d.weekReviews ||= {};
+                  d.weekReviews[reviewKey] = date();
+                }),
+              "link",
+            )}
+        {btn("Play", () => voice(weekly, true))}
+        {btn(
+          "Share",
+          async () => {
+            try {
+              if (navigator.share) await navigator.share({ text: weekly });
+              else {
+                await navigator.clipboard.writeText(weekly);
+                say("Copied");
+              }
+            } catch {
+              modal(<textarea readOnly value={weekly} />);
+            }
+          },
+          "link",
+        )}
+        {!personal && u.sales && (
+          <>
+            <h3>{t("Payment mix")}</h3>
+            <p className="whitespace-pre-line">{mix}</p>
+            {btn("Payment mix", () => go("paymentmix"), "link")}
+          </>
+        )}
+        {!personal && u.khata && (
+          <>
+            <h3>
+              {t("Late customers")} · {t("Over 3 days")}
+            </h3>
+            <p className="whitespace-pre-line">{late}</p>
+          </>
+        )}
+        {!personal && u.khata && due.length > 0
+          ? btn("Send reminder", () => {
+              go("khata/" + (overdue[0] || due[0]).id);
+              setTimeout(() => reminder(overdue[0] || due[0]), 200);
+            })
+          : btn("Savings", () => go("savings"))}
+      </section>
+    ),
+    profile: (
+      <>
+        <section className="profileHead">
+          <CircleUserRound size={40} />
+          <div>
+            <h2>{u.name}</h2>
+            <p>{personal ? t("Just paying bills") : u.store}</p>
+            <small>
+              {u.city} · {u.phone}
+            </small>
+          </div>
+          {btn("Edit", () => modal(details), "link")}
+        </section>
+        <section className="prefs">
+          {row(
+            t("AI settings"),
+            db.mute ? t("Off") : t("Voice"),
+            null,
+            preferences,
+            Settings2,
+          )}
+          <div className="row">
+            <i>
+              <Languages size={21} />
+            </i>
+            <span className="grow">{t("Language")}</span>
+            {lang}
+          </div>
+          <details>
+            <summary>
+              <ShieldCheck size={21} />
+              {t("Consent")}
+              <ChevronDown size={18} />
+            </summary>
+            {switchers}
+          </details>
+        </section>
+        <section className="prefs">
+          <details>
+            <summary>
+              <Download size={21} />
+              {t("My data")}
+              <ChevronDown size={18} />
+            </summary>
+            {btn(
+              "Download data",
+              () => {
+                let a = document.createElement("a");
+                a.href = URL.createObjectURL(
+                  new Blob([JSON.stringify(db, null, 2)]),
+                );
+                a.download = "saathi.json";
+                a.click();
+              },
+              "link",
+            )}
+            {btn(
+              "Delete my data",
+              () =>
+                confirm("Reset demo?", () => {
+                  store.removeItem(key);
+                  useDB.setState(seed(), true);
+                  login(false);
+                  go("splash");
+                }),
+              "red",
+            )}
+          </details>
+          {btn(
+            "Log out",
+            () => {
+              login(false);
+              go("splash");
+            },
+            "link",
+          )}
+          {btn("Demo records", () => go("records"), "link")}
+          {btn("Operations", () => go("ops"), "link")}
+        </section>
+      </>
+    ),
+    records: p === "records" ? records() : null,
+    ops: dashboard(),
+  };
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!judgeMode || !db.tourStarted || db.tourFinished) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [db.tourStarted, db.tourFinished]);
+  const stage = db.tourStep || 0;
+  const elapsed = db.tourStarted
+    ? Math.max(
+        0,
+        Math.floor(((db.tourFinished || now) - db.tourStarted) / 1000),
+      )
+    : 0;
+  const clock = (n: number) =>
+    Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+  async function tourNext() {
+    if (stage === 0) {
+      await write(
+        "Start judge demo",
+        (d) => {
+          d.tourStarted = Date.now();
+          d.tourStep = 1;
+        },
+        true,
+      );
+      go("paymentmix");
+    }
+    if (stage === 1) {
+      await write(
+        "Switch demo persona",
+        (d) => {
+          Object.assign(d.users[0], {
+            name: "Asha Patil",
+            businessType: "Just paying bills",
+            sales: false,
+            khata: false,
+            offers: false,
+          });
+          d.tourStep = 2;
+        },
+        true,
+      );
+      go("home");
+    }
+    if (stage === 2 && db.bills[0].status === "Paid") {
+      await write(
+        "Simulate week four",
+        (d) => {
+          d.pilot.offset = 21;
+          d.tourStep = 3;
+        },
+        true,
+      );
+      go("bills");
+    }
+    if (stage === 3) {
+      await write(
+        "Close observation window",
+        (d) => {
+          pilotEvent(d, true, "visit");
+          d.pilot.offset = 28;
+          d.tourStep = 4;
+          d.tourFinished = Date.now();
+        },
+        true,
+      );
+      login(true);
+      go("ops/pilot");
+    }
+  }
+  function replayTour() {
+    store.removeItem(key);
+    location.hash = "/paymentmix";
+    location.reload();
+  }
+  const tourGuide = judgeMode && (
+    <section className="tourGuide">
+      <small>JUDGE WALKTHROUGH · DEMO DATA ONLY</small>
+      <h2>
+        {
+          [
+            "Three-minute Saathi demo",
+            "1 · Merchant payment mix",
+            "2 · First bill payment",
+            "3 · Week-four return",
+            "Pilot results",
+          ][stage]
+        }
+      </h2>
+      <p>
+        {
+          [
+            "Follow a merchant’s collections, pay a first practice bill, then see the cohort results in Ops.",
+            "0:00–0:45 · Compare UPI and card share below. Open the shop QR if you want to show the collection flow.",
+            "0:45–1:55 · Asha is paying her first electricity bill. Review the amount, confirm, then enter any four demo digits.",
+            "1:55–2:10 · This simulates Asha reopening Bills on day 22. Advance to day 29 to close the observation window.",
+            "2:10–3:00 · Explain the matched merchant share, first-bill completion and week-four returns. Asha is included in the last two metrics.",
+          ][stage]
+        }
+      </p>
+      <div>
+        <b>{clock(elapsed)} / 3:00</b>
+        {stage < 4 ? (
+          <button
+            disabled={stage === 2 && db.bills[0].status !== "Paid"}
+            onClick={tourNext}
+          >
+            {
+              [
+                "Start walkthrough",
+                "Meet the bill payer",
+                "Simulate week 4",
+                "Show Ops results",
+              ][stage]
+            }
+          </button>
+        ) : (
+          <button onClick={replayTour}>Replay</button>
+        )}
+      </div>
+    </section>
+  );
+  const basic =
+    !!rid ||
+    !["home", "saathi", personal ? "bills" : "khata", "profile"].includes(p);
+  return (
+    <main className={ops ? "wide" : p + (basic ? " inner" : " rootTab")}>
+      {p !== "splash" && (
+        <header>
+          {p === "home" ? (
+            <>
+              <button
+                className="profileButton"
+                aria-label="Profile"
+                onClick={() => go("profile")}
+              >
+                <CircleUserRound />
+              </button>
+              <Brand />
+              <label className="homeLang">
+                <Languages size={22} />
+                {lang}
+              </label>
+              <button
+                className="alerts"
+                aria-label="Notifications"
+                onClick={notifications}
+              >
+                <Bell />
+                {db.alerts.length > 0 && <i />}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                aria-label={t("Back")}
+                onClick={() => {
+                  if (p === "onboarding" && step > 0) {
+                    next(step - 1);
+                    return;
+                  }
+                  if (
+                    locationInfo.state?.from &&
+                    p !== "ops" &&
+                    locationInfo.state.from !== "/ops"
+                  ) {
+                    nav(-1);
+                    return;
+                  }
+                  go(
+                    rid
+                      ? p
+                      : p === "language"
+                        ? "splash"
+                        : p === "onboarding"
+                          ? "language"
+                          : "home",
+                  );
+                }}
+              >
+                <ArrowLeft />
+              </button>
+              {p === "saathi" ? (
+                <div className="chatLogo">
+                  <img src={logo} alt="Saathi" />
+                </div>
+              ) : (
+                <h3>{t(names[p] || "Home")}</h3>
+              )}
+              {p === "saathi" && (
+                <>
+                  <label className="locale">
+                    <Languages size={17} />
+                    {lang}
+                  </label>
+                  <button onClick={preferences} aria-label="AI settings">
+                    <Settings2 size={21} />
+                  </button>
+                  <button
+                    aria-label="Mute"
+                    className="mute"
+                    onClick={() => {
+                      window.speechSynthesis?.cancel();
+                      write("Voice", (d) => (d.mute = !d.mute));
+                    }}
+                  >
+                    {db.mute ? <VolumeX size={21} /> : <Volume2 size={21} />}
+                  </button>
+                </>
+              )}
+              {basic && !["language", "onboarding", "ops"].includes(p) && (
+                <button aria-label={t("Home")} onClick={() => go("home")}>
+                  <House size={21} />
+                </button>
+              )}
+              {p === "ops" && btn("Home", () => go("home"), "link")}
+            </>
+          )}
+        </header>
+      )}
+      <div key={path} className="page">
+        {tourGuide}
+        {pages[p] || home}
+      </div>
+      {!basic && (
+        <nav>
+          {["home", "saathi", personal ? "bills" : "khata", "profile"].map(
+            tile,
+          )}
+        </nav>
+      )}
+      {p === "more" && (
+        <div
+          className="veil topLayer moduleOverlay"
+          onClick={closeMore}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") closeMore();
+          }}
+        >
+          <article
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("More")}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheetTitle">
+              <h2>{t("More")}</h2>
+              <button autoFocus aria-label="Close" onClick={closeMore}>
+                <X />
+              </button>
+            </div>
+            <div className="moduleGrid">
+              {modules.map(([route, label, Icon]: any) => (
+                <button key={route} onClick={() => go(route)}>
+                  <Icon size={22} />
+                  {t(label)}
+                </button>
+              ))}
+            </div>
+          </article>
+        </div>
+      )}
+      {sheet && (
+        <div className="veil topLayer" onClick={() => modal(null)}>
+          <article
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              aria-label="Close"
+              className="close"
+              onClick={() => modal(null)}
+            >
+              <X />
+            </button>
+            {sheet}
+          </article>
+        </div>
+      )}
+      {receipt && (
+        <div role="status" className="paymentToast">
+          <button
+            onClick={() => {
+              detail(receipt);
+              showReceipt(null);
+            }}
+          >
+            <i>
+              <ArrowDownLeft />
+            </i>
+            <span>
+              {t("Payment received")}
+              <b>{money(receipt.amount)}</b>
+              <small>
+                {
+                  db.customers.find((c: any) => c.id === receipt.customerId)
+                    ?.name
+                }{" "}
+                · UPI
+              </small>
+            </span>
+          </button>
+          <button aria-label="Close payment" onClick={() => showReceipt(null)}>
+            <X size={18} />
+          </button>
+        </div>
+      )}
+      {toast && <aside role="status">{toast}</aside>}
+      {party && (
+        <div className="party">
+          {Array.from({ length: 80 }, (_, i) => (
+            <i
+              key={i}
+              style={{
+                left: ((i * 37) % 100) + "%",
+                background: ["#00b9f1", "#1db954", "#ffb400", "#fd5793"][i % 4],
+                animationDelay: (i % 11) / 12 + "s",
+              }}
+            />
+          ))}
+        </div>
+      )}
+      {demo && (
+        <article className="demo">
+          <h3>Demo mode</h3>
+          {btn(
+            "Reset data",
+            () =>
+              confirm("Reset?", () => {
+                persist({ ...seed(), pilot: seedPilot() });
+                toggle(false);
+                login(false);
+                go("splash");
+              }),
+            "red",
+          )}
+          {btn("Receive ₹250 (demo)", receive, "link")}
+          {btn("Advance status (demo)", () => advance())}
+          {lang}
+          <select
+            value={p}
+            onChange={(e) => {
+              go(e.target.value);
+              toggle(false);
+            }}
+          >
+            {["splash", ...Object.keys(names)].map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+          {btn("Close", () => toggle(false), "link")}
+        </article>
+      )}
+    </main>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <HashRouter>
+    <App />
+  </HashRouter>,
+);

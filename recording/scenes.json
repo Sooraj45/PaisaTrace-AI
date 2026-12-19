@@ -1,0 +1,74 @@
+[
+  [
+    "Saathi",
+    "Everyday payments, in your language",
+    "Interactive prototype",
+    "Meet Saathi, a money companion for merchants and first-time bill payers. We'll follow a merchant's collections, pay Asha's first electricity bill, and see what those actions measure. All payments and pilot results are simulated."
+  ],
+  [
+    "Merchant payment mix",
+    "How did customers pay?",
+    "Seven days of successful collections",
+    "The merchant starts with a seven-day view of successful collections. For each payment method, the amount, count, and share sit together. A shopkeeper can see which payment method brings in the most money."
+  ],
+  [
+    "Merchant payment mix",
+    "Compare value and volume",
+    "UPI 67%   ·   Card 30%   ·   Khata 3%",
+    "Here, U P I brings in seven thousand eight hundred and twenty rupees across twenty-five payments. Cards contribute thirty percent of collection value, while khata contributes three percent. These shares describe payments recorded in the app."
+  ],
+  [
+    "Merchant payment mix",
+    "Check the cost of acceptance",
+    "₹50 processing fee",
+    "Next, the merchant can check the fee on deposits and open the settlement breakdown. For a shop counter, Saathi offers a payment code. For a service provider, it offers a payment link to send after completing a job."
+  ],
+  [
+    "Asha’s first bill",
+    "One familiar task",
+    "Electricity · BEST",
+    "Now we switch to Asha. She uses Saathi for household bills. Her home screen leads with the next bill, the provider, the amount due, and an option to hear it read aloud."
+  ],
+  [
+    "Asha’s first bill",
+    "Review before paying",
+    "₹1,240 electricity bill",
+    "Asha taps Review bill. She sees the provider, amount, and due date before deciding. The screen labels the money as practice money, and she can cancel at this point."
+  ],
+  [
+    "Asha’s first bill",
+    "Confirm the payment",
+    "Four-digit demo PIN",
+    "Asha confirms the amount and enters four demo digits. The Pay button is her explicit instruction. Reading the bill or asking Saathi a question does not move money."
+  ],
+  [
+    "Asha’s first bill",
+    "Record the first success",
+    "One completion per participant",
+    "The receipt shows that the bill was paid. This successful confirmation records Asha's first bill in the pilot. Further payments by the same participant won't increase the count of users who completed a first bill."
+  ],
+  [
+    "Week-four return",
+    "Reopen Bills on day 22",
+    "Simulated time advance",
+    "For the demonstration, we move the clock forward three weeks. Asha reopens Bills on day twenty-two. That visit qualifies as a week-four return, even if she does not make another payment."
+  ],
+  [
+    "Ops pilot results",
+    "Compare the same merchants",
+    "Baseline 38.9%   →   Week four 50.0%",
+    "In Operations, the chart compares payment value through Saathi with value across all providers for the same two merchants. Their combined share moves from thirty-eight point nine percent to fifty percent."
+  ],
+  [
+    "Ops pilot results",
+    "Read the counts behind the rates",
+    "First bill  2 of 2   ·   Returned  3 of 4",
+    "The difference is eleven point one percentage points. Two of two first-time users completed a bill, including Asha. Three of four eligible participants returned in week four. Each person is counted once."
+  ],
+  [
+    "Ops pilot results",
+    "Three outcomes in one view",
+    "Demo data only · Simulated cohort",
+    "The dashboard keeps all three outcomes together: merchant payment share, first bill completion, and week-four return. These figures come from a small simulated cohort. The same definitions give a field pilot concrete measures to test."
+  ]
+]

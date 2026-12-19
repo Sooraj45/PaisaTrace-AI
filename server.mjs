@@ -1,29 +1,104 @@
-import http from 'node:http'
-import fs from 'node:fs'
-import {fileURLToPath} from 'node:url'
-process.chdir(fileURLToPath(new URL('.',import.meta.url)))
-const {classify}=await import('./lib/intent.mjs')
-import {fresh,update} from './lib/state.mjs'
-let db=fs.existsSync('state.json')?JSON.parse(fs.readFileSync('state.json')):fresh()
-const html=()=>fs.readFileSync('index.html')
-function persist(d){
- fs.writeFileSync('state.tmp',JSON.stringify(d))
- fs.renameSync('state.tmp','state.json')
- db=d
-}
-const port=Number(process.env.PORT||4189)
-http.createServer(async(req,res)=>{
- const send=(status,x,type='application/json')=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store'});res.end(Buffer.isBuffer(x)?x:JSON.stringify(x))}
- try{
- if(!['localhost:'+port,'127.0.0.1:'+port].includes(req.headers.host))return send(403,{})
- if(['/','/merchant','/operations'].includes(req.url))return send(200,html(),'text/html; charset=utf-8')
- if(req.method==='GET'&&req.url==='/state')return send(200,db)
- if(req.method!=='POST'||req.headers['content-type']!=='application/json'||(req.headers.origin&&req.headers.origin!=='http://'+req.headers.host))return send(403,{})
- let buf='';req.setEncoding('utf8');for await(const chunk of req){buf+=chunk;if(buf.length>1000000)return send(413,{})}
- const body=JSON.parse(buf)
- if(req.url==='/intent'&&typeof body.q==='string'&&body.q.length<=350)return send(200,await classify(body.q))
- if(req.url==='/state')return send(update(db,body,persist),db)
- send(404,{})
- }catch{send(400,{error:'Invalid request'})}
-}).listen(port,'127.0.0.1',()=>console.log('Ready http://127.0.0.1:'+port+'/merchant and /operations'))
-
+import http from "node:http";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+process.chdir(fileURLToPath(new URL(".", import.meta.url)));
+const intents = [
+  "transactions",
+  "settlements",
+  "bills",
+  "khata",
+  "savings",
+  "tickets",
+  "credit",
+  "methods",
+  "late",
+  "unknown",
+];
+const server = http.createServer(async (req, res) => {
+  const send = (code, data, type = "application/json") => {
+    res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store" });
+    res.end(data);
+  };
+  if (req.headers.host !== "127.0.0.1:4817") return send(403, "{}");
+  if (
+    req.url === "/ask" &&
+    req.method === "POST" &&
+    req.headers.origin === "http://127.0.0.1:4817"
+  ) {
+    try {
+      let body = "";
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 1800) return send(400, "{}");
+      }
+      let { question, facts = {} } = JSON.parse(body);
+      const sales = String(facts.sales || "").match(
+        /^₹([0-9,]+) • (\d+) Payments • (\d+) Pending$/,
+      );
+      const choices = sales
+        ? [
+            "You received ₹" +
+              sales[1] +
+              " from " +
+              sales[2] +
+              " payments today. " +
+              sales[3] +
+              " are still pending.",
+            sales[2] +
+              " payments brought in ₹" +
+              sales[1] +
+              " today. " +
+              sales[3] +
+              " payments are pending.",
+          ]
+        : ["Summary"];
+      let response = await fetch("http://127.0.0.1:11434/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(18000),
+        body: JSON.stringify({
+          model: "qwen3:1.7b",
+          stream: false,
+          think: false,
+          options: { temperature: 0, num_predict: 120 },
+          messages: [
+            {
+              role: "system",
+              content:
+                "You route questions to data. Choose methods for most money by payment method or payment mix. Choose transactions for daily sales including Aaj kitna bika. Choose late for overdue customers. Choose settlements for bank deductions. Choose tickets for help. Choose unknown only for unrelated queries. Use total for revenue questions, count for number of payments.",
+            },
+            {role:"user",content:"Aaj kitna bika?"},{role:"assistant",content:JSON.stringify({intent:"transactions",intro:"total"})},{role:"user",content:"Which payment method earns most?"},{role:"assistant",content:JSON.stringify({intent:"methods",intro:"total"})},{role:"user",content:question+"\nData: "+JSON.stringify(facts)},
+          ],
+          format: {
+            type: "object",
+            properties: {
+              intent: { type: "string", enum: intents },
+              intro: { type: "string", enum: ["total","count"] },
+            },
+            required: ["intent", "intro"],
+          },
+        }),
+      });
+      const result = JSON.parse((await response.json()).message.content);
+      return send(
+        200,
+        JSON.stringify({
+          intent: result.intent,
+          intro: choices[result.intro==="count" ? 1 : 0] || null,
+        }),
+      );
+    } catch {
+      return send(503, "{}");
+    }
+  }
+  if (req.url === "/favicon.ico") return send(204, "");
+  const path = {
+    "/": "preview.html",
+    "/preview.html": "preview.html",
+    "/dist/index.html": "dist/index.html",
+    "/app": "dist/index.html",
+  }[req.url.split("?")[0]];
+  if (!path || !fs.existsSync(path)) return send(404, "{}");
+  send(200, fs.readFileSync(path), "text/html; charset=utf-8");
+});
+server.listen(4817, "127.0.0.1", () => console.log("http://127.0.0.1:4817"));
