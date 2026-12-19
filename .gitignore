@@ -3,3 +3,6 @@ model/
 state.json
 state.tmp
 .env
+
+dist/
+.vercel/

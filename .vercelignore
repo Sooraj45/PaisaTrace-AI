@@ -1,0 +1,8 @@
+node_modules/
+model/
+state.json
+state.tmp
+.env*
+dist/
+server.mjs
+Start.cmd

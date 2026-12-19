@@ -1,0 +1,11 @@
+import fs from 'node:fs'
+const load=path=>fs.readFileSync(path,'utf8')
+fs.mkdirSync('dist',{recursive:true})
+const html=load('index.html')
+ .replace('<script>', '<script src="/store.js"></script><script>')
+ .replace('Local MiniLM · Shared demo data','MiniLM · Demo cases sync in this browser only')
+ .replace('Local inference · Simulated records','Hosted inference · Use simulated records only')
+ .replace('Reconnecting to the local server…','Check browser storage permissions.')
+fs.writeFileSync('dist/index.html',html)
+const shared=load('lib/state.mjs').replace(/^export /gm,'')
+fs.writeFileSync('dist/store.js','(()=>{\n'+shared+load('hosted/store.js')+'\n})()')
