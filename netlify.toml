@@ -1,5 +1,5 @@
 [build]
-  command = "npm run build && node stage-vercel.mjs ops"
+  command = "npm run build && node stage-vercel.mjs ops && node bundle-netlify.mjs"
   publish = ".vercel-site"
   functions = "netlify/functions"
 
@@ -10,7 +10,7 @@
 
 [functions]
   node_bundler = "esbuild"
-  external_node_modules = ["@vercel/blob", "@vercel/queue"]
+
 
 [functions."portal"]
   included_files = ["dist/index.html"]
