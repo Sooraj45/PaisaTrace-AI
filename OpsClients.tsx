@@ -6,7 +6,7 @@ import directory from "./client-directory.json";
 import portraits from "./client-portraits.jpg";
 import "./OpsClients.css";
 
-type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;version:number};
+type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;storePhoto?:string;version:number};
 type Draft=Omit<Client,"lat"|"lng"> & {lat:string;lng:string};
 const centres=directory.cities as Record<string,number[]>;
 const localKey="saathi-demo-client-directory-v1";
@@ -74,15 +74,24 @@ function localClients():Client[]{
   const updated=records.map(c=>c.products.includes("UPI Sticker")?c:{...c,products:[...c.products,"UPI Sticker"],version:c.version+1});
   localStorage.setItem(localKey,JSON.stringify(updated));return updated;
 }
-async function readPhoto(file:File){
+async function readPhoto(file:File,storefront=false){
   if(!file.type.startsWith("image/")||file.size>10_000_000)throw Error("Choose an image smaller than 10 MB.");
   const url=URL.createObjectURL(file);
-  try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement("canvas");canvas.width=canvas.height=240;
+  try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement("canvas");
+    if(storefront){
+      const scale=Math.min(1,720/Math.max(image.width,image.height));
+      canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+      canvas.getContext("2d")!.drawImage(image,0,0,canvas.width,canvas.height);
+      for(const quality of [0.78,0.65,0.5]){const data=canvas.toDataURL("image/jpeg",quality);if(data.length<=250000)return data;}
+      throw Error("Choose a smaller store image.");
+    }
+    canvas.width=canvas.height=240;
     const side=Math.min(image.width,image.height);canvas.getContext("2d")!.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,240,240);return canvas.toDataURL("image/jpeg",0.78);
   }finally{URL.revokeObjectURL(url);}
 }
 export default function OpsClients({live}:{live:boolean}){
   const [clients,setClients]=useState<Client[]>([]),[city,setCity]=useState("Mumbai"),[selected,select]=useState("");
+  const [supportsStorePhoto,setSupportsStorePhoto]=useState(!live);
   const requestId=useRef(0);
   const [locating,setLocating]=useState(false),[locationMessage,setLocationMessage]=useState("");
   const [gpsFix,setGpsFix]=useState(0),[gpsCity,setGpsCity]=useState("");
@@ -93,7 +102,7 @@ export default function OpsClients({live}:{live:boolean}){
   useEffect(()=>{
     let active=true;const ctrl=new AbortController();
     async function load(){try{let records:Client[];
-      if(live){const r=await fetch("/api/clients",{signal:ctrl.signal,cache:"no-store"});if(!r.ok)throw Error();records=(await r.json()).customers;}
+      if(live){const r=await fetch("/api/clients",{signal:ctrl.signal,cache:"no-store"});if(!r.ok)throw Error();const data=await r.json();records=data.customers;if(active)setSupportsStorePhoto(data.supportsStorePhoto===true);}
       else records=localClients();
       if(active){setClients(records);setLoading(false);}
     }catch{if(active){setError("Could not load the customer directory.");setLoading(false);}}}
@@ -130,7 +139,7 @@ export default function OpsClients({live}:{live:boolean}){
   }
   const suggestion=draft && gpsFix ? nearbyCity(coords(draft.lat,draft.lng)) : "";
   function confirmCity(value:string){setGpsCity(value);if(value)field("city",value);}
-  async function save(e:React.FormEvent){e.preventDefault();if(!draft||busy||locating)return;if(gpsFix && !gpsCity){setError("Confirm the registered city for this pin.");return;}const p=coords(draft.lat,draft.lng);if(!p){setError("Select a shop pin or enter valid coordinates.");return;}
+  async function save(e:React.FormEvent){e.preventDefault();if(!draft||busy||locating)return;if(live && draft.storePhoto && !supportsStorePhoto){setError("This service is awaiting the store photo update. Your form is still open.");return;}if(gpsFix && !gpsCity){setError("Confirm the registered city for this pin.");return;}const p=coords(draft.lat,draft.lng);if(!p){setError("Select a shop pin or enter valid coordinates.");return;}
     setBusy(true);setError("");try{let record:Client={...draft,lat:p[0],lng:p[1],name:draft.name.trim(),shop:draft.shop.trim(),address:draft.address.trim()};
       if(live){const r=await fetch("/api/clients",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
         const result=await r.json();if(!r.ok){if(r.status===409)refresh(v=>v+1);throw Error(result.error||"Could not save this record.");}record=result.customer;}
@@ -146,6 +155,9 @@ export default function OpsClients({live}:{live:boolean}){
       <fieldset disabled={busy}><div className="cl-fields">{(["name","shop","address"] as const).map((key,i)=><label key={key}>{["Customer name","Shop name","Street address"][i]}<input required maxLength={160} value={draft[key]} onChange={e=>field(key,e.target.value)}/></label>)}
       {gpsFix===0&&<label>Registered city<select value={draft.city} onChange={e=>{resetCapture();setDraft({...draft,city:e.target.value,lat:"",lng:""})}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>}
       <label>Customer photo<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(f){setBusy(true);try{field("photo",await readPhoto(f))}catch(err){setError(String(err))}finally{setBusy(false)}}}}/></label></div>
+      <div className="cl-fields"><label>Store photo<input type="file" accept="image/*" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setBusy(true);
+        try{field("storePhoto",await readPhoto(file,true));setError("");}catch(error){setError(error instanceof Error?error.message:"Could not read the store photo.");}finally{setBusy(false);}}}/></label></div>
+      {draft.storePhoto&&<figure className="cl-store-preview"><img src={draft.storePhoto} alt="Selected store photo"/><figcaption>Store photo <button type="button" className="op-secondary" onClick={()=>field("storePhoto","")}>Remove store photo</button></figcaption></figure>}
       {draft.photo&&<img className="cl-preview" src={draft.photo} alt="Selected customer photo"/>}
       <h3>Assigned products</h3><div className="cl-checks">{directory.products.map(p=><label key={p}><input type="checkbox" disabled={p==="UPI Sticker"} checked={draft.products.includes(p)} onChange={e=>field("products",e.target.checked?[...draft.products,p]:draft.products.filter(v=>v!==p))}/>{p}</label>)}</div>
       <h3>Shop location</h3><div className="cl-capture"><button type="button" className="op-secondary" disabled={locating} onClick={captureLocation}><LocateFixed size={16}/>{locating?"Locating…":"Use current location"}</button>
@@ -157,6 +169,7 @@ export default function OpsClients({live}:{live:boolean}){
       <div className="cl-actions"><button type="submit" className="op-primary" disabled={locating}>{busy?"Saving…":gpsCity?"Save customer in "+gpsCity:"Save customer"}</button><button type="button" className="op-secondary" onClick={()=>{resetCapture();setDraft(null);setError("");}}>Cancel</button></div></fieldset></form>:
       <div className="cl-grid"><div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
       <div className="cl-detail">{current&&<article className="cl-panel"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
+      {current.storePhoto&&<figure className="cl-store-photo"><img src={current.storePhoto} alt={"Storefront of "+current.shop}/><figcaption>Store photo</figcaption></figure>}
       <p className="cl-address"><MapPin size={15}/>{current.address}, {current.city}</p><h3>Assigned products</h3>
       <div className="cl-products">{current.products.length?current.products.map(p=><span key={p}>{p==="Sound Box"?<Speaker size={17}/>:<QrCode size={17}/>} {p}</span>):<small>No products assigned</small>}</div></article>}
       <article className="cl-panel cl-map-card"><h2>Shop locations <span>{city}</span></h2><ShopMap rows={rows} city={city} active={current?.id} editing={false} point={null} pick={pick} select={select}/>

@@ -5,3 +5,5 @@
 .cl-list .cl-list-products{color:#26718a;font-size:11px;margin-top:3px}
 
 .cl-capture,.cl-city-review{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}.cl-capture button{flex:none}.cl-capture .cl-muted{flex:1;min-width:170px}.cl-city-review label{display:grid;gap:5px;font-size:13px;font-weight:600}.cl-city-review select{padding:8px;border:1px solid #bfced8;border-radius:7px;background:white}.cl-city-review{align-items:end}.cl-location-note{font-size:13px;color:#245570}
+
+.cl-store-preview,.cl-store-photo{margin:12px 0}.cl-store-preview img,.cl-store-photo img{display:block;width:100%;max-height:280px;object-fit:contain;background:#f2f6f8;border-radius:9px}.cl-store-preview{max-width:400px}.cl-store-preview figcaption,.cl-store-photo figcaption{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#526d7f;margin-top:5px}
