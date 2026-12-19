@@ -11,6 +11,27 @@ async function readCustomers(write){
   const file=await get(path,{access:"private",useCache:false});
   return {customers:file?await new Response(file.stream).json():fixtures.customers,etag};
 }
+const sticker = "UPI Sticker";
+async function writeCustomers(customers,etag){
+  try{
+    await put(path,JSON.stringify(customers),{access:"private",addRandomSuffix:false,allowOverwrite:Boolean(etag),...(etag?{ifMatch:etag}:{}),contentType:"application/json"});
+    return true;
+  }catch(error){
+    if(error instanceof BlobPreconditionFailedError || (!etag && /already exists|allowOverwrite/i.test(error.message)))return false;
+    throw error;
+  }
+}
+async function directoryWithStickers(){
+  const first=await readCustomers(false);
+  if(first.customers.every(customer=>customer.products.includes(sticker)))return first.customers;
+  for(let attempt=0;attempt<5;attempt++){
+    const {customers,etag}=await readCustomers(true);
+    if(customers.every(customer=>customer.products.includes(sticker)))return customers;
+    const upgraded=customers.map(c=>c.products.includes(sticker)?c:{...c,products:[...c.products,sticker],version:c.version+1});
+    if(await writeCustomers(upgraded,etag))return upgraded;
+  }
+  throw Error("Directory changed during sticker allocation.");
+}
 function valid(input){
   return input && typeof input.id==="string" && (fixtures.customers.some(c=>c.id===input.id)||/^CL-[a-f0-9-]{36}$/i.test(input.id)) &&
     ["name","shop","address"].every(k=>typeof input[k]==="string" && input[k].trim() && input[k].length<=160) &&
@@ -24,23 +45,20 @@ module.exports=async function(req,res){
   res.setHeader("Cache-Control","private, no-store");
   if(process.env.SAATHI_APP!=="ops")return res.status(403).json({error:"Open the Operations demo."});
   try{
-    if(req.method==="GET")return res.json({customers:(await readCustomers(false)).customers});
+    if(req.method==="GET")return res.json({customers:await directoryWithStickers()});
     if(req.method!=="PUT")return res.status(405).json({error:"Use GET or PUT."});
     if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return res.status(415).json({error:"Send a JSON record."});
     const c=req.body;
     if(!valid(c))return res.status(400).json({error:"Check the customer details, photo and map coordinates."});
     const record={id:c.id,name:c.name.trim(),shop:c.shop.trim(),address:c.address.trim(),city:c.city,lat:c.lat,lng:c.lng,
-      portrait:c.portrait,photo:c.photo||"",products:[...new Set(c.products)],version:c.version+1};
+      portrait:c.portrait,photo:c.photo||"",products:[...new Set([...c.products,sticker])],version:c.version+1};
     for(let attempt=0;attempt<5;attempt++){
       const {customers,etag}=await readCustomers(true);
       const existing=customers.find(x=>x.id===record.id);
       if(existing && JSON.stringify(existing)===JSON.stringify(record))return res.json({customer:existing});
       if((existing?.version??0)!==c.version)return res.status(409).json({error:"Someone changed this customer. Reopen the latest record before saving."});
       const next=existing?customers.map(x=>x.id===record.id?record:x):[...customers,record];
-      try{
-        await put(path,JSON.stringify(next),{access:"private",addRandomSuffix:false,allowOverwrite:Boolean(etag),...(etag?{ifMatch:etag}:{}),contentType:"application/json"});
-        return res.json({customer:record});
-      }catch(error){if(!(error instanceof BlobPreconditionFailedError)&&!( !etag && /already exists|allowOverwrite/i.test(error.message)))throw error;}
+      if(await writeCustomers(next,etag))return res.json({customer:record});
     }
     return res.status(409).json({error:"The directory is busy. Please retry."});
   }catch{return res.status(503).json({error:"The customer directory is unavailable. Try again."});}
