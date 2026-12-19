@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Bell, CheckCheck, X } from "lucide-react";
+import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
 
 type Ticket = {
   id: string; merchant: string; reason: string; createdAt: number; assignedTo?: string; status: string;
-  handoff?: { id:string; fromAgent:string; toAgent:string; state:string; createdAt:number };
+  demoSla?:boolean;
+  handoff?: { id:string; fromAgent:string; toAgent:string; state:string; createdAt:number; acceptDueAt?:number };
 };
-type Entry = { key: string; ticket: Ticket; read: boolean; at:number; from?:string };
+type Entry = { key: string; ticket: Ticket; read: boolean; at:number; title?:string; overdue?:boolean };
 type Props = {
   agent:string;
   inbox: { tickets: Ticket[] } | null;
@@ -36,13 +38,13 @@ export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, 
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [arrival, setArrival] = useState<{ entry:Entry; count:number; title:string } | null>(null);
-  const [announcement, setAnnouncement] = useState("");
   const baseline = useRef<Set<string> | null>(null);
   const previous = useRef<Set<string> | null>(null);
   const read = useRef(new Set<string>());
   const control = useRef<HTMLButtonElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);
   const readPrefix = agent === "Neha" ? "saathi-ops-alert-read-v1:" : "saathi-ops-agent-read-v2:"+agent+":";
+  const now = useHandoffClock(tickets.filter(t=>t.handoff?.state==="pending" && t.handoff.fromAgent===agent).map(handoffDueAt));
 
   useEffect(() => {
     if (waiting) return;
@@ -59,14 +61,20 @@ export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, 
     for (const ticket of tickets) {
       const handoff = ticket.handoff;
       if (handoff && ticket.assignedTo === agent && handoff.toAgent === agent) {
-        record({key:"handoff:"+handoff.id,ticket,at:handoff.createdAt,from:handoff.fromAgent,
+        record({key:"handoff:"+handoff.id,ticket,at:handoff.createdAt,title:"Handoff from "+handoff.fromAgent,
           read:handoff.state !== "pending" || !["Received","Checking"].includes(ticket.status)});
+      }
+      if (handoff?.state === "pending" && handoff.fromAgent === agent && ticket.assignedTo === handoff.toAgent &&
+          ["Received","Checking"].includes(ticket.status)) {
+        const due = handoffDueAt(ticket);
+        if (due > 0 && due <= now) record({key:"overdue:"+handoff.id,ticket,at:due,
+          title:"Handoff overdue · "+handoff.toAgent,overdue:true,read:false});
       }
     }
     next.sort((a,b)=>b.at-a.at || a.key.localeCompare(b.key));
     const fresh = next.filter(entry => {
       if (entry.read || previous.current?.has(entry.key)) return false;
-      if (!entry.from) return previous.current !== null;
+      if (!entry.title) return previous.current !== null;
       // A handoff can already be waiting on this agent's first visit.
       const announced = readPrefix+"shown:"+entry.key;
       try {
@@ -77,16 +85,15 @@ export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, 
     });
     if (fresh.length) {
       const entry = fresh[0];
-      const title = fresh.length === 1 ? (entry.from ? "Handoff from "+entry.from : "New merchant ticket") :
-        fresh.length + (fresh.some(row=>row.from) ? " new ticket alerts" : " new merchant tickets");
+      const title = fresh.length === 1 ? (entry.title || "New merchant ticket") :
+        fresh.length + (fresh.some(row=>row.title) ? " new ticket alerts" : " new merchant tickets");
       setArrival({entry,count:fresh.length,title});
-      setAnnouncement(title + (fresh.length===1 ? " · "+entry.ticket.merchant+" · "+entry.ticket.id : ""));
     } else {
       setArrival(current => current && next.some(e=>e.key===current.entry.key && !e.read) ? current : null);
     }
     previous.current = new Set(next.map(entry=>entry.key));
     setEntries(next);
-  }, [inbox,tickets,waiting,agent,readPrefix]);
+  }, [inbox,tickets,waiting,agent,readPrefix,now]);
 
   useEffect(() => {
     const syncRead = (event: StorageEvent) => {
@@ -107,12 +114,12 @@ export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, 
       try { localStorage.setItem(readPrefix + id, "1"); } catch { /* Stored in memory. */ }
     }
     setEntries(rows => rows.map(row => read.current.has(row.key) ? { ...row, read: true } : row));
-    setArrival(null);
+    setArrival(current => current && ids.includes(current.entry.key) ? null : current);
   }
 
   useEffect(() => {
     const id = path.split("/").pop();
-    const viewed = entries.filter(row=>!row.read && row.ticket.id===id);
+    const viewed = entries.filter(row=>!row.read && !row.overdue && row.ticket.id===id);
     if (viewed.length) markRead(viewed.map(row=>row.key));
   }, [entries, path]);
 
@@ -148,7 +155,8 @@ export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, 
       {unread.length > 0 && <b aria-hidden="true">{unread.length > 99 ? "99+" : unread.length}</b>}
     </button>
     <span id="ops-alert-count" className="ops-alert-sr">{unread.length} unread</span>
-    <span className="ops-alert-sr" role="status" aria-live="polite">{announcement}</span>
+    <span className="ops-alert-sr" role="status" aria-live="polite">{arrival && (arrival.title +
+      (arrival.count === 1 ? " · "+arrival.entry.ticket.merchant+" · "+arrival.entry.ticket.id : ""))}</span>
     {open && <section className="ops-alert-panel" id="ops-ticket-alerts" aria-label="Ticket alerts">
       <div className="ops-alert-head"><div><h2>Ticket alerts</h2><small>{unread.length} unread</small></div>
         {!!unread.length && <button className="op-textlink" onClick={() => markRead(unread.map(row => row.key))}>
@@ -156,8 +164,8 @@ export default function OpsTicketAlerts({ inbox, tickets, waiting, agent, path, 
       {entries.length ? <ul>{entries.map(entry => <li key={entry.key}>
         <button className={"ops-alert-row" + (entry.read ? "" : " unread")} onClick={() => view(entry)}>
           <span className="ops-alert-dot" aria-hidden="true"/><span className="ops-alert-detail">
-            <strong>{entry.from ? "Handoff from "+entry.from : entry.ticket.merchant}</strong>
-            <span>{entry.from ? entry.ticket.merchant+" · " : ""}{entry.ticket.reason}</span>
+            <strong>{entry.title || entry.ticket.merchant}</strong>
+            <span>{entry.title ? entry.ticket.merchant+" · " : ""}{entry.ticket.reason}</span>
             <small>{entry.ticket.id} · {displayTime.format(entry.at)} IST</small>
             {!entry.read && <span className="ops-alert-sr">Unread</span>}
           </span><ArrowUpRight size={14} aria-hidden="true"/>

@@ -122,6 +122,7 @@ main.ops-app {
 .ops-mine-filters { display:flex; flex-wrap:wrap; gap:5px; padding:0 16px 13px; }
 .ops-mine-filters button { min-height:32px; border:1px solid transparent; border-radius:8px; background:transparent; padding:5px 9px; color:#43617a; font-size:12px; }
 .ops-mine-filters button[aria-pressed=true] { background:#edf5fb; color:#07578e; border-color:#c2dcef; }
+.ops-follow-up-count { display:inline-block; min-width:17px; margin-left:5px; padding:1px 4px; border-radius:8px; background:#fff1d7; color:#805210; font-size:11px; }
 .ops-mine ul { list-style:none; margin:0; padding:0; }
 .ops-mine li { margin:0; border-top:1px solid #e2eaf0; }
 .ops-mine-row { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:14px 20px; background:white; color:#47637a; border-radius:0; }

@@ -18,6 +18,10 @@ New tickets raised in the live merchant app appear in the separate Operations po
 
 Run `node ops-alerts-escalation-smoke.cjs https://paisatrace-ai.vercel.app/ https://saathi-operations.vercel.app/` to exercise the complete handoff across separate browser sessions. It creates one labelled demo ticket, waits for its deadline, escalates it and closes it after the merchant confirms the resolution.
 
+**Unaccepted handoffs.** Each recipient has 30 minutes to accept. When the window expires, the sender gets an in-app alert and can open **My tickets → Needs follow-up**. Choose **Reassign handoff**, select another agent and enter a team-only reason. That agent receives a fresh alert and acceptance window. The original recipient can still accept until the reassignment is confirmed. Acceptance clears the sender’s reminder.
+
+The one-minute demo setting applies separately to the ticket response and each handoff. Run `node ops-handoff-timeout-smoke.cjs https://paisatrace-ai.vercel.app/ https://saathi-operations.vercel.app/` to rehearse a missed acceptance across merchant, Neha, Amit and Diya sessions.
+
 Both Vercel projects run `api/tickets.js` and connect to the same private Vercel Blob store in Production. The merchant project uses the default app mode. The operator project sets `SAATHI_APP=ops`. The Blob connection supplies server-side credentials. Changes to either binding take effect on redeployment.
 
 With Microsoft Edge installed, run `node cross-project-smoke.cjs https://paisatrace-ai.vercel.app/ https://saathi-operations.vercel.app/` to raise and close one labelled synthetic ticket. The check uses separate browser profiles and verifies the reply and settlement adjustment after reload. To exercise the isolated seeded Operations examples, run `node ops-smoke.cjs https://saathi-operations.vercel.app/`.

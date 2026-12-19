@@ -22,6 +22,11 @@
 .oc-handoff-notice h2 { margin:0; color:#173c55; font-size:15px; }
 .oc-handoff-notice p { margin:4px 0 0; color:#47657b; font-size:13px; line-height:1.45; }
 .oc-handoff-notice button { flex:none; margin-left:auto; }
+.oc-handoff-notice small { margin-top:4px; }
+.oc-handoff-late { flex-wrap:wrap; background:#fff9ed; border-color:#e9cf94; }
+.oc-handoff-late .oc-handoff-symbol { background:#f8e9c7; color:#85571b; }
+.oc-handoff-notice .oc-reassign-form { flex:1 0 100%; grid-column:1/-1; border-top:1px solid #eadbb9; padding-top:10px; }
+.oc-reassign-form .oc-actions button { margin-left:0; }
 .oc-owner-summary { margin:12px 0 0; font-size:14px; }
 .oc-owner-summary small { margin-top:4px; }
 @media(max-width:560px) {

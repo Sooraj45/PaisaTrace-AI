@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Banknote, Check, ChevronDown, Clock3, Flag, Landmark, LockKeyhole, MessageCircle, MessageSquareText, ReceiptText, Send, Store, UserRound } from "lucide-react";
+import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
 import "./OpsCase.css";
 
 type Ticket = {
   id: string; merchantId: string; merchant: string; city?: string; reason?: string; category?: string;
   note?: string; status: string; priority?: string; assignedTo?: string; settlementId?: string;
   amount: number; refund?: number; adjusted?: number; createdAt: number; updatedAt: number; slaDueAt?: number; demoSla?:boolean; version?:number;
-  handoff?: {id:string; fromAgent:string; toAgent:string; state:"pending"|"accepted"; createdAt:number; acceptedAt?:number};
+  handoff?: {id:string; fromAgent:string; toAgent:string; state:"pending"|"accepted"; createdAt:number; acceptDueAt?:number; acceptedAt?:number};
   settlement?: {id:string; merchantId:string; date:string; gross:number; net:number; status:string};
 };
 type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string; kind?:string};
@@ -25,6 +26,7 @@ type CaseAction = "refund" | "request" | "resolve" | "escalate";
 const currency = new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", minimumFractionDigits:0, maximumFractionDigits:2});
 const timestamp = new Intl.DateTimeFormat("en-IN", {timeZone:"Asia/Kolkata", day:"numeric", month:"short", hour:"numeric", minute:"2-digit", hour12:true});
 const at = (value: number) => Number.isFinite(value) ? timestamp.format(value) + " IST" : "Unavailable";
+const demoTime = new Intl.DateTimeFormat("en-IN", {timeZone:"Asia/Kolkata", hour:"numeric", minute:"2-digit", second:"2-digit", hour12:true});
 const isInternal = (m: Conversation) => m.internal || m.visibility === "internal" || m.sender === "internal";
 const replyLimit = 1200;
 const replyTemplates = {
@@ -81,6 +83,34 @@ export default function OpsCase({db, ticket, actor, change}:Props) {
   return <CaseDetail key={ticket.id + ":" + actor} db={db} ticket={ticket} actor={actor} change={change}/>;
 }
 
+function ReassignHandoff({ticket, agents, pending, reassign}:{
+  ticket: Ticket; agents: Props["db"]["agents"]; pending: boolean;
+  reassign: (snapshot:Ticket, recipient:string, reason:string)=>Promise<boolean>;
+}) {
+  const [snapshot, setSnapshot] = useState<Ticket | null>(null);
+  const [recipient, setRecipient] = useState("");
+  const [reason, setReason] = useState("");
+  const handoff = ticket.handoff!;
+  const eligible = agents.filter(agent => agent.name !== handoff.fromAgent && agent.name !== handoff.toAgent);
+  if (!snapshot) return <button type="button" className="oc-soft" disabled={pending || !eligible.length}
+    onClick={()=>{setSnapshot(ticket);setRecipient("");setReason("");}}><ArrowUpRight size={15}/>Reassign handoff</button>;
+  const stale = ticket.version !== snapshot.version || ticket.updatedAt !== snapshot.updatedAt;
+  return <form className="oc-reassign-form" onSubmit={async e=>{
+    e.preventDefault();
+    if (stale || pending || !eligible.some(agent=>agent.name === recipient) || !reason.trim()) return;
+    if (await reassign(snapshot,recipient,reason.trim())) setSnapshot(null);
+  }}>
+    <label>Reassign to<select autoFocus required value={recipient} onChange={e=>setRecipient(e.target.value)}>
+      <option value="">Choose another agent</option>{eligible.map(agent=><option key={agent.id} value={agent.name}>{agent.name}</option>)}
+    </select></label>
+    <label>Reassignment reason<textarea rows={2} maxLength={400} required value={reason} onChange={e=>setReason(e.target.value)}/></label>
+    <p>{handoff.toAgent} will lose the option to accept. Only the team sees your reason.</p>
+    {stale && <p role="alert">This case changed. Cancel and review it before reassigning.</p>}
+    <div className="oc-actions"><button className="oc-primary" disabled={pending || stale || !recipient || !reason.trim()}>Confirm reassignment</button>
+      <button type="button" className="oc-soft" disabled={pending} onClick={()=>setSnapshot(null)}>Cancel</button></div>
+  </form>;
+}
+
 function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
   const [owner, setOwner] = useState(ticket.assignedTo || "");
   const [messageMode, setMessageMode] = useState<"reply"|"note">("reply");
@@ -98,6 +128,9 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
   const open = ["Received","Checking"].includes(ticket.status);
   const handoff = ticket.handoff;
   const awaiting = open && handoff?.state === "pending";
+  const acceptBy = awaiting ? handoffDueAt(ticket) : 0;
+  const now = useHandoffClock(acceptBy ? [acceptBy] : []);
+  const lateHandoff = awaiting && acceptBy > 0 && now >= acceptBy;
   const myCase = actor === ticket.assignedTo;
   const canWork = open && (!handoff || (handoff.state === "accepted" && myCase));
   const deadline = ticket.slaDueAt;
@@ -161,13 +194,16 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
       <div className="oc-facts">{facts.map(({label,value,sub,Icon})=><div key={label}><Icon size={16}/><div><small>{label}</small><strong>{value}</strong>{sub && <span>{sub}</span>}</div></div>)}</div>
     </section>
     {error && <div role="alert" className="oc-error">{error}</div>}
-    {awaiting && handoff && <section className="oc-handoff-notice" aria-label="Pending handoff">
+    {awaiting && handoff && <section className={"oc-handoff-notice" + (lateHandoff ? " oc-handoff-late" : "")} aria-label="Pending handoff">
       <span className="oc-handoff-symbol"><ArrowUpRight size={19} aria-hidden="true"/></span>
-      <div><h2>Awaiting acceptance</h2><p>{myCase
+      <div><h2>{lateHandoff ? "Handoff overdue" : "Awaiting acceptance"}</h2><p>{myCase
         ? handoff.fromAgent + " handed this ticket to you. Accept it to reply or resolve it."
-        : handoff.fromAgent + " handed this ticket to " + handoff.toAgent + "."}</p></div>
+        : lateHandoff ? handoff.toAgent + " has yet to accept this ticket." : handoff.fromAgent + " handed this ticket to " + handoff.toAgent + "."}</p>
+        {acceptBy > 0 && <small>Acceptance deadline · {ticket.demoSla ? demoTime.format(acceptBy) + " IST" : at(acceptBy)}</small>}</div>
       {myCase && <button type="button" className="oc-primary" disabled={pending}
         onClick={()=>void update(ticket,ticket.status,"",{acceptHandoff:true},true)}><Check size={15}/>Accept handoff</button>}
+      {lateHandoff && actor === handoff.fromAgent && <ReassignHandoff key={handoff.id} ticket={ticket} agents={db.agents} pending={pending}
+        reassign={(snapshot,recipient,reason)=>update(snapshot,snapshot.status,reason,{redirectHandoffTo:recipient},true)}/>}
     </section>}
     <div className="oc-grid">
       <div className="oc-stack">
@@ -177,7 +213,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
             <li><span className="oc-eventicon"><ReceiptText size={14}/></span><div><div className="oc-eventhead"><strong>Ticket opened</strong><time>{at(ticket.createdAt)}</time></div><p>{ticket.merchant}</p></div></li>
             {messages.map((m,i)=>{
               const internal = isInternal(m);
-              const handoffEvent = m.kind === "escalation" ? "Overdue escalation" : m.kind === "handoff_accepted" ? "Handoff accepted" : "";
+              const handoffEvent = m.kind === "handoff_redirected" ? "Handoff reassigned" : m.kind === "escalation" ? "Overdue escalation" : m.kind === "handoff_accepted" ? "Handoff accepted" : "";
               return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{m.kind === "handoff_accepted" ? <Check size={14}/> : handoffEvent ? <ArrowUpRight size={14}/> : internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{handoffEvent || (internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support")}</strong>{handoffEvent && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
             })}
           </ol>

@@ -2187,13 +2187,15 @@ function App() {
   async function change(x: any, status: string, text: string, patch: any = {}, internal = false, appendOnly = false, actor?: string) {
     if (!ops && (internal || status === "Resolved" || Object.keys(patch).length)) return false;
     const escalateTo = patch.escalateTo;
+    const redirectTo = patch.redirectHandoffTo;
     const accept = patch.acceptHandoff === true;
     if (isSharedTicket(x.id)) {
       try {
         const target = appendOnly ? (shared.latest(x.id) || x) : x;
         const request = {ticketId:x.id, expectedVersion:target.version, actor:ops ? actor : undefined};
         if (accept) await shared.mutate("PATCH", {...request, action:"acceptHandoff"});
-        else if (escalateTo) await shared.mutate("PATCH", {...request, action:"escalate", assignedTo:escalateTo, reason:text});
+        else if (redirectTo || escalateTo) await shared.mutate("PATCH", {...request, action:redirectTo ? "redirectHandoff" : "escalate",
+          assignedTo:redirectTo || escalateTo, reason:text});
         else await shared.mutate("PATCH", {...request, status:appendOnly ? target.status : status, text, patch, internal, appendOnly});
         modal(null);
         return true;
@@ -2204,6 +2206,7 @@ function App() {
       }
     }
     const event = accept ? "Handoff accepted · " + x.id + " · " + actor :
+      redirectTo ? "Handoff reassigned · " + x.id + " · " + x.assignedTo + " → " + redirectTo :
       escalateTo ? "Overdue escalation · " + x.id + " · " + (x.assignedTo || "Unassigned") + " → " + escalateTo :
       patch.assignedTo ? "Assign ticket" : patch.refund !== undefined ? "Approve refund" :
       internal ? "Internal ticket update" : status === x.status ? "Ticket reply" : status;
@@ -2222,27 +2225,38 @@ function App() {
           handoffId:handoff.id, fromAgent:handoff.fromAgent, toAgent:actor, text:actor + " accepted the handoff from " + handoff.fromAgent + "."});
         return;
       }
-      if (ops && handoff && open(y)) {
+      if (!redirectTo && ops && handoff && open(y)) {
         if (handoff.state !== "accepted") throw Error("The receiving agent must accept this handoff first.");
         if (actor !== y.assignedTo) throw Error("Only the assigned agent can update this handed-off ticket.");
         if (patch.assignedTo !== undefined) throw Error("To move this case again, escalate it to another agent.");
       }
-      if (escalateTo) {
-        if (!open(y) || !Number.isFinite(y.slaDueAt) || y.slaDueAt >= Date.now())
-          throw Error("Only open tickets past their response deadline can be escalated.");
-        if (!actor || actor !== y.assignedTo) throw Error("Only the assigned agent can escalate this ticket.");
-        if (!d.agents.some((agent:any)=>agent.name === escalateTo) || y.assignedTo === escalateTo)
-          throw Error("Choose a different agent.");
+      if (redirectTo || escalateTo) {
+        const next = redirectTo || escalateTo;
+        const acceptanceWindow = y.demoSla ? 60000 : 1800000;
+        if (redirectTo) {
+          if (!open(y) || handoff?.state !== "pending" || y.assignedTo !== handoff.toAgent)
+            throw Error("This handoff is no longer awaiting acceptance.");
+          if (!actor || actor !== handoff.fromAgent) throw Error("Only the sending agent can reassign this handoff.");
+          if (!(Date.now() >= (handoff.acceptDueAt ?? handoff.createdAt + acceptanceWindow)))
+            throw Error("The acceptance deadline has not passed.");
+        } else {
+          if (!open(y) || !Number.isFinite(y.slaDueAt) || y.slaDueAt >= Date.now())
+            throw Error("Only open tickets past their response deadline can be escalated.");
+          if (!actor || actor !== y.assignedTo) throw Error("Only the assigned agent can escalate this ticket.");
+        }
+        if (!d.agents.some((agent:any)=>agent.name === next) || y.assignedTo === next || actor === next)
+          throw Error("Choose a different receiving agent.");
         const reason = text.trim();
         if (!reason || reason.length > 400) throw Error("Enter a handoff reason of up to 400 characters.");
-        const previous = y.assignedTo || "Unassigned";
-        y.assignedTo = escalateTo;
+        y.assignedTo = next;
         y.priority = "High";
         y.updatedAt = Math.max(Date.now(), y.updatedAt + 1);
-        y.handoff = {id:id(), state:"pending", fromAgent:previous, toAgent:escalateTo, createdAt:y.updatedAt};
+        y.handoff = {id:id(), state:"pending", fromAgent:actor, toAgent:next, createdAt:y.updatedAt, acceptDueAt:y.updatedAt + acceptanceWindow};
         d.messages.push({id:y.handoff.id, ticketId:y.id, createdAt:y.updatedAt, internal:true, sender:"support",
-          kind:"escalation", fromAgent:previous, toAgent:escalateTo, reason,
-          text:"Overdue escalation · " + previous + " → " + escalateTo + " · " + reason});
+          kind:redirectTo ? "handoff_redirected" : "escalation", fromAgent:actor, toAgent:next, reason,
+          ...(redirectTo ? {previousHandoffId:handoff.id,previousAgent:handoff.toAgent} : {}),
+          text:redirectTo ? actor + " reassigned the unaccepted handoff from " + handoff.toAgent + " to " + next + ". " + reason
+            : "Overdue escalation · " + actor + " → " + next + " · " + reason});
         return;
       }
       const settlement = d.settlements.find((s: any) => s.id === y.settlementId && (s.merchantId || "M0") === y.merchantId);
