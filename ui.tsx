@@ -1,3 +1,4 @@
+import saathiLogo from "./saathi-logo.png";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowDownLeft,
@@ -8,6 +9,7 @@ import {
   ChevronRight,
   Landmark,
   ReceiptText,
+  Store,
   X,
 } from "lucide-react";
 
@@ -47,44 +49,34 @@ export function Amount({ n }: { n: number }) {
   );
 }
 
+// The full wordmark is shared by the QR sheet and Operations.
+// This viewport shows the symbol from the same high-resolution asset.
+export function SaathiSymbol() {
+  return (
+    <svg
+      className="saathiSymbol"
+      viewBox="0 0 175 175"
+      overflow="hidden"
+      aria-hidden="true"
+    >
+      <image href={saathiLogo} x="0" y="2" width="581" height="171" />
+    </svg>
+  );
+}
+
 export function Orb() {
   return (
     <span className="orb" aria-hidden="true">
-      <span />
-      <svg viewBox="0 0 40 40" fill="white">
-        <path d="M19 5C21 14 24 18 33 20C24 22 21 25 19 35C17 25 14 22 5 20C14 18 17 14 19 5Z" />
-        <path d="M31 2Q32 8 37 8Q32 9 31 14Q30 9 25 8Q30 7 31 2" />
-      </svg>
+      <SaathiSymbol />
     </span>
   );
 }
 
 export function Storefront() {
   return (
-    <svg className="storefront" viewBox="0 0 48 48" aria-hidden="true">
-      <circle cx="24" cy="24" r="24" fill="#E8E5FF" />
-      <rect x="11" y="18" width="26" height="19" rx="3" fill="#8170F3" />
-      <path fill="#5142BA" d="M12 20h24v6H12z" />
-      <rect x="15" y="25" width="9" height="8" rx="1" fill="#C7F1FF" />
-      <path stroke="white" strokeWidth="1.5" d="m16 30 4-4m-1 6 4-4" />
-      <path fill="#393579" d="M27 37V26q0-1 1-1h5q1 0 1 1v11" />
-      <rect x="28" y="30" rx=".65" width="1.3" height="2.5" fill="#FFD092" />
-      <path
-        d="M9 18L13 11H35L39 18V19A3 3 0 0 1 33 19A3 3 0 0 1 27 19A3 3 0 0 1 21 19A3 3 0 0 1 15 19A3 3 0 0 1 9 19Z"
-        fill="#FF8256"
-      />
-      <path
-        d="M15 19L18 11H22L21 19A3 3 0 0 1 15 19M27 19L26 11H30L33 19A3 3 0 0 1 27 19"
-        fill="#FFF9E5"
-      />
-      <rect x="13" y="10" width="22" height="2.4" rx="1.2" fill="#FAAD6B" />
-      <path
-        stroke="#4C41AC"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        d="M10 37H38"
-      />
-    </svg>
+    <span className="storefront" aria-hidden="true">
+      <Store size={25} />
+    </span>
   );
 }
 
@@ -266,7 +258,7 @@ export function Steps({ index, labels }: { index: number; labels: string[] }) {
   );
 }
 
-const accents = ["var(--accent)", "var(--teal)", "var(--orange)"];
+const accents = ["var(--mix-blue)", "var(--sky)", "var(--orange)"];
 export function paymentCount(count: number, t: (key: string) => string) {
   const label = t("Payments");
   return (

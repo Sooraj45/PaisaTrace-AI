@@ -3,7 +3,7 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><title>Saathi · Paytm prototype</title>
+  /><title>Saathi · Prototype</title>
   <link rel="icon" type="image/png" href="./saathi-icon.png">
   <script>
     const opsURL =
@@ -29,8 +29,8 @@
       place-items: center;
       height: 100dvh;
       background:
-        radial-gradient(ellipse at 15% 5%, #e3dcff 0, transparent 54%),
-        radial-gradient(ellipse at 95% 92%, #f8e0db 0, transparent 51%), #eef0fa;
+        radial-gradient(ellipse at 15% 5%, #c0e9ff 0, transparent 54%),
+        radial-gradient(ellipse at 95% 92%, #e1f0ff 0, transparent 51%), #e8f3ff;
       overflow: hidden;
       font:
         600 14px "Segoe UI",
@@ -54,13 +54,13 @@
       );
       padding: 5px;
       box-shadow:
-        0 32px 65px -10px #25214d46,
-        0 5px 14px #3924461a,
+        0 32px 65px -10px #12396146,
+        0 5px 14px #123e641a,
         inset 0 0 2px 2px #555;
       transform: scale(var(--s, 1));
     }
     section {
-      background: #f6f6fb;
+      background: #f1f7fd;
       border: 10px solid #09090c;
       border-radius: 67px;
       height: 100%;
@@ -73,7 +73,7 @@
       align-items: center;
       justify-content: space-between;
       padding: 0 31px;
-      color: #17192f;
+      color: #0b234b;
       font-size: 16px;
     }
     header i {
@@ -134,11 +134,11 @@
 
     :root[data-theme="dark"] body {
       background:
-        radial-gradient(ellipse at 24% 22%, #282247, transparent 70%),
-        radial-gradient(ellipse at 90% 92%, #302139, transparent 65%), #141527;
+        radial-gradient(ellipse at 24% 22%, #123759, transparent 70%),
+        radial-gradient(ellipse at 90% 92%, #0a3055, transparent 65%), #04142b;
     }
     :root[data-theme="dark"] section {
-      background: #0f101b;
+      background: #06162f;
     }
     :root[data-theme="dark"] header {
       color: white;
@@ -154,13 +154,13 @@
       right: clamp(18px, 3vw, 48px);
       bottom: clamp(20px, 5vh, 52px);
       max-width: 210px;
-      color: #252440;
+      color: #082858;
     }
     details {
       background: #ffffffae;
       backdrop-filter: blur(18px);
       box-shadow:
-        0 6px 20px #342e6812,
+        0 6px 20px #052b6a12,
         inset 0 1px 1px #fff9;
       border: 1px solid #ffffff9e;
       border-radius: 23px;
@@ -205,8 +205,8 @@
       font-weight: 500;
     }
     [aria-current="page"] {
-      background: #ebe8ff;
-      color: #5438cf;
+      background: #e1f4ff;
+      color: #0755aa;
       font-weight: 650;
     }
     aside svg {
@@ -238,15 +238,15 @@
     }
     aside hr {
       border: 0;
-      border-top: 1px solid #dedde7;
+      border-top: 1px solid #daebf9;
       margin: 6px;
     }
     aside .receive {
-      background: #674cde;
+      background: linear-gradient(110deg,#0759a9,#0079ba);
       color: #fff;
     }
     .receive:hover {
-      background: #5235ca;
+      background: #063f86;
     }
     @media (max-height: 520px) {
       aside {
@@ -317,7 +317,7 @@
           <path d="M72 7v4" stroke="black" stroke-width="2" />
         </svg>
       </header>
-      <iframe title="Saathi by Paytm (Prototype)"></iframe>
+      <iframe title="Saathi (Prototype)"></iframe>
       <footer></footer>
     </section>
   </main>

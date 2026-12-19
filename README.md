@@ -40,9 +40,9 @@ See [how the multilingual model works](semantic-model.md). Run `node chat-smoke.
 
 ## Using the redesigned app
 
-The [GitHub Pages preview](https://sooraj45.github.io/PaisaTrace-AI/) opens with an animated [Paytm wordmark](https://commons.wikimedia.org/wiki/File:Paytm_Logo_(standalone).svg), then introduces multilingual questions, bank deposits and Khata reminders. Swipe or use **Next** and **Back** to explore the three screens. **Skip** and **Get started** take you to Home. The illustrations use sample amounts.
+The [GitHub Pages preview](https://sooraj45.github.io/PaisaTrace-AI/) and the standalone app show the Saathi symbol, then animate the name. The transition to Home takes 2.5 seconds. Tap the logo to go straight to Home. With reduced motion enabled, a brief static logo appears instead.
 
-Choose **Onboarding** in the demo controls to replay the tour and continue to language selection and demo sign-in. Direct links to chat, Operations and the judge walkthrough bypass the tour.
+Choose **Onboarding** in the demo controls to explore multilingual questions, bank deposits and Khata reminders. Swipe or use **Next** and **Back**. Both **Skip** and **Get started** lead to language selection and demo sign-in. Direct links to chat, Operations and the judge walkthrough open their intended screens.
 
 Open the **Saathi** tab to type a question or tap the microphone for speech input. Tap a payment method in **Payment mix** to see its total, then tap it again to return to all methods.
 
@@ -70,7 +70,7 @@ For development, run `npm ci --legacy-peer-deps`, then `npm run dev`. Run `npm r
 
 ## Three-minute run
 
-1. Choose Onboarding, then Start and Marathi. Use a fictional ten-digit number and 1234. Choose Shop and review all three permissions. Select Just paying bills for the personal experience on a separate run.
+1. Choose Onboarding, then Skip and Marathi. Use a fictional ten-digit number and 1234. Choose Shop and review all three permissions. Select Just paying bills for the personal experience on a separate run.
 2. Tap the ₹150 difference, inspect ₹50 in processing fees and a ₹100 return. Dispute the deduction. Note the new ticket ID. Open Home and check the status card that replaces the ad.
 3. In Saathi ask “Aaj kitna bika?” Review ₹8,450 from 23 payments. In Khata open a customer, add a credit entry and mark it paid.
 4. In Bills choose electricity and enter any four demo digits. In Savings add ₹500 to the fridge goal and confirm. In Credit open details and accept. In Reports play the summary and review a reminder.

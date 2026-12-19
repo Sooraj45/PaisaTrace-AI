@@ -12,13 +12,12 @@ import {
   Volume2,
   Zap,
 } from "lucide-react";
-import { Orb, reducedMotion } from "./ui";
-import { PaytmMark } from "./PaytmMark";
+import { Orb, reducedMotion, SaathiSymbol } from "./ui";
 import { launchCopy } from "./launchCopy";
 import "./launch.css";
 
 type Translate = (key: string) => string;
-type LaunchProps = {
+type TourProps = {
   locale: string;
   languages: React.ReactNode;
   t: Translate;
@@ -143,41 +142,67 @@ function IntroArtwork({
   );
 }
 
-export function Launch({ locale, languages, t, onFinish }: LaunchProps) {
-  const [opening, setOpening] = useState(true);
+// The first Home entrance finishes 440ms after the launch handoff.
+export function Launch({
+  label,
+  onFinish,
+}: {
+  label: string;
+  onFinish: () => void;
+}) {
+  const finish = useRef(onFinish);
+  useEffect(() => {
+    finish.current = onFinish;
+  }, [onFinish]);
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => finish.current(),
+      reducedMotion() ? 650 : 2060,
+    );
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <button
+      type="button"
+      className="logoOpening"
+      onClick={onFinish}
+      aria-label={"Saathi · " + label}
+    >
+      <span className="launchArt" aria-hidden="true">
+        <span className="launchRings">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+        <span className="launchDisc" />
+        <span className="launchMark">
+          <SaathiSymbol />
+        </span>
+        <span className="launchName">
+          {Array.from("Saathi", (char, i) => (
+            <span key={i} style={{ animationDelay: 850 + i * 55 + "ms" }}>
+              {char}
+            </span>
+          ))}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+// All tour and setup steps remain available via the Onboarding demo control.
+export function FeatureTour({ locale, languages, t, onFinish }: TourProps) {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const start = useRef<{ x: number; y: number } | null>(null);
   const copy = launchCopy[locale] || launchCopy.en;
   const last = index === copy.slides.length - 1;
-  useEffect(() => {
-    if (!opening) return;
-    const timer = window.setTimeout(
-      () => setOpening(false),
-      reducedMotion() ? 850 : 2050,
-    );
-    return () => window.clearTimeout(timer);
-  }, [opening]);
   function move(to: number) {
     if (to === index || to < 0 || to >= copy.slides.length) return;
     setDirection(to > index ? 1 : -1);
     setIndex(to);
   }
-  if (opening)
-    return (
-      <button
-        type="button"
-        className="logoOpening"
-        onClick={() => setOpening(false)}
-        aria-label={"Paytm · " + copy.next}
-      >
-        <span className="logoWaves" aria-hidden="true" />
-        <PaytmMark />
-        <span className="openingCaption">
-          Saathi <span>·</span> Prototype
-        </span>
-      </button>
-    );
   return (
     <div
       className="welcome"
@@ -192,7 +217,7 @@ export function Launch({ locale, languages, t, onFinish }: LaunchProps) {
         <div className="identity">
           <Orb />
           <span>
-            Saathi<small>by Paytm (Prototype)</small>
+            Saathi<small>Prototype</small>
           </span>
         </div>
         <label className="introLanguage">

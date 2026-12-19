@@ -1,4 +1,4 @@
-/* The launch view runs only on the app entry routes. */
+/* App launch. The entrance of Home occupies the final 440 ms. */
 :is(.splash, .intro) .page {
   padding: 0;
   animation: none;
@@ -10,117 +10,167 @@
   place-items: center;
   position: relative;
   overflow: hidden;
-  background: radial-gradient(
-    ellipse at 50% 45%,
-    #fff 32%,
-    #f6faff 78%,
-    #e6f7ff
-  );
-  color: #223463;
-  animation: logoLeave 0.32s var(--ease) 1.78s both;
+  padding: 0;
+  border-radius: 0;
+  isolation: isolate;
+  background:
+    radial-gradient(circle at 7% 70%, #77daff40, transparent 31%),
+    radial-gradient(circle at 100% 24%, #77daff40, transparent 29%),
+    linear-gradient(166deg, #f1fbff, white 50%, #eff9ff);
+  animation: launchExit 300ms 1840ms ease-in-out both;
 }
 .logoOpening:active:not(:disabled) {
   scale: 1;
 }
-.paytmMark {
-  width: 50%;
-  max-width: 221px;
-  height: auto;
+.launchArt {
   position: relative;
-  overflow: visible;
-  margin: 0 !important;
-}
-.paytmMark g {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: letterIn 0.7s var(--spring) both;
-}
-.paytmMark g:nth-child(2) {
-  animation-delay: 0.09s;
-}
-.paytmMark g:nth-child(3) {
-  animation-delay: 0.18s;
-}
-.paytmMark g:nth-child(4) {
-  animation-delay: 0.27s;
-}
-.paytmMark g:nth-child(5) {
-  animation-delay: 0.36s;
-}
-.logoWaves,
-.logoWaves:before,
-.logoWaves:after {
-  position: absolute;
-  border-radius: 50%;
+  width: min(100%, 46dvh, 420px);
   aspect-ratio: 1;
-  width: 68%;
-  background: radial-gradient(transparent 55%, #45c4ff17);
-  border: 1px solid #6bc7ff45;
-  animation: logoBloom 1.55s var(--ease) 0.35s both;
+  container-type: inline-size;
+  display: grid;
+  place-items: center;
+  top: -1.5dvh;
+  background: radial-gradient(circle, #1084ff1c, transparent 70%);
 }
-.logoWaves:before,
-.logoWaves:after {
-  content: "";
-  inset: 0;
+.launchArt > * {
+  position: absolute;
+}
+.launchRings,
+.launchRings i,
+.launchDisc {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.launchRings {
   width: 100%;
-  animation-delay: 0.17s;
+  aspect-ratio: 1;
 }
-.logoWaves:after {
-  animation-delay: 0.34s;
-}
-.openingCaption {
+.launchRings i {
   position: absolute;
-  bottom: calc(9% + var(--safe));
+  width: 82%;
+  aspect-ratio: 1;
+  border: 1px solid #58c8fa38;
+  animation: saathiRipple 2s 50ms cubic-bezier(0.17, 0.8, 0.23, 1) both;
+}
+.launchRings i:nth-child(2) {
+  width: 104%;
+  animation-delay: 135ms;
+  opacity: 0.81;
+}
+.launchRings i:nth-child(3) {
+  width: 126%;
+  animation-delay: 220ms;
+  opacity: 0.62;
+}
+.launchRings i:nth-child(4) {
+  width: 148%;
+  animation-delay: 305ms;
+  opacity: 0.45;
+}
+.launchDisc {
+  width: 72.3%;
+  aspect-ratio: 1;
+  background: white;
+  box-shadow: 0 0 0 3.3cqw #ffffff78;
+}
+.launchMark {
+  width: 32.82%;
+  aspect-ratio: 1;
+  animation:
+    symbolIn 560ms both,
+    symbolLift 450ms 610ms ease-in-out forwards;
+}
+.saathiSymbol {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.launchName {
+  top: 56%;
   display: flex;
-  gap: 7px;
-  align-items: center;
-  font-size: 14px;
-  letter-spacing: -0.02em;
-  animation: rise 0.48s var(--ease) 0.55s both;
+  direction: ltr;
+  font:
+    800 13.85cqw/1 Inter,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.042em;
+  padding-right: 0.042em;
+  color: #052567;
 }
-.openingCaption span {
-  color: #00aeed;
+.launchName span {
+  animation: saathiLetter 385ms both;
 }
-.logoOpening:after {
-  content: "";
-  height: 8px;
-  position: absolute;
-  inset: auto 0 0;
-  background: linear-gradient(#2fc2f9 50%, #143568 50%);
-  transform-origin: left;
-  animation: grow 0.9s var(--ease) 0.25s both;
+.launchName span:nth-child(n + 4) {
+  color: #00aff3;
 }
-@keyframes letterIn {
-  from {
-    transform: translateY(50%) scale(0.75);
+@keyframes symbolIn {
+  0% {
     opacity: 0;
+    transform: translateY(11%) scale(0.55);
   }
-  to {
+  46% {
+    opacity: 1;
+  }
+  65% {
+    transform: translateY(-0.5%) scale(1.02);
+  }
+  100% {
     opacity: 1;
     transform: none;
   }
 }
-@keyframes logoBloom {
-  0% {
-    scale: 0.3;
-    opacity: 0;
-  }
-  36% {
-    opacity: 1;
-  }
-  100% {
-    scale: 1.85;
-    opacity: 0;
-  }
-}
-@keyframes logoLeave {
+@keyframes symbolLift {
   from {
-    opacity: 1;
+    transform: none;
   }
   to {
-    opacity: 0;
+    transform: translateY(-36%) scale(0.89);
   }
 }
+@keyframes saathiLetter {
+  0% {
+    opacity: 0;
+    transform: translateY(0.28em);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-0.018em);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes saathiRipple {
+  from {
+    transform: scale(0.5);
+    border-color: transparent;
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes launchExit {
+  to {
+    opacity: 0;
+    transform: translateY(-16px);
+  }
+}
+.home[data-launched] .page {
+  animation: arrive 440ms var(--ease);
+}
+.home[data-launched] .digits {
+  animation-duration: 390ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .launchMark {
+    transform: translateY(-36%) scale(0.89);
+  }
+}
+/* Optional onboarding tour */
+
 .welcome {
   min-height: 100dvh;
   display: flex;
@@ -287,22 +337,22 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  color: #22204b;
+  color: #0b234b;
   background:
-    radial-gradient(ellipse at 2% 100%, #c1dfff, transparent 62%),
-    radial-gradient(ellipse at 94% 10%, #fbd8f6, transparent 58%),
-    linear-gradient(140deg, #e0d9ff, #a69cfa);
+    radial-gradient(ellipse at 2% 100%, #c4ebff, transparent 62%),
+    radial-gradient(ellipse at 94% 10%, #e9fbff, transparent 58%),
+    linear-gradient(140deg, #d6f4ff, #7ed2ff);
   box-shadow: inset 0 0 0 1px #ffffff40;
 }
 [data-slide="2"] .illustration {
   background:
     radial-gradient(ellipse at 100% 100%, #7cdacf, transparent 68%),
-    linear-gradient(140deg, #ccdfff, #d4f8ea);
+    linear-gradient(140deg, #cde9ff, #d4f8ea);
 }
 [data-slide="3"] .illustration {
   background:
     radial-gradient(ellipse at 90% 0, #ffeabf, transparent 60%),
-    linear-gradient(145deg, #ffd9c2, #f3b5ca 60%, #c5adff);
+    linear-gradient(145deg, #c8eaff, #b0eaff 60%, #61bcf3);
 }
 .introStage {
   position: absolute;
@@ -365,7 +415,7 @@
   line-height: 1.23;
 }
 .introStage small {
-  color: #514e72;
+  color: #466283;
   font-size: 3.6cqw;
   margin: 0 0 0.7cqw;
   font-weight: 550;
@@ -384,7 +434,7 @@
   box-shadow:
     0 0 0 12px #fff4,
     0 0 0 25px #ffffff28,
-    0 20px 48px #4e22df44;
+    0 20px 48px #0185cb44;
   animation: pop 0.7s var(--spring) both;
 }
 .voiceAura .orb {
@@ -401,7 +451,7 @@
 }
 .voiceWave i {
   flex: 1;
-  background: #654bda;
+  background: #0876be;
   border-radius: 10px;
   animation: waveBar 1.05s ease-in-out infinite alternate;
 }
@@ -425,7 +475,7 @@
   padding: 3.6cqw 4.5cqw;
   background: #ffffffed;
   box-shadow:
-    0 3cqw 8cqw #44378028,
+    0 3cqw 8cqw #09497b28,
     inset 0 0 0 1px #fff8;
   backdrop-filter: blur(12px);
   border-radius: 5.8cqw;
@@ -435,7 +485,7 @@
   left: 8%;
   top: 12%;
   border-bottom-left-radius: 1.6cqw;
-  background: linear-gradient(115deg, #6641de, #8161fc);
+  background: linear-gradient(115deg, #064591, #0496d8);
   color: white;
   font-weight: 600;
   gap: 2cqw;
@@ -461,8 +511,8 @@
   width: 11cqw;
   height: 11cqw;
   border-radius: 50%;
-  background: #edeaff;
-  color: #6346df;
+  background: #e1f4ff;
+  color: #0755aa;
 }
 @keyframes cardAppear {
   from {
@@ -475,7 +525,7 @@
 .introBook {
   border-radius: 6cqw;
   padding: 6cqw;
-  box-shadow: 0 4cqw 10cqw #44378026;
+  box-shadow: 0 4cqw 10cqw #09497b26;
   animation: cardAppear 0.6s var(--spring) 0.12s backwards;
 }
 .bankPaper {
@@ -487,12 +537,12 @@
   padding-bottom: 10cqw;
 }
 .bankPaper i {
-  color: #6446d9;
+  color: #0755aa;
   float: right;
 }
 .bankPaper strong {
   display: block;
-  border-bottom: 1.7px dashed #cbcce1;
+  border-bottom: 1.7px dashed #cddfee;
   padding-bottom: 4cqw;
   margin-bottom: 4cqw;
 }
@@ -503,10 +553,10 @@
   gap: 1cqw;
   margin-top: 2.6cqw;
   font-size: 3.5cqw;
-  color: #5a5872;
+  color: #506a89;
 }
 .deduction b {
-  color: #373351;
+  color: #0f3157;
   white-space: nowrap;
 }
 .credited {
@@ -544,16 +594,16 @@
 }
 .introBook {
   width: 65%;
-  background: linear-gradient(130deg, #7350ec, #483098);
+  background: linear-gradient(130deg, #047fc3, #062666);
   color: white;
   rotate: -6deg;
   text-align: left;
   top: 16%;
-  border-left: 2cqw solid #4734aa;
+  border-left: 2cqw solid #054d9d;
   box-shadow:
     0 1.6cqw 0 -0.4cqw white,
-    0 2.4cqw #4b3494,
-    0 5cqw 8cqw #2a165538;
+    0 2.4cqw #045087,
+    0 5cqw 8cqw #06355a38;
 }
 .binding {
   display: flex;
@@ -566,8 +616,8 @@
   width: 2.2cqw;
   height: 6.2cqw;
   border-radius: 6px;
-  background: linear-gradient(90deg, #eee, #9998cc);
-  box-shadow: 0 1cqw #32217a;
+  background: linear-gradient(90deg, #eee, #88b9d5);
+  box-shadow: 0 1cqw #01376f;
 }
 .introBook strong {
   font-size: 5.6cqw;
@@ -584,8 +634,8 @@
   font-size: 2.8cqw;
   width: 8.5cqw;
   height: 8.5cqw;
-  background: #ddd4ff;
-  color: #513393;
+  background: #d7edff;
+  color: #0755aa;
   font-weight: 700;
 }
 .introBook div:nth-of-type(3) i {
@@ -677,10 +727,5 @@
   }
   .introTop .identity small {
     font-size: 9px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .logoWaves {
-    display: none;
   }
 }

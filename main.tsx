@@ -30,11 +30,10 @@ import {
   PaymentWeek,
   BankPicker,
   demoBanks,
-  reducedMotion,
 } from "./ui";
 import { Settings2, CircleCheckBig } from "lucide-react";
 import { LayoutGrid } from "lucide-react";
-import logo from "./logo.png";
+import logo from "./saathi-logo.png";
 import {
   ArrowUpRight,
   ArrowUp,
@@ -62,7 +61,6 @@ import {
   MonitorSpeaker,
   Download,
 } from "lucide-react";
-import clip from "./ai.mp4";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter, useLocation, useNavigate } from "react-router-dom";
@@ -70,7 +68,7 @@ import { create } from "zustand";
 import {
   House,
   AudioLines,
-  BookOpen,
+  BookOpenText,
   UserRound,
   Languages,
   ChevronRight,
@@ -113,7 +111,7 @@ import "@fontsource/inter/latin-700.css";
 import "@fontsource/noto-sans-devanagari/devanagari-400.css";
 import "@fontsource/noto-sans-devanagari/devanagari-700.css";
 import "./style.css";
-import { Launch } from "./Launch";
+import { Launch, FeatureTour } from "./Launch";
 const judgeMode = new URLSearchParams(location.search).has("judge");
 const operationsSession = document.querySelector<HTMLMetaElement>('meta[name="saathi-operations-session"]')?.content;
 const serverOperations = !!operationsSession || !!document.querySelector('meta[name="saathi-operations-required"]') ||
@@ -358,9 +356,9 @@ const names: any = {
 };
 const icons: any = {
   home: House,
-  saathi: AudioLines,
-  khata: BookOpen,
-  profile: UserRound,
+  saathi: Sparkles,
+  khata: BookOpenText,
+  profile: CircleUserRound,
   bills: ReceiptText,
   settlements: Wallet,
   tickets: Ticket,
@@ -373,14 +371,6 @@ function Avatar() {
   return (
     <span className="avatar">
       <Orb />
-      <video
-        muted
-        autoPlay={!reducedMotion()}
-        loop
-        playsInline
-        src={clip}
-        aria-hidden="true"
-      />
     </span>
   );
 }
@@ -393,7 +383,7 @@ function App() {
     locationInfo = useLocation(),
     path = locationInfo.pathname,
     [, route, rid] = path.split("/"),
-    p = route || "splash",
+    p = route || "intro",
     l = p === "ops" ? "en" : localDB.language,
     t = (k: string) => tr(l, k),
     go = (s: string) => {
@@ -606,7 +596,7 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = l;
     document.title =
-      p === "ops" ? "Saathi Operations" : "Saathi by Paytm (Prototype)";
+      p === "ops" ? "Saathi Operations" : "Saathi · Prototype";
   }, [l, p]);
   useEffect(() => {
     query("");
@@ -2343,9 +2333,13 @@ function App() {
             {t("Hello")}, {u.name.split(" ")[0]}!
           </h2>
           <p>
-            {chatLanguages.includes(l)
-              ? t("Ask about the demo in English, Hindi or Marathi.")
-              : t("What would you like to check?")}
+            {t("What would you like to check?")}
+            {chatLanguages.includes(l) && (
+              <>
+                <br />
+                {t("Ask about the demo in English, Hindi or Marathi.")}
+              </>
+            )}
           </p>
         </div>
       )}
@@ -3363,14 +3357,12 @@ function App() {
     ),
     intro: (
       <Launch
-        locale={l}
-        languages={lang}
-        t={t}
-        onFinish={() => nav("/home", { replace: true })}
+        label={t("Home")}
+        onFinish={() => nav("/home", { replace: true, state: { launched: true } })}
       />
     ),
     splash: (
-      <Launch
+      <FeatureTour
         locale={l}
         languages={lang}
         t={t}
@@ -3436,7 +3428,7 @@ function App() {
     home,
     saathi: chat,
     transactions: (
-      <section className="activityList">
+      <div className="paymentOverview">
         {tabs}
         {bankButton}
         {p === "transactions" && (
@@ -3451,62 +3443,64 @@ function App() {
             t={t}
           />
         )}
-        <div className="receiptHeading">
-          <h3>{t(expanded ? "All transactions" : "Payments")}</h3>
-          <button
-            type="button"
-            className="link"
-            aria-expanded={expanded}
-            onClick={() => {
-              expand(!expanded);
-              query("");
-              filter({});
-              reverse(false);
-            }}
-          >
-            {t(expanded ? "Show less" : "View all")}
-            <ChevronDown size={15} />
-          </button>
-        </div>
-        {expanded ? (
-          listing(db.transactions, tx)
-        ) : (
-          <>
-            {!dailyPayments.length && (
-              <p className="noReceipts">{t("No payments this day")}</p>
-            )}
-            {(fullDay ? dailyPayments : dailyPayments.slice(0, 4)).map(
-              (x: any) => (
-                <button
-                  className="payline"
-                  key={x.id}
-                  onClick={() => detail(x)}
-                >
-                  <Initials
-                    name={
-                      db.customers.find((c: any) => c.id === x.customerId)
-                        ?.name || x.id
-                    }
-                    received
-                  />
-                  <small>{paymentLabel(x)}</small>
-                  <span>
-                    {db.customers.find((c: any) => c.id === x.customerId)
-                      ?.name || x.id}
-                  </span>
-                  <b>{money(x.amount)}</b>
-                  <i>{t(x.method)}</i>
-                </button>
-              ),
-            )}
-            {dailyPayments.length > 4 &&
-              btn(
-                fullDay ? "Show less" : "Show more",
-                () => showFullDay(!fullDay),
-                "link",
+        <section className="activityList paymentDetails">
+          <div className="receiptHeading">
+            <h3>{t(expanded ? "All transactions" : "Payments")}</h3>
+            <button
+              type="button"
+              className="link"
+              aria-expanded={expanded}
+              onClick={() => {
+                expand(!expanded);
+                query("");
+                filter({});
+                reverse(false);
+              }}
+            >
+              {t(expanded ? "Show less" : "View all")}
+              <ChevronDown size={15} />
+            </button>
+          </div>
+          {expanded ? (
+            listing(db.transactions, tx)
+          ) : (
+            <>
+              {!dailyPayments.length && (
+                <p className="noReceipts">{t("No payments this day")}</p>
               )}
-          </>
-        )}
+              {(fullDay ? dailyPayments : dailyPayments.slice(0, 4)).map(
+                (x: any) => (
+                  <button
+                    className="payline"
+                    key={x.id}
+                    onClick={() => detail(x)}
+                  >
+                    <Initials
+                      name={
+                        db.customers.find((c: any) => c.id === x.customerId)
+                          ?.name || x.id
+                      }
+                      received
+                    />
+                    <small>{paymentLabel(x)}</small>
+                    <span>
+                      {db.customers.find((c: any) => c.id === x.customerId)
+                        ?.name || x.id}
+                    </span>
+                    <b>{money(x.amount)}</b>
+                    <i>{t(x.method)}</i>
+                  </button>
+                ),
+              )}
+              {dailyPayments.length > 4 &&
+                btn(
+                  fullDay ? "Show less" : "Show more",
+                  () => showFullDay(!fullDay),
+                  "link",
+                )}
+            </>
+          )}
+        </section>
         {u.offers && (
           <button className="feature reporting" onClick={() => go("credit")}>
             <strong>{t("Stock up for your shop")}</strong>
@@ -3516,7 +3510,7 @@ function App() {
             </span>
           </button>
         )}
-      </section>
+      </div>
     ),
     settlements: rid ? (
       s ? (
@@ -4016,6 +4010,7 @@ function App() {
     <main
       className={p === "ops" ? "ops-app" : p + (basic ? " inner" : " rootTab")}
       data-route={p}
+      data-launched={(p === "home" && locationInfo.state?.launched) || undefined}
       data-detail={!!rid}
       data-personal={personal}
     >
@@ -4088,7 +4083,7 @@ function App() {
                   Saathi
                 </div>
               ) : (
-                <h3>{t(names[p] || "Home")}</h3>
+                <h3>{t(p === "transactions" ? "Payments" : names[p] || "Home")}</h3>
               )}
               {p === "saathi" && (
                 <>
@@ -4247,7 +4242,7 @@ function App() {
               key={i}
               style={{
                 left: ((i * 37) % 100) + "%",
-                background: ["#795af9", "#04c4a2", "#ffb400", "#fd5793"][i % 4],
+                background: ["#0755aa", "#00b4f5", "#ffad43", "#12b498"][i % 4],
                 animationDelay: (i % 11) / 12 + "s",
               }}
             />
