@@ -1,10 +1,10 @@
 import React,{useEffect,useRef,useState} from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Store,LocateFixed} from "lucide-react";
+import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Store,LocateFixed,Camera} from "lucide-react";
 import directory from "./client-directory.json";
 import portraits from "./client-portraits.jpg";
-import storefronts from "./demo-storefronts.json";
+import StorePhoto from "./StorePhoto";
 import "./OpsClients.css";
 import ShopProducts,{Scanner,type Equipment} from "./ShopProducts";
 import {demoDirectoryStore,directoryKey as localKey,recordShopActivity} from "./shopActivity.mjs";
@@ -23,21 +23,6 @@ function nearbyCity(point:L.LatLngTuple|null){
   const ranked=Object.entries(centres).map(([city,centre])=>({city,metres:L.latLng(point).distanceTo(centre as L.LatLngTuple)}))
     .sort((a,b)=>a.metres-b.metres);
   return ranked[0]?.metres<=25000?ranked[0].city:"";
-}
-const counterPhotos = import.meta.glob<string>("./counter-*.jpg", {eager:true, import:"default"});
-function StorePhoto({shop,photo,products}:{shop:string;photo?:string;products:string[]}){
-  let kind: keyof typeof storefronts = "general";
-  if(/handloom|sari|saree/i.test(shop))kind="handloom";
-  else if(/fabric|textile|cloth/i.test(shop))kind="fabric";
-  else if(/masal|spice/i.test(shop))kind="spice";
-  else if(/stationery|stationary|book/i.test(shop))kind="stationery";
-  else if(/mobile|phone|electronic/i.test(shop))kind="mobile";
-  const counter = !photo && products.includes("UPI Sticker") && products.includes("Sound Box");
-  const title = photo ? "Storefront of "+shop : counter ? "Illustrative shop counter with a physical UPI QR stand and sound box" : "Illustrative shopfront";
-  return <figure className={"cl-store-photo"+(counter?" cl-counter-photo":"")}>
-    <img src={photo || (counter ? counterPhotos["./counter-"+kind+".jpg"] : storefronts[kind])} alt={title}/>
-    <figcaption>{photo?"Store photo":counter?"Demo store photo · UPI QR stand and sound box":"Demo store photo"}</figcaption>
-  </figure>;
 }
 function Portrait({client}:{client:Client}){
   const n=client.portrait;
@@ -168,7 +153,7 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
       setClients(all=>[...all.filter(c=>c.id!==record.id),record]);setCity(record.city);select(record.id);setDraft(null);setSaved("Customer saved");refresh(v=>v+1);
     }catch(e){setError(e instanceof Error?e.message:"Could not save the customer.");}finally{setBusy(false);}}
   return <section className="cl-page" aria-label="Customer directory">
-    <div className="cl-toolbar"><label className="cl-location"><MapPin size={18}/><span>Location</span><select aria-label="Location" disabled={!!draft} value={city} onChange={e=>{setCity(e.target.value);select("");setSaved("");}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select><ChevronDown size={15}/></label>
+    <div className="cl-toolbar"><label className="cl-location"><MapPin size={18}/><span>City</span><select aria-label="Location" disabled={!!draft} value={city} onChange={e=>{setCity(e.target.value);select("");setSaved("");}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select><ChevronDown size={15}/></label>
       {!draft&&<button className="op-primary" disabled={loading} onClick={()=>start()}><Plus size={16}/> Add customer</button>}</div>
     {error&&<div role="alert" className="cl-error">{error} <button onClick={()=>{setError("");refresh(v=>v+1)}}>Refresh directory</button></div>}{saved&&<p role="status" className="cl-saved">{saved}</p>}
     {draft?<form className="cl-panel cl-form" onSubmit={save}><h2>{clients.some(c=>c.id===draft.id)?"Edit customer":"Add customer"}</h2>
@@ -211,11 +196,12 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
       {gpsFix>0&&<div className="cl-city-review"><label>Confirm registered city<select aria-label="Confirm registered city" required value={gpsCity} onChange={e=>confirmCity(e.target.value)}><option value="">Choose the shop’s city</option>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>{suggestion && !gpsCity&&<button type="button" className="op-secondary" onClick={()=>confirmCity(suggestion)}>Use {suggestion}</button>}</div>}
       <div className="cl-actions"><button type="submit" className="op-primary" disabled={locating}>{busy?"Saving…":gpsCity?"Save customer in "+gpsCity:"Save customer"}</button><button type="button" className="op-secondary" onClick={()=>{resetCapture();setDraft(null);setError("");}}>Cancel</button></div></fieldset></form>:
       <div className="cl-grid"><div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
-      <div className="cl-detail">{current&&<article className="cl-panel"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
-      <StorePhoto shop={current.shop} photo={current.storePhoto} products={current.products}/>
-      <button type="button" className="op-secondary" onClick={()=>{start(current);setEquipmentCamera("store");}}>{current.storePhoto?"Retake main photo":"Replace demo photo"}</button>
+      <div className="cl-detail">{current&&<article className="cl-panel cl-shop-card"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
+      <p className="cl-address"><MapPin size={15}/> {current.address}, {current.city}</p>
+      <div className="cl-main-photo"><StorePhoto shop={current.shop} photo={current.storePhoto} products={current.products}/>
+      <button type="button" className="op-secondary" onClick={()=>{start(current);setEquipmentCamera("store");}}><Camera size={15}/>{current.storePhoto?"Retake main photo":"Replace demo photo"}</button></div>
       <ShopProducts key={current.id} upiSticker={current.upiSticker} soundBoxPhoto={current.soundBoxPhoto}/>
-      <p className="cl-address"><MapPin size={15}/> {current.address}, {current.city}</p></article>}
+      </article>}
       <article className="cl-panel cl-map-card"><h2>Shop locations <span>{city}</span></h2><ShopMap rows={rows} city={city} active={current?.id} editing={false} point={null} pick={pick} select={select}/>
       {current&&<div className="cl-map-foot"><span><LocateFixed size={15}/> {current.lat.toFixed(6)}, {current.lng.toFixed(6)}</span><a target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${current.lat}&mlon=${current.lng}#map=18/${current.lat}/${current.lng}`}>Open map ↗</a></div>}
       <small className="cl-muted">Saved shop pins · Demo locations</small></article></div></div>}

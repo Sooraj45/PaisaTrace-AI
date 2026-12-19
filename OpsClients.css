@@ -27,3 +27,45 @@
 .cl-saved-equipment figure {display:inline-grid;vertical-align:top;gap:5px;margin:6px 14px 8px 0}
 .cl-saved-equipment figure img {height:84px;max-width:180px;object-fit:contain;border-radius:6px}
 .cl-saved-equipment figcaption {font-size:12px}
+
+/* Directory controls and the selected shop share the same horizontal edges. */
+.ops-app .cl-page {width:100%;max-width:none;box-sizing:border-box;background:transparent;box-shadow:none;border:0;padding:0;margin:0}
+.cl-page .cl-toolbar {gap:12px;margin:0 0 16px}
+.cl-toolbar .cl-location {gap:8px;height:42px;box-sizing:border-box;padding:0 12px}
+.cl-toolbar .cl-location select {min-height:40px;width:auto;max-width:132px;padding:0 24px 0 0;margin-right:-24px}
+.cl-toolbar .cl-location>span {color:#526d7f}
+.cl-page .cl-grid {gap:16px;grid-template-columns:minmax(218px,.85fr) minmax(0,2fr)}
+.cl-page .cl-detail {min-width:0;gap:16px}
+.cl-detail>.cl-panel {margin:0}
+.cl-page .cl-list {padding:8px}
+.cl-list h2 {display:flex;align-items:center;gap:8px;margin:0;padding:10px 10px 12px}
+.cl-list h2 span {margin:0;border-radius:20px;padding:1px 7px;color:#175c83;background:#edf6fb;font-variant-numeric:tabular-nums}
+.cl-list button {padding:10px 8px;gap:9px;line-height:1.35}
+.cl-list button+button {margin-top:3px}
+.cl-list button.active {background:#edf7ff;border-color:#98cbed}
+.cl-list button:focus-visible {outline-offset:-2px}
+.cl-list button>svg,.cl-profile button,.cl-address svg {flex:none}
+.cl-list .cl-avatar {width:36px;height:36px}
+.cl-list strong {font-size:13px}
+.cl-list small {font-size:12px}
+.cl-profile>div {min-width:0;overflow-wrap:anywhere;flex:1}
+.cl-profile .cl-avatar {width:46px;height:46px}
+.cl-shop-card .cl-address {margin:10px 0 14px;gap:6px;line-height:1.4}
+.cl-main-photo {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 12px}
+.cl-main-photo .cl-store-photo {display:contents}
+.cl-main-photo img {grid-column:1/-1;height:auto;max-height:340px}
+.cl-main-photo figcaption {line-height:1.4;margin:0}
+.cl-main-photo .op-secondary {white-space:normal;margin:0}
+.cl-shop-card .cl-saved-equipment {border-top:1px solid #dce6ed;margin:12px 0 0;padding-top:4px}
+@media(max-width:900px){
+  .cl-page .cl-grid {grid-template-columns:minmax(0,1fr)}
+  .cl-page .cl-list {max-height:200px}
+}
+@media(max-width:480px){
+  .cl-page .cl-toolbar {gap:8px}
+  .cl-toolbar .cl-location {padding:0 8px;gap:5px}
+  .cl-page .cl-grid,.cl-page .cl-detail {gap:12px}
+  .cl-main-photo {grid-template-columns:minmax(0,1fr)}
+  .cl-main-photo .op-secondary {justify-self:start}
+  .cl-detail .cl-counter-photo img {height:210px}
+}

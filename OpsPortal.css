@@ -60,6 +60,20 @@ main.ops-app {
 .ops-pilot-wrap .pilot>section { padding:20px; margin:18px 0; }.ops-pilot-wrap .tourEntry,.ops-tour-link {margin-top:12px;}
 .ops-content .tourGuide { margin:0 0 18px!important; }
 .op-audit-fields .op-textlink { justify-self:start; }
+.ops-photo-change {padding:0 0 18px 42px;color:#243f54}
+.ops-event .ops-compare-label {color:var(--op-blue);font-size:12px;line-height:1.3;margin-left:auto}
+.ops-event .ops-compare-label + svg {margin-left:0;flex-shrink:0}
+.ops-change-meta {display:flex;flex-wrap:wrap;gap:8px 26px;margin:0 0 14px}
+.ops-change-meta dt,.ops-photo-change figcaption {font-size:12px;color:#537084}
+.ops-change-meta dd {font-size:14px;font-weight:600;margin:0;overflow-wrap:anywhere}
+.ops-photo-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:860px}
+.ops-comparison-side {background:#f4f8fb;border:1px solid #d8e4ec;border-radius:10px;padding:10px;min-width:0}
+.ops-comparison-side h3 {font-size:14px;margin:0 0 7px}
+.ops-comparison-side figure {margin:0}
+.ops-comparison-side figure img,.ops-comparison-side .cl-store-photo.cl-counter-photo img {display:block;width:100%;height:auto;aspect-ratio:4 / 3;max-height:290px;object-fit:contain;border-radius:5px;background:#e8f0f5}
+.ops-comparison-side figcaption {margin-top:6px;line-height:1.35}
+.ops-comparison-side .ops-photo-missing {display:grid;place-content:center;aspect-ratio:4 / 3;margin:0;color:#526d82}
+@media(max-width:600px){.ops-photo-change {padding-left:0}.ops-photo-pair {gap:7px}.ops-comparison-side {padding:6px}.ops-change-meta {gap:6px 14px}}
 .op-audit-fields pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:240px; overflow:auto; padding:10px; border-radius:8px; background:#f4f7fa; }
 .ops-app>aside[role=status] { bottom:26px; }
 .ops-login { min-height:100dvh;display:grid;place-items:center; padding:clamp(18px,4vw,60px);background:radial-gradient(ellipse at 10% 0,#e1edf2 0%,transparent 50%),#f3f6f9; }

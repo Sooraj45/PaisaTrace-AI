@@ -10,9 +10,10 @@ import OpsRefunds from "./OpsRefunds";
 import OpsTicketAlerts from "./OpsTicketAlerts";
 import OpsMyTickets from "./OpsMyTickets";
 import "./OpsPortal.css";
-import {demoDirectoryStore,directoryKey} from "./shopActivity.mjs";
+import {activitySummary,demoDirectoryStore,directoryKey} from "./shopActivity.mjs";
 
 const OpsClients = lazy(() => import("./OpsClients"));
+const StorePhoto = lazy(() => import("./StorePhoto"));
 
 const sections = [
   {id:"clients",label:"Client",title:"Client directory",icon:UsersRound},
@@ -98,6 +99,71 @@ function Team({db, showAgent}: any) {
   })}</div>;
 }
 
+type PhotoSnapshot =
+  | {kind:"photo";src:string}
+  | {kind:"demo";shop:string;products:string[]}
+  | {kind:"none"};
+type PhotoComparison = {before:PhotoSnapshot;after:PhotoSnapshot};
+type PhotoEvent = {id:string;action:string;user:string;shop:string;city:string;time:string;source:string;hasComparison:boolean};
+
+function ComparisonPhoto({side,snapshot}:{side:"before"|"after";snapshot:PhotoSnapshot}) {
+  const before=side==="before";
+  return <div data-side={side} className="ops-comparison-side">
+    <h3>{before?"Before":"After"}</h3>
+    {snapshot.kind==="photo" && <figure><img src={snapshot.src} alt={before?"Previous store photo":"New store photo"}/><figcaption>Store photo</figcaption></figure>}
+    {snapshot.kind==="demo" && <Suspense fallback={<p role="status">Loading demo photo…</p>}>
+      <StorePhoto shop={snapshot.shop} products={snapshot.products}/>
+    </Suspense>}
+    {snapshot.kind==="none" && <p className="ops-photo-missing">{before?"No previous photo":"No photo saved"}</p>}
+  </div>;
+}
+
+function PhotoEventRow({event,live}:{event:PhotoEvent;live:boolean}) {
+  const [open,setOpen]=useState(false);
+  const [comparison,setComparison]=useState<PhotoComparison|null>(null);
+  const [failed,setFailed]=useState(false);
+  const [attempt,setAttempt]=useState(0);
+  useEffect(()=>{
+    if(!open||!event.hasComparison||comparison)return;
+    const controller=new AbortController();
+    async function load(){
+      setFailed(false);
+      try{
+        let detail;
+        if(live){
+          const response=await fetch("/api/clients?view=activity&event="+encodeURIComponent(event.id),{cache:"no-store",signal:controller.signal});
+          if(!response.ok)throw Error();
+          detail=(await response.json()).event;
+        }else{
+          const directory=JSON.parse(demoDirectoryStore().getItem(directoryKey)||"[]");
+          for(const shop of directory){
+            detail=shop.activity?.find((record:{id:string})=>record.id===event.id);
+            if(detail)break;
+          }
+        }
+        if(detail?.id!==event.id||!detail.comparison?.before||!detail.comparison?.after)throw Error();
+        if(!controller.signal.aborted)setComparison(detail.comparison);
+      }catch{if(!controller.signal.aborted)setFailed(true);}
+    }
+    void load();
+    return ()=>controller.abort();
+  },[open,event.id,event.hasComparison,live,comparison,attempt]);
+  return <details className="ops-event" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary><span className="op-event-icon"><Activity size={16}/></span><span><b>{event.action}</b><small>{event.user} · {event.time} · {event.source}</small></span><span className="ops-compare-label">{event.hasComparison?"Compare photos":"Photo details"}</span><ChevronRight size={16}/></summary>
+    {open && <section className="ops-photo-change" aria-label="Store photo change">
+      <dl className="ops-change-meta">
+        <div><dt>Agent</dt><dd>{event.user}</dd></div>
+        <div><dt>Shop</dt><dd>{event.shop || "Not recorded"}</dd></div>
+        <div><dt>City</dt><dd>{event.city || "Not recorded"}</dd></div>
+      </dl>
+      {!event.hasComparison ? <p>Photos were not archived for this change.</p>
+        : comparison ? <div className="ops-photo-pair"><ComparisonPhoto side="before" snapshot={comparison.before}/><ComparisonPhoto side="after" snapshot={comparison.after}/></div>
+        : failed ? <p role="alert">Could not load the saved photos. <button className="op-textlink" onClick={()=>setAttempt(n=>n+1)}>Try again</button></p>
+        : <p role="status">Loading saved photos…</p>}
+    </section>}
+  </details>;
+}
+
 function Audit({rows,tickets,shared,live}: any) {
   const [query,setQuery] = useState("");
   const [limit,setLimit] = useState(35);
@@ -113,7 +179,7 @@ function Audit({rows,tickets,shared,live}: any) {
           const response=await fetch("/api/clients?view=activity",{cache:"no-store",signal:controller.signal});
           if(!response.ok)throw Error();
           events=(await response.json()).events;
-        }else events=JSON.parse(demoDirectoryStore().getItem(directoryKey)||"[]").flatMap((c:any)=>c.activity||[]);
+        }else events=JSON.parse(demoDirectoryStore().getItem(directoryKey)||"[]").flatMap((c:any)=>(c.activity||[]).map(activitySummary));
         if(!Array.isArray(events))throw Error();
         if(!controller.signal.aborted){setShopEvents(events);setIssue(false);}
       }catch{if(!controller.signal.aborted)setIssue(true);}
@@ -131,11 +197,13 @@ function Audit({rows,tickets,shared,live}: any) {
   const all=[...rows,...opened,...shopEvents.map(e=>({...e,source:live?"Shop directory":"Demo data"}))]
     .map(e=>({...e,time:e.time||new Date(e.createdAt).toLocaleString("en-IN")}))
     .sort((a,b)=>(b.createdAt||Date.parse(b.time)||0)-(a.createdAt||Date.parse(a.time)||0));
-  const visible = all.filter(x=>[x.action,x.user,x.time,x.detail,x.source].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const visible = all.filter(x=>[x.action,x.user,x.time,x.detail,x.source,x.shop,x.city].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   return <div className="op-panel ops-audit"><div className="ops-panel-head"><h2>Workspace activity</h2><label className="ops-search"><Search size={16}/><input value={query} onChange={e=>{setQuery(e.target.value);setLimit(35)}} aria-label="Search activity" placeholder="Search activity"/></label></div>
     {issue && <p role="status">Shop activity could not be refreshed. Retrying automatically.</p>}
     {!visible.length && <div className="ops-empty"><Activity size={26}/><h3>{query?"No matching activity":"No activity recorded yet"}</h3><p>{query?"Try a different search.":"Shop, ticket and pilot updates will appear here."}</p></div>}
-    {visible.slice(0,limit).map((a:any)=>{const key=a.id||[a.action,a.user,a.time].join("|");return <details key={key} className="ops-event"><summary><span className="op-event-icon"><Activity size={16}/></span><span><b>{a.action}</b><small>{a.user} · {a.time}{a.source?" · "+a.source:""}</small></span><ChevronRight size={16}/></summary>
+    {visible.slice(0,limit).map((a:any)=>{const key=a.id||[a.action,a.user,a.time].join("|");
+      if(a.photoChange)return <PhotoEventRow key={key} event={a} live={live}/>;
+      return <details key={key} className="ops-event"><summary><span className="op-event-icon"><Activity size={16}/></span><span><b>{a.action}</b><small>{a.user} · {a.time}{a.source?" · "+a.source:""}</small></span><ChevronRight size={16}/></summary>
       <div className="op-audit-fields">{a.detail || (Object.keys(a.changes || {}).length ? Object.keys(a.changes).map(k=><div key={k}><strong>{k}</strong><span>{Array.isArray(a.changes[k]?.[1]) ? a.changes[k][1].length+" updated records" : "Updated"}</span></div>) : "No changed fields")}
         {a.changes && <button className="op-textlink" onClick={()=>setExpanded(expanded===key?null:key)}>{expanded===key?"Hide change details":"View change details"}</button>}
         {expanded===key && <pre>{JSON.stringify(a.changes,null,2)}</pre>}
