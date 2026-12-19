@@ -3,7 +3,7 @@ const { mkdir, writeFile } = require("node:fs/promises");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
 
-const origin = "https://saathi-operations.vercel.app";
+const origin = "https://saathi-operations.netlify.app";
 const directory = origin + "/operations#/ops/clients";
 const cities = ["Mumbai", "Pune", "Delhi", "Hyderabad"];
 const products = ["UPI Sticker", "Sound Box"];
