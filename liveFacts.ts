@@ -834,7 +834,7 @@ export function answerLive(
         q,
       );
     const days = q.match(/(\d+)\s*(days?|दिवस|दिन)/)?.[1];
-    const dates = q.match(/\b\d{4}-\d{2}-\d{2}\b/g) || [];
+    const dates: string[] = q.match(/\b\d{4}-\d{2}-\d{2}\b/g) || [];
     if (
       unsupportedPeriod ||
       (days && days !== "7") ||

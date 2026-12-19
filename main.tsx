@@ -1,4 +1,5 @@
-import { Pilot, pilotEvent, seedPilot, pilotDay } from "./pilot";
+import { pilotEvent, seedPilot, pilotDay } from "./pilot";
+import OpsPortal from "./OpsPortal";
 import { ScanQrCode, ListChecks, ChartNoAxesCombined } from "lucide-react";
 import { Settings2, CircleCheckBig } from "lucide-react";
 import { LayoutGrid } from "lucide-react";
@@ -36,16 +37,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter, useLocation, useNavigate } from "react-router-dom";
 import { create } from "zustand";
-import {
-  BarChart,
-  Bar,
-  LineChart,
-  Line,
-  PieChart,
-  Pie,
-  XAxis,
-  Tooltip,
-} from "recharts";
 import {
   House,
   AudioLines,
@@ -121,7 +112,12 @@ function read() {
     fresh.tourStep = 0;
   }
   const raw = store.getItem(key);
-  if (!raw) return fresh;
+  if (!raw) {
+    // Keep a single starting snapshot so the first operator edit and other tabs
+    // compare against the same ticket timestamps.
+    store.setItem(key, JSON.stringify(fresh));
+    return fresh;
+  }
   try {
     const saved = JSON.parse(raw);
     for (const k of Object.keys(fresh)) {
@@ -286,13 +282,13 @@ let timer: any;
 function App() {
   const db = useDB(),
     u = db.users[0],
-    l = db.language,
-    t = (k: string) => tr(l, k),
     nav = useNavigate(),
     locationInfo = useLocation(),
     path = locationInfo.pathname,
     [, route, rid] = path.split("/"),
     p = route || "splash",
+    l = p === "ops" ? "en" : db.language,
+    t = (k: string) => tr(l, k),
     go = (s: string) => {
       modal(null);
       if (path !== "/" + s) nav("/" + s, { state: { from: path } });
@@ -300,15 +296,21 @@ function App() {
   const [sheet, modal] = useState<any>(null),
     [toast, msg] = useState(""),
     [demo, toggle] = useState(false),
-    [auth, login] = useState(judgeMode),
+    [auth, setAuth] = useState(() => judgeMode || sessionStorage.getItem("saathi-operator-session") === "demo"),
     [step, next] = useState(0),
     [loading, load] = useState(false),
     [thinking, think] = useState(false),
     [q, query] = useState(""),
     [rev, reverse] = useState(false),
     [filters, filter] = useState<any>({}),
-    [selected, select] = useState<string[]>([]),
     [party, celebrate] = useState(false);
+  function login(active: boolean) {
+    setAuth(active);
+    if (!judgeMode) {
+      if (active) sessionStorage.setItem("saathi-operator-session", "demo");
+      else sessionStorage.removeItem("saathi-operator-session");
+    }
+  }
   const ops = p === "ops" && auth,
     say = (s = "Done") => {
       msg(t(s));
@@ -358,10 +360,14 @@ function App() {
       });
       persist(d);
       if (!silent) say();
+      return true;
     };
     return navigator.locks
       .request(key, commit)
-      .catch((e) => say(e.message || "Check your details"));
+      .catch((e) => {
+        say(e.message || "Check your details");
+        return false;
+      });
   }
   const setLang = (x: string) => {
     window.speechSynthesis?.cancel();
@@ -379,8 +385,8 @@ function App() {
   };
   useEffect(() => {
     document.documentElement.lang = l;
-    document.title = "Saathi by Paytm (Prototype)";
-  }, [l]);
+    document.title = p === "ops" ? "Saathi Operations" : "Saathi by Paytm (Prototype)";
+  }, [l, p]);
   useEffect(() => {
     query("");
     filter({});
@@ -751,7 +757,9 @@ function App() {
     <>
       {field("Name", u.name)}
       <div
-        onChange={(e) => chooseBusiness((e.target as HTMLSelectElement).value)}
+        onChange={(e) => {
+          if (e.target instanceof HTMLSelectElement) chooseBusiness(e.target.value);
+        }}
       >
         {field("Business", u.businessType, [
           "Shop",
@@ -2126,20 +2134,21 @@ function App() {
   }
 
   const open = (x: any) => ["Received", "Checking"].includes(x.status),
-    time = (n: number) => new Date(n).toLocaleString("en-IN"),
-    age = (n: number) =>
-      Math.max(0, Math.floor((Date.now() - n) / 3600000)) + "h";
-  function change(x: any, status: string, text: string, patch: any = {}) {
-    if (!ops && (status === "Resolved" || patch.refund !== undefined)) return;
-    write(status, (d) => {
+    time = (n: number) => new Date(n).toLocaleString("en-IN");
+  async function change(x: any, status: string, text: string, patch: any = {}, internal = false) {
+    if (!ops && (internal || status === "Resolved" || Object.keys(patch).length)) return false;
+    const event = patch.assignedTo ? "Assign ticket" : patch.refund !== undefined ? "Approve refund" :
+      internal ? "Internal ticket update" : status === x.status ? "Ticket reply" : status;
+    const ok = await write(event, (d) => {
       let y = d.tickets.find((a: any) => a.id === x.id);
       if (!y || y.status !== x.status || y.updatedAt !== x.updatedAt)
         throw Error("Ticket changed. Review the latest status.");
-      if (status === "Resolved" && y.refund && !y.adjusted) {
-        const settlement = d.settlements.find(
-          (s: any) => s.id === y.settlementId,
-        );
-        if (!settlement) throw Error("Missing settlement");
+      const settlement = d.settlements.find((s: any) => s.id === y.settlementId && (s.merchantId || "M0") === y.merchantId);
+      if (patch.assignedTo && !d.agents.some((a: any) => a.name === patch.assignedTo)) throw Error("Choose an available agent.");
+      if (patch.refund !== undefined && (!open(y) || !settlement || !Number.isFinite(patch.refund) || patch.refund <= 0 || patch.refund > y.amount || y.adjusted))
+        throw Error("Review the ticket amount and linked settlement.");
+      if (status === "Resolved" && x.status !== status && y.refund && !y.adjusted) {
+        if (!settlement || !Number.isFinite(y.refund) || y.refund <= 0 || y.refund > y.amount) throw Error("Review the approved refund and linked settlement.");
         settlement.net += y.refund;
         settlement.adjustment = (settlement.adjustment || 0) + y.refund;
         y.adjusted = y.refund;
@@ -2149,6 +2158,7 @@ function App() {
         ticketId: x.id,
         id: id(),
         sender: ops ? "support" : "merchant",
+        internal,
         text,
         createdAt: Date.now(),
       });
@@ -2173,7 +2183,8 @@ function App() {
       if (!open(y) && status !== "Resolved")
         d.alerts = d.alerts.filter((a: any) => a.id !== x.id);
     });
-    modal(null);
+    if (ok) modal(null);
+    return ok;
   }
   function panel(x: any) {
     if (!x) return empty();
@@ -2220,7 +2231,7 @@ function App() {
             <small>
               {x.settlementId}{" "}
               {db.transactions
-                .filter((v: any) => v.settlementId === x.settlementId)
+                .filter((v: any) => v.settlementId === x.settlementId && v.merchantId === x.merchantId)
                 .map(
                   (v: any) =>
                     v.id +
@@ -2230,42 +2241,9 @@ function App() {
             </small>
           </details>
         </section>
-        {ops && open(x) && (
-          <section>
-            <b>AI suggestion, human decides</b>
-            <p>{x.reason} · Check fees and reversals against bank records.</p>
-            <div className="chips">
-              {btn("Approve refund", () =>
-                modal(
-                  form(
-                    field("Amount", x.amount, "number", {
-                      max: x.amount || undefined,
-                    }),
-                    (v: any) =>
-                      confirm("Approve " + money(v.Amount) + "?", () =>
-                        change(
-                          x,
-                          "Checking",
-                          "Refund approved " + money(v.Amount),
-                          { refund: v.Amount },
-                        ),
-                      ),
-                  ),
-                ),
-              )}
-              {btn("Request more info", () => message("Request more info"), "")}
-              {btn(
-                "Escalate",
-                () => change(x, "Checking", "Escalated", { priority: "High" }),
-                "",
-              )}
-              {btn("Resolve", () => message("Resolve"))}
-            </div>
-          </section>
-        )}
         <section>
           {db.messages
-            .filter((v: any) => v.ticketId === x.id)
+            .filter((v: any) => v.ticketId === x.id && !v.internal)
             .map((v: any, i: number) => (
               <p key={i}>
                 <small>
@@ -2297,252 +2275,6 @@ function App() {
           </div>
           <small>Audit history retained · {time(x.updatedAt)}</small>
         </section>
-      </>
-    );
-  }
-  function dashboard() {
-    if (!auth)
-      return (
-        <section>
-          <Brand />
-          {form(
-            <>
-              {field("Email", "ops@demo")}
-              {field("Password", "", "password")}
-            </>,
-            (v: any) =>
-              v.Email === "ops@demo" && v.Password === "demo"
-                ? login(true)
-                : say("Check your details"),
-            "Login",
-          )}
-        </section>
-      );
-    if (rid === "pilot")
-      return (
-        <>
-          {btn("Operations", () => go("ops"), "link")}
-          {!judgeMode && (
-            <a className="tourEntry" href="?judge#/paymentmix">
-              Start judge walkthrough · 3 minutes
-            </a>
-          )}
-          <Pilot pilot={db.pilot || seedPilot()} write={write} />
-        </>
-      );
-    let all = db.tickets,
-      active = all.filter(open),
-      late = active.filter((x: any) => x.slaDueAt < Date.now()),
-      done = all.filter((x: any) => ["Resolved", "Closed"].includes(x.status)),
-      rows = all.filter(
-        (x: any) =>
-          Object.keys(filters).every(
-            (k) => !filters[k] || filters[k] === x[k],
-          ) && JSON.stringify(x).toLowerCase().includes(q.toLowerCase()),
-      );
-    let reasons = Array.from(new Set(all.map((x: any) => x.reason))).map(
-        (name) => ({
-          name,
-          count: all.filter((x: any) => x.reason === name).length,
-        }),
-      ),
-      days = Array.from({ length: 7 }, (_, i) => ({
-        name: date(i - 6).slice(5),
-        count: all.filter((x: any) =>
-          new Date(x.createdAt + 19800000)
-            .toISOString()
-            .startsWith(date(i - 6)),
-        ).length,
-      }));
-    return (
-      <>
-        <div className="flex justify-between">
-          <Brand />
-          {btn("Log out", () => login(false), "link")}
-        </div>
-        <h2>Operations · Payments</h2>
-        {!judgeMode && (
-          <a className="tourEntry" href="?judge#/paymentmix">
-            Start judge walkthrough · 3 minutes
-          </a>
-        )}
-        {btn("Pilot mode · Demo data", () => go("ops/pilot"))}
-        <div className="stats">
-          {[
-            ["Open tickets", active.length],
-            ["Overdue", late.length],
-            [
-              "Resolved today",
-              done.filter(
-                (x: any) =>
-                  new Date(x.updatedAt).toDateString() ===
-                  new Date().toDateString(),
-              ).length,
-            ],
-            [
-              "Average resolution",
-              Math.round(
-                done.reduce(
-                  (n: number, x: any) => n + x.updatedAt - x.createdAt,
-                  0,
-                ) /
-                  Math.max(1, done.length) /
-                  3600000,
-              ) + "h",
-            ],
-            ["AI suggestions", active.length],
-          ].map(([k, v]) => (
-            <section key={k}>
-              <small>{k}</small>
-              <h2>{v}</h2>
-            </section>
-          ))}
-        </div>
-        <div className="charts">
-          <section>
-            Reasons
-            <BarChart width={290} height={144} data={reasons}>
-              <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-              <Tooltip />
-              <Bar dataKey="count" fill="#00b9f1" />
-            </BarChart>
-          </section>
-          <section>
-            Tickets per day
-            <LineChart width={290} height={144} data={days}>
-              <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-              <Tooltip />
-              <Line dataKey="count" stroke="#002970" />
-            </LineChart>
-          </section>
-          <section>
-            Open within SLA
-            <PieChart width={240} height={144}>
-              <Pie
-                dataKey="count"
-                innerRadius={32}
-                data={[
-                  {
-                    name: "On time",
-                    count: active.length - late.length,
-                    fill: "#1db954",
-                  },
-                  { name: "Late", count: late.length, fill: "#e5484d" },
-                ]}
-              />
-              <Tooltip />
-            </PieChart>
-          </section>
-        </div>
-        <section className="flex gap-3 flex-wrap">
-          {db.agents.map((a: any) => (
-            <b key={a.id}>
-              {a.name} ·{" "}
-              {active.filter((x: any) => x.assignedTo === a.name).length}
-            </b>
-          ))}
-        </section>
-        <section>
-          <div className="flex gap-2 flex-wrap">
-            <input
-              style={{ maxWidth: 210 }}
-              placeholder="Search"
-              value={q}
-              onChange={(e) => query(e.target.value)}
-            />
-            {["category", "priority", "status", "city"].map((k) =>
-              filterBy(all, k),
-            )}
-          </div>
-          <div className="overflow-auto">
-            <table>
-              <thead>
-                <tr>
-                  <th>
-                    <input
-                      type="checkbox"
-                      aria-label="Select all"
-                      onChange={(e) =>
-                        select(
-                          e.target.checked ? rows.map((x: any) => x.id) : [],
-                        )
-                      }
-                    />
-                  </th>
-                  {[
-                    "ID",
-                    "Merchant",
-                    "Category",
-                    "Amount",
-                    "Age",
-                    "SLA",
-                    "Agent",
-                    "Status",
-                  ].map((k) => (
-                    <th key={k}>{k}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((x: any) => (
-                  <tr key={x.id}>
-                    <td>
-                      <input
-                        aria-label={x.id}
-                        type="checkbox"
-                        checked={selected.includes(x.id)}
-                        onChange={(e) =>
-                          select(
-                            e.target.checked
-                              ? [...selected, x.id]
-                              : selected.filter((v) => v !== x.id),
-                          )
-                        }
-                      />
-                    </td>
-                    <td>{btn(x.id, () => go("ops/" + x.id), "link")}</td>
-                    <td>{x.merchant}</td>
-                    <td>{x.category}</td>
-                    <td>{money(x.amount)}</td>
-                    <td>{age(x.createdAt)}</td>
-                    <td>
-                      {badge(
-                        !open(x)
-                          ? "Closed"
-                          : late.includes(x)
-                            ? "Overdue"
-                            : x.slaDueAt - Date.now() < 14400000
-                              ? "Pending"
-                              : "OK",
-                      )}
-                    </td>
-                    <td>{x.assignedTo}</td>
-                    <td>{badge(x.status)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-        <section>
-          <h3>Audit log</h3>
-          {db.audit.map((a: any, i: number) => (
-            <details key={i}>
-              <summary>
-                {a.time} · {a.user} · {a.action}
-              </summary>
-              <pre>{JSON.stringify(a.changes, null, 2)}</pre>
-            </details>
-          ))}
-        </section>
-        {rid && (
-          <div className="veil">
-            <article>
-              {btn("Back", () => go("ops"), "link")}
-              {panel(all.find((x: any) => x.id === rid))}
-            </article>
-          </div>
-        )}
       </>
     );
   }
@@ -2687,7 +2419,9 @@ function App() {
         {btn("Add", () => createRecord())}
         <section>
           {listing(
-            entity === "tickets" ? mine : db[entity],
+            entity === "tickets" ? mine : entity === "messages"
+              ? db.messages.filter((m: any) => !m.internal && mine.some((ticket: any) => ticket.id === m.ticketId))
+              : db[entity],
             (x: any) =>
               row(
                 x.name || x.provider || x.item || x.id,
@@ -3359,7 +3093,7 @@ function App() {
       </>
     ),
     records: p === "records" ? records() : null,
-    ops: dashboard(),
+    ops: null,
   };
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -3490,8 +3224,8 @@ function App() {
     !!rid ||
     !["home", "saathi", personal ? "bills" : "khata", "profile"].includes(p);
   return (
-    <main className={ops ? "wide" : p + (basic ? " inner" : " rootTab")}>
-      {p !== "splash" && (
+    <main className={p === "ops" ? "ops-app" : p + (basic ? " inner" : " rootTab")}>
+      {p !== "splash" && p !== "ops" && (
         <header>
           {p === "home" ? (
             <>
@@ -3584,10 +3318,13 @@ function App() {
           )}
         </header>
       )}
-      <div key={path} className="page">
-        {tourGuide}
-        {pages[p] || home}
-      </div>
+      {p === "ops" ? (
+        <OpsPortal db={db} path={path} go={go} auth={auth} onLogin={() => login(true)}
+          onLogout={() => {login(false); go("ops");}} write={write} change={change}
+          judgeMode={judgeMode} tourGuide={tourGuide} />
+      ) : (
+        <div key={path} className="page">{tourGuide}{pages[p] || home}</div>
+      )}
       {!basic && (
         <nav>
           {["home", "saathi", personal ? "bills" : "khata", "profile"].map(

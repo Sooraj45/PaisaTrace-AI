@@ -4,6 +4,9 @@
     name="viewport"
     content="width=device-width,initial-scale=1"
   /><title>Saathi • iPhone 18 Pro concept</title>
+  <script>
+    if (new URLSearchParams(location.search).has("ops")) location.replace("dist/index.html?preview#/ops");
+  </script>
   <style>
     * {
       box-sizing: border-box;
@@ -171,7 +174,7 @@
     <button onclick="jump('home')">Home</button
     ><button onclick="jump('splash')">Onboarding</button
     ><button onclick="jump('saathi')">Saathi AI</button
-    ><a href="dist/index.html#/ops" target="_blank">Operations ↗</a>
+    ><a href="?ops" target="_blank" rel="noopener">Operations ↗</a>
   </aside>
   <script>
     function jump(page) {

@@ -4,6 +4,10 @@ Open [Saathi in the iPhone mockup](https://sooraj45.github.io/PaisaTrace-AI/) or
 
 [Ask Saathi about the demo records](https://sooraj45.github.io/PaisaTrace-AI/?chat). Type in English, Hindi or Marathi. For example, try “How much came in by card today?”, “मेरा बिजली का बिल कितना है?” or “माझ्या दुकानात आज किती विक्री झाली?” Use **Demo +₹250** as the merchant and ask about today's sales again to see the total change.
 
+[Open the operations portal](https://sooraj45.github.io/PaisaTrace-AI/?ops) and select **Open demo workspace**. Start with an overdue case on the overview, or search **Ticket queue** by merchant or ticket ID. Open a case to assign an agent, add an internal note, reply to the merchant, or resolve a dispute. Refund approvals apply to the linked merchant settlement when the operator confirms resolution. **Team** shows each agent’s workload. **Activity log** records changes. **Pilot results** shows before-and-after payment share, first-bill completion and week-four returns.
+
+The public portal uses simulated records saved in this browser. The operator and merchant tabs share that browser’s demo store. The judge walkthrough uses a separate session. To repeat the portal checks, run `node ops-smoke.cjs` in the repository with Microsoft Edge installed.
+
 The hosted app runs a compact multilingual intent model in the browser. It matches phrasing to supported questions, then calculates the answer from the session’s records and identifies the source. Chat respects the active persona and consent settings. The browser needs no API key, and typed questions stay on the device. Questions outside the available demo data receive a clarification.
 
 [Watch the three-minute recording with Indian-English narration and subtitles](https://sooraj45.github.io/PaisaTrace-AI/Saathi-judge-Indian-English.mp4) · [Download the English captions](https://sooraj45.github.io/PaisaTrace-AI/Saathi-judge-Indian-English.srt) · [Recording source and instructions](recording/README.md)
