@@ -1,5 +1,9 @@
 # Saathi merchant and personal demo
 
+Open [Saathi in the iPhone mockup](https://sooraj45.github.io/PaisaTrace-AI/) or [start the interactive judge walkthrough](https://sooraj45.github.io/PaisaTrace-AI/dist/index.html?judge#/paymentmix). The walkthrough follows a merchant’s payment mix, Asha’s first electricity bill, and the week-four results in Ops. All pilot figures are demo data. Hosted chat uses the built-in demo replies. The local server supports Ollama.
+
+[Watch the three-minute recording with Indian-English narration and subtitles](https://sooraj45.github.io/PaisaTrace-AI/Saathi-judge-Indian-English.mp4) · [Download the English captions](https://sooraj45.github.io/PaisaTrace-AI/Saathi-judge-Indian-English.srt) · [Recording source and instructions](recording/README.md)
+
 Open [the phone preview](http://127.0.0.1:4817/) while the local server is running. Use a current Edge or Chrome browser. The phone frame is an iPhone concept. For the no-server version, open dist/index.html directly. The standalone file embeds the fonts, media, scripts and styles and uses prewritten replies.
 
 ## Run locally
