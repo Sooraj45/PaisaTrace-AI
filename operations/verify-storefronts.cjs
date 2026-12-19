@@ -56,7 +56,7 @@ async function captureDirectory(browser, output) {
       assert.ok(await profile.getByRole("button", { name: "Scan QR sticker" }).isVisible());
       const photo = profile.locator(".cl-store-photo img");
       await photo.evaluate(async img => { await img.decode(); if (!img.naturalWidth) throw Error("Empty storefront"); });
-      assert.equal(await profile.locator("figcaption").innerText(), c.storePhoto ? "Store photo" : "Demo store photo");
+      assert.equal(await profile.locator(".cl-store-photo figcaption").innerText(), c.storePhoto ? "Store photo" : "Demo store photo");
       if (c.storePhoto) assert.equal(await photo.getAttribute("src"), c.storePhoto);
       shots.push((await profile.screenshot()).toString("base64"));
       verified++;
