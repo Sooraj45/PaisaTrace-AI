@@ -7,6 +7,8 @@ const ledgerPath = "saathi-demo/v1/shared-tickets.json";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const active = status => status === "Received" || status === "Checking";
 const agents = ["Neha", "Amit", "Diya"];
+const acceptanceWindow = ticket => ticket.demoSla ? 60000 : 1800000;
+const acceptanceDeadline = (ticket, handoff) => handoff.acceptDueAt ?? handoff.createdAt + acceptanceWindow(ticket);
 const money = paise => paise / 100;
 const paise = amount => Math.round(amount * 100);
 
@@ -50,7 +52,7 @@ function snapshot(ledger, role, owner) {
   const ids = new Set(selected.map(t => t.id));
   return {
     tickets: selected.map(({ owner: hidden, handoff, ...ticket }) =>
-      role === "ops" && handoff ? { ...ticket, handoff } : ticket),
+      role === "ops" && handoff ? { ...ticket, handoff: {...handoff, acceptDueAt: acceptanceDeadline(ticket, handoff)} } : ticket),
     messages: ledger.messages.filter(m => ids.has(m.ticketId) && (role === "ops" || !m.internal)),
   };
 }
@@ -109,29 +111,39 @@ function updateTicket(ledger, body, role, owner) {
       toAgent: body.actor, text: body.actor + " accepted the handoff from " + handoff.fromAgent + "." });
     return ticket.id;
   }
-  if (role === "ops" && handoff && active(ticket.status)) {
+  const redirect = body.action === "redirectHandoff";
+  if (!redirect && role === "ops" && handoff && active(ticket.status)) {
     check(handoff.state === "accepted", "The receiving agent must accept this handoff first.", 409);
     check(body.actor === ticket.assignedTo, "Only the assigned agent can update this handed-off ticket.", 403);
     check(body.patch?.assignedTo === undefined, "To move this case again, escalate it to another agent.", 409);
   }
-  if (body.action === "escalate") {
+  if (redirect || body.action === "escalate") {
     check(role === "ops", "This action requires the Operations portal.", 403);
     check(body.expectedVersion === ticket.version, "This ticket changed. Review the latest details and try again.", 409);
-    check(active(ticket.status) && Number.isFinite(ticket.slaDueAt) && ticket.slaDueAt < Date.now(),
-      "Only open tickets past their response deadline can be escalated.", 409);
-    check(agents.includes(body.actor) && body.actor === ticket.assignedTo, "Only the assigned agent can escalate this ticket.", 403);
+    if (redirect) {
+      check(active(ticket.status) && handoff?.state === "pending" && ticket.assignedTo === handoff.toAgent,
+        "This handoff is no longer awaiting acceptance.", 409);
+      check(agents.includes(body.actor) && body.actor === handoff.fromAgent, "Only the sending agent can reassign this handoff.", 403);
+      check(Date.now() >= acceptanceDeadline(ticket, handoff), "The acceptance deadline has not passed.", 409);
+    } else {
+      check(active(ticket.status) && Number.isFinite(ticket.slaDueAt) && ticket.slaDueAt < Date.now(),
+        "Only open tickets past their response deadline can be escalated.", 409);
+      check(agents.includes(body.actor) && body.actor === ticket.assignedTo, "Only the assigned agent can escalate this ticket.", 403);
+    }
     const next = body.assignedTo;
-    check(agents.includes(next) && next !== ticket.assignedTo, "Choose a different agent.");
+    check(agents.includes(next) && next !== ticket.assignedTo && next !== body.actor, "Choose a different receiving agent.");
     const reason = string(body.reason, "handoff reason", 400);
-    const previous = ticket.assignedTo || "Unassigned";
     ticket.assignedTo = next;
     ticket.priority = "High";
     ticket.version++;
     ticket.updatedAt = Math.max(Date.now(), ticket.updatedAt + 1);
-    ticket.handoff = {id: randomUUID(), state: "pending", fromAgent: previous, toAgent: next, createdAt: ticket.updatedAt};
+    ticket.handoff = {id: randomUUID(), state: "pending", fromAgent: body.actor, toAgent: next, createdAt: ticket.updatedAt,
+      acceptDueAt: ticket.updatedAt + acceptanceWindow(ticket)};
     ledger.messages.push({id: ticket.handoff.id, ticketId: ticket.id, createdAt: ticket.updatedAt,
-      internal: true, sender: "support", kind: "escalation", fromAgent: previous, toAgent: next, reason,
-      text: "Overdue escalation · " + previous + " → " + next + " · " + reason});
+      internal: true, sender: "support", kind: redirect ? "handoff_redirected" : "escalation", fromAgent: body.actor, toAgent: next, reason,
+      ...(redirect ? {previousHandoffId: handoff.id, previousAgent: handoff.toAgent} : {}),
+      text: redirect ? body.actor + " reassigned the unaccepted handoff from " + handoff.toAgent + " to " + next + ". " + reason
+        : "Overdue escalation · " + body.actor + " → " + next + " · " + reason});
     return ticket.id;
   }
   const patch = body.patch ?? {};
