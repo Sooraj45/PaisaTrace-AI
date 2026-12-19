@@ -1,0 +1,170 @@
+1
+00:00:00,380 --> 00:00:04,048
+This is Saathi, a money companion for everyday
+payments.
+
+2
+00:00:04,318 --> 00:00:09,708
+Let’s start with a shopkeeper’s collections.
+Then we’ll join Asha as she pays her first
+bill.
+
+3
+00:00:09,978 --> 00:00:12,218
+All the figures you’ll see are demo data.
+
+4
+00:00:15,380 --> 00:00:17,399
+How did customers pay this week?
+
+5
+00:00:17,669 --> 00:00:22,150
+The shopkeeper can see how much came in by
+UPI, card and khata, all in one place.
+
+6
+00:00:22,420 --> 00:00:25,252
+Each row also shows how many payments there
+were.
+
+7
+00:00:30,380 --> 00:00:35,615
+UPI brought in ₹7,820 across 25 payments.
+
+8
+00:00:35,885 --> 00:00:39,568
+That’s 67% of the money collected through the
+app.
+
+9
+00:00:39,838 --> 00:00:44,566
+Cards account for another 30%, and khata makes
+up the remaining 3%.
+
+10
+00:00:45,380 --> 00:00:47,504
+And how much actually reached the bank?
+
+11
+00:00:47,774 --> 00:00:51,442
+This week’s deposits show a processing fee of
+₹50.
+
+12
+00:00:51,712 --> 00:00:56,517
+The shopkeeper can check the breakdown here,
+or bring up the QR code for the next customer.
+
+13
+00:01:00,380 --> 00:01:02,701
+Now let’s look at Asha’s home screen.
+
+14
+00:01:02,971 --> 00:01:08,233
+She’s here to pay her electricity bill. The
+amount, the provider and the due date are
+right here.
+
+15
+00:01:08,503 --> 00:01:11,277
+She can also tap Listen to hear the details.
+
+16
+00:01:15,380 --> 00:01:17,132
+Asha taps Review bill.
+
+17
+00:01:17,402 --> 00:01:24,836
+It’s ₹1,240, payable to BEST. She can check
+the due date once more before she goes ahead.
+
+18
+00:01:25,106 --> 00:01:28,994
+Since this is a practice payment, she can try
+it out or cancel.
+
+19
+00:01:30,380 --> 00:01:32,991
+The amount looks right, so Asha confirms.
+
+20
+00:01:33,261 --> 00:01:37,293
+She enters a four-digit demo PIN. There’s
+still one step left.
+
+21
+00:01:37,563 --> 00:01:40,430
+The payment goes through only when she taps
+Pay.
+
+22
+00:01:45,380 --> 00:01:48,703
+There’s her receipt. Asha’s first bill is
+paid.
+
+23
+00:01:48,973 --> 00:01:52,292
+The pilot records one first-time user
+completing a bill.
+
+24
+00:01:52,562 --> 00:01:56,462
+If she pays another bill tomorrow, she’ll
+still count just once.
+
+25
+00:02:00,380 --> 00:02:03,398
+Let’s move the demo clock forward to day 22.
+
+26
+00:02:03,668 --> 00:02:07,696
+Asha comes back and opens Bills. That’s a
+week-four return.
+
+27
+00:02:07,966 --> 00:02:12,380
+Opening Bills is enough here. She doesn’t need
+to make another payment.
+
+28
+00:02:15,380 --> 00:02:18,026
+Here’s what the judges see in Ops.
+
+29
+00:02:18,296 --> 00:02:24,762
+For the same two merchants, Saathi’s share of
+payment value rose from 38.9% to 50%.
+
+30
+00:02:25,032 --> 00:02:29,072
+That comparison includes the money collected
+through other providers as well.
+
+31
+00:02:30,380 --> 00:02:33,549
+That’s a gain of 11.1 percentage points.
+
+32
+00:02:33,819 --> 00:02:38,164
+Both first-time users paid their first bill.
+Asha is one of them.
+
+33
+00:02:38,434 --> 00:02:42,171
+And three of the four eligible participants
+came back in week four.
+
+34
+00:02:45,380 --> 00:02:50,008
+So we can see what changed for the merchant,
+who paid a first bill, and who came back.
+
+35
+00:02:50,278 --> 00:02:55,385
+The counts sit alongside the percentages, and
+the results are clearly marked as demo data.
+
+36
+00:02:55,655 --> 00:02:58,522
+These are the measures we’d take into a field
+pilot.
