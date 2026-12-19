@@ -5,10 +5,10 @@ import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
 type Ticket = {
   id: string; merchant: string; reason: string; createdAt: number; assignedTo?: string; status: string;
   demoSla?:boolean;
-  handoff?: { id:string; fromAgent:string; toAgent:string; backupAgent?:string; returnTo?:string; returnedFrom?:string; supervisorReview?:boolean; state:string; createdAt:number; acceptDueAt?:number };
+  handoff?: { id:string; fromAgent:string; toAgent:string; backupAgent?:string; returnTo?:string; returnedFrom?:string; supervisorReview?:boolean; remindedAt?:number; state:string; createdAt:number; acceptDueAt?:number };
 };
 type Entry = { key: string; ticket: Ticket; read: boolean; at:number; title?:string; explicitRead?:boolean };
-type CaseEvent = {id?:string; ticketId:string; kind?:string; internal?:boolean; createdAt:number; fromAgent?:string; toAgent?:string};
+type CaseEvent = {id?:string; handoffId?:string; ticketId:string; kind?:string; internal?:boolean; createdAt:number; fromAgent?:string; toAgent?:string};
 type Props = {
   agent:string;
   inbox: { tickets: Ticket[] } | null;
@@ -66,7 +66,7 @@ export default function OpsTicketAlerts({ inbox, tickets, messages, waiting, age
         record({key:"handoff:"+handoff.id,ticket,at:handoff.createdAt,title:"Handoff from "+handoff.fromAgent,
           read:handoff.state !== "pending" || !["Received","Checking"].includes(ticket.status)});
       }
-      if (handoff?.state === "pending" && !handoff.backupAgent && !handoff.supervisorReview && !handoff.returnedFrom && !handoff.returnTo && handoff.fromAgent === agent && ticket.assignedTo === handoff.toAgent &&
+      if (handoff?.state === "pending" && !handoff.remindedAt && !handoff.backupAgent && !handoff.supervisorReview && !handoff.returnedFrom && !handoff.returnTo && handoff.fromAgent === agent && ticket.assignedTo === handoff.toAgent &&
           ["Received","Checking"].includes(ticket.status)) {
         const due = handoffDueAt(ticket);
         if (due > 0 && due <= now) record({key:"overdue:"+handoff.id,ticket,at:due,
@@ -77,6 +77,11 @@ export default function OpsTicketAlerts({ inbox, tickets, messages, waiting, age
     // the case. Build that notification from its durable, private event.
     const ticketsById = new Map(tickets.map(ticket=>[ticket.id,ticket]));
     for (const message of messages) {
+      if (message.kind === "supervisor_assignment_overdue" && message.internal && message.fromAgent === agent && message.handoffId) {
+        const ticket = ticketsById.get(message.ticketId);
+        if (ticket) record({key:"overdue:"+message.handoffId,ticket,at:message.createdAt,title:"Handoff overdue · "+message.toAgent,explicitRead:true,read:false});
+        continue;
+      }
       if (message.kind === "supervisor_review" && message.internal && message.toAgent === agent && message.id) {
         const ticket = ticketsById.get(message.ticketId);
         if (ticket) record({key:"review:"+message.id,ticket,at:message.createdAt,title:"Supervisor assignment needed",explicitRead:true,read:false});

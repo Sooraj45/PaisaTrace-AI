@@ -190,7 +190,7 @@ function localBackupDeadline(ticket: any) {
   if (
     !["Received", "Checking"].includes(ticket.status) ||
     h?.state !== "pending" ||
-    !(h.backupAgent || h.returnTo || h.returnedFrom) ||
+    !(h.backupAgent || h.returnTo || h.returnedFrom || (h.fromAgent === "Supervisor" && !h.remindedAt)) ||
     h.toAgent !== ticket.assignedTo ||
     h.backupAgent === h.toAgent ||
     h.backupAgent === h.fromAgent
@@ -205,6 +205,15 @@ function activateLocalBackups(db: any) {
   for (const ticket of db.tickets) {
     if (!(localBackupDeadline(ticket) <= now)) continue;
     const old = ticket.handoff;
+    if (old.fromAgent === "Supervisor") {
+      old.remindedAt = now;
+      ticket.updatedAt = Math.max(now, ticket.updatedAt + 1);
+      db.messages.push({id:crypto.randomUUID(), ticketId:ticket.id, createdAt:now, internal:true,
+        sender:"system", kind:"supervisor_assignment_overdue", handoffId:old.id, fromAgent:"Supervisor", toAgent:old.toAgent,
+        processedBy:"local", text:old.toAgent + " missed the acceptance deadline. The supervisor can reassign this handoff."});
+      changed = true;
+      continue;
+    }
     const review = Boolean(old.returnedFrom);
     const backup = review ? "Supervisor" : old.returnTo || old.backupAgent;
     if (!review && !db.agents.some((agent: any) => agent.name === backup))

@@ -3,12 +3,12 @@ const {setTimeout:wait} = require("node:timers/promises");
 const runHandoff = require("./ops-handoff-timeout-smoke.cjs");
 
 const [merchantSite, opsSite, choice] = process.argv.slice(2);
-assert.ok(["take","reassign","supervisor"].includes(choice), "Choose take, reassign or supervisor");
+assert.ok(["take","reassign","supervisor","supervisor-reassign"].includes(choice), "Choose take, reassign or supervisor");
 runHandoff(merchantSite, opsSite, async ({
   neha, amit, diya, frame, first, ticketId, opsCaseUrl, merchantCaseUrl, button, bell,
   alertRow, capture, caseRecord, events, mutate, merchant, phone, agentSession,
 }) => {
-  const supervisor = choice === "supervisor" ? await agentSession("Supervisor") : undefined;
+  const supervisor = choice.startsWith("supervisor") ? await agentSession("Supervisor") : undefined;
   const clients = [neha, amit, diya, frame];
   if (supervisor) clients.push(supervisor);
   await Promise.all(clients.map(p=>p.goto("about:blank")));
@@ -67,8 +67,44 @@ runHandoff(merchantSite, opsSite, async ({
     await amit.reload();
     await bell(amit,true);
     await alertRow(amit,"Handoff from Supervisor").click();
-    await mutate(amit,"PATCH",()=>button(amit,"Accept handoff").click());
-    operator=amit;
+    if(choice==="supervisor-reassign"){
+      const firstAssignment=caseRecord(assigned).handoff;
+      await Promise.all(clients.map(p=>p.goto("about:blank")));
+      assert.ok(Date.now()<firstAssignment.acceptDueAt);
+      console.log("Waiting for supervisor assignment deadline",ticketId,new Date(firstAssignment.acceptDueAt).toISOString());
+      await wait(Math.max(0,firstAssignment.acceptDueAt + 20000 - Date.now()));
+      const reopened=Date.now();
+      const [snapshot]=await Promise.all([
+        supervisor.waitForResponse(r=>new URL(r.url()).pathname==="/api/tickets" && r.ok() && r.request().method()==="GET"),
+        supervisor.goto(opsCaseUrl),
+      ]);
+      const overdue=events(await snapshot.json(),"supervisor_assignment_overdue");
+      assert.equal(overdue.length,1);
+      assert.equal(overdue[0].handoffId,firstAssignment.id);
+      assert.equal(overdue[0].processedBy,"scheduler");
+      assert.ok(overdue[0].createdAt >= firstAssignment.acceptDueAt && overdue[0].createdAt<=reopened);
+      await bell(supervisor,true);
+      const notice=alertRow(supervisor,"Handoff overdue · Amit");
+      assert.equal(await notice.count(),1);
+      await capture(supervisor,"supervisor-overdue-amit");
+      await notice.click();
+      await button(supervisor,"Reassign handoff").click();
+      await supervisor.getByLabel("Reassign to").selectOption("Diya");
+      await supervisor.getByLabel("Reassignment reason").fill("Demo supervisor follow-up");
+      const redirected=await mutate(supervisor,"PATCH",()=>button(supervisor,"Confirm reassignment").click());
+      assert.equal(caseRecord(redirected).handoff.toAgent,"Diya");
+      assert.equal(caseRecord(redirected).handoff.acceptDueAt-caseRecord(redirected).handoff.createdAt,60000);
+      await Promise.all([amit.goto(opsCaseUrl),diya.goto(opsCaseUrl),frame.goto(merchantCaseUrl)]);
+      await amit.getByText("Handoff reassigned",{exact:true}).waitFor();
+      assert.equal(await button(amit,"Accept handoff").count(),0);
+      await bell(diya,true);
+      await alertRow(diya,"Handoff from Supervisor").click();
+      await mutate(diya,"PATCH",()=>button(diya,"Accept handoff").click());
+      operator=diya;
+    } else {
+      await mutate(amit,"PATCH",()=>button(amit,"Accept handoff").click());
+      operator=amit;
+    }
   } else
   if(choice==="take"){
     await mutate(neha,"PATCH",()=>button(neha,"Take ticket back").click());
