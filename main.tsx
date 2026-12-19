@@ -942,7 +942,7 @@ function App() {
                 late: !personal && u.khata ? overdue.length : null,
               },
             }),
-            signal: AbortSignal.timeout(7500),
+            signal: AbortSignal.timeout(20000),
           })
         ).json();
       } catch {}
