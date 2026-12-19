@@ -88,7 +88,7 @@ function Audit({rows}: any) {
   </div>;
 }
 
-export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change,judgeMode,tourGuide}: any) {
+export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change,judgeMode,tourGuide,syncNotice}: any) {
   const [menu,setMenu] = useState(false);
   const navPanel = useRef<HTMLDivElement>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
@@ -150,7 +150,8 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
           {section===""?<span className="ops-date"><CalendarDays size={15}/>{today}</span>:isCase?<button className="op-secondary" onClick={()=>previousView ? back(-1) : navigate("ops/queue")}><ArrowLeft size={15}/>{previousView?.label || "Ticket queue"}</button>:null}
         </div>
         {judgeMode && tourGuide}
-        {(section==="queue" || isCase) && <div hidden={isCase}><OpsQueue key={agentFilter} db={db} write={write} scope={scope} onScope={setScope} openTicket={openTicket} initialAgent={agentFilter}/></div>}
+        {syncNotice}
+        {(section==="queue" || isCase) && <div hidden={isCase}><OpsQueue key={agentFilter} db={db} write={write} change={change} scope={scope} onScope={setScope} openTicket={openTicket} initialAgent={agentFilter}/></div>}
         {isCase ? (selectedTicket ? <OpsCase key={selectedTicket.id} db={db} ticket={selectedTicket} change={change}/> : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo workspace.</p><button className="op-secondary" onClick={()=>openQueue()}>Open ticket queue</button></div>)
         : section === "queue" ? null
         : section === "pilot" ? <div className="ops-pilot-wrap"><Pilot pilot={db.pilot||seedPilot()} write={write}/>{!judgeMode && <a className="op-secondary ops-tour-link" href="?judge#/paymentmix">Start judge walkthrough <ArrowRight size={16}/></a>}</div>

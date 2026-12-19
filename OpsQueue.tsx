@@ -15,6 +15,7 @@ type QueueDB = {
 type QueueProps = {
   db: QueueDB;
   write: (action: string, update: (current: QueueDB) => void, silent?: boolean) => Promise<unknown>;
+  change: (ticket:TicketRow, status:string, text:string, patch:{assignedTo:string}, internal:boolean) => Promise<boolean>;
   scope: OpsQueueScope;
   initialAgent?: string;
   onScope: (next: OpsQueueScope) => void;
@@ -61,7 +62,7 @@ function deadlineText(ticket: TicketRow, now: number) {
 }
 const emptyFacets = { status: "", priority: "", category: "", city: "", assignedTo: "" };
 
-export default function OpsQueue({ db, write, openTicket, scope, onScope, initialAgent = "" }: QueueProps) {
+export default function OpsQueue({ db, write, change, openTicket, scope, onScope, initialAgent = "" }: QueueProps) {
   const [query, setQuery] = useState("");
   const [facets, setFacets] = useState({ ...emptyFacets, assignedTo: initialAgent });
   const [expanded, setExpanded] = useState(false);
@@ -130,10 +131,18 @@ export default function OpsQueue({ db, write, openTicket, scope, onScope, initia
     const expected = selection.map(ticket => selected[ticket.id]);
     setAssigning(true);
     setIssue("");
+    let assigned = 0;
     try {
+      const local = expected.filter(ticket => !ticket.id.startsWith("TKT-L-"));
+      for (const ticket of expected.filter(t => t.id.startsWith("TKT-L-") && t.assignedTo !== agent)) {
+        const ok = await change(ticket,ticket.status,"Assigned to " + agent,{assignedTo:agent},true);
+        if (!ok) throw Error("Queue changed or connection interrupted. Review the remaining tickets.");
+        assigned++;
+      }
+      if (!local.length) return;
       const saved = await write("Assign tickets to " + agent, (current) => {
         if (!current.agents.some(a => a.name === agent)) throw Error("This agent is no longer available.");
-        const latest = expected.map(snapshot => {
+        const latest = local.map(snapshot => {
           const ticket = current.tickets.find(t => t.id === snapshot.id);
           if (!ticket || !isOpen(ticket) || ticket.updatedAt !== snapshot.updatedAt ||
             ticket.status !== snapshot.status || ticket.assignedTo !== snapshot.assignedTo) {
@@ -148,9 +157,9 @@ export default function OpsQueue({ db, write, openTicket, scope, onScope, initia
           }
         }
       });
-      if (saved === false) setIssue("Assignment could not be saved. Review the latest queue and select the tickets again.");
+      if (saved === false) throw Error("Review the latest queue and select the remaining tickets again.");
     } catch (error) {
-      setIssue(error instanceof Error ? error.message : "Assignment could not be saved.");
+      setIssue((assigned ? assigned + " assigned. " : "") + (error instanceof Error ? error.message : "Assignment could not be saved."));
     } finally {
       setAssigning(false);
       setSelected({});

@@ -1,5 +1,6 @@
 import { pilotEvent, seedPilot, pilotDay } from "./pilot";
 import OpsPortal from "./OpsPortal";
+import { sharedRole, operationsURL, merchantURL, useSharedTickets, withSharedTickets, isSharedTicket, forgetSharedMerchant } from "./sharedTickets";
 import { ScanQrCode, ListChecks, ChartNoAxesCombined } from "lucide-react";
 import { Settings2, CircleCheckBig } from "lucide-react";
 import { LayoutGrid } from "lucide-react";
@@ -280,17 +281,25 @@ function Art() {
 }
 let timer: any;
 function App() {
-  const db = useDB(),
-    u = db.users[0],
+  const localDB = useDB(),
+    u = localDB.users[0],
     nav = useNavigate(),
     locationInfo = useLocation(),
     path = locationInfo.pathname,
     [, route, rid] = path.split("/"),
     p = route || "splash",
-    l = p === "ops" ? "en" : db.language,
+    l = p === "ops" ? "en" : localDB.language,
     t = (k: string) => tr(l, k),
     go = (s: string) => {
       modal(null);
+      if (!judgeMode && sharedRole === "merchant" && /^ops(?:\/|$)/.test(s)) {
+        window.open(operationsURL + (s === "ops" ? "" : "#/" + s), "_blank", "noopener");
+        return;
+      }
+      if (!judgeMode && sharedRole === "ops" && p === "ops" && s === "home") {
+        window.location.assign(merchantURL);
+        return;
+      }
       if (path !== "/" + s) nav("/" + s, { state: { from: path } });
     };
   const [sheet, modal] = useState<any>(null),
@@ -312,11 +321,22 @@ function App() {
     }
   }
   const ops = p === "ops" && auth,
+    role = judgeMode ? null : sharedRole === "ops" ? (ops ? "ops" : null) : sharedRole,
+    shared = useSharedTickets(role, p === "ops" || ["home","tickets","settlements","saathi","records"].includes(p), ["home","saathi","records"].includes(p)),
+    db = withSharedTickets(localDB, shared.inbox, role),
     say = (s = "Done") => {
       msg(t(s));
       clearTimeout(timer);
       timer = setTimeout(() => msg(""), 2400);
     };
+  const syncNotice = role && <div className="ticket-sync" role="status">
+    <span>{t(shared.error || (shared.ready ? "Shared demo tickets" : "Loading shared tickets…"))}</span>
+    <button type="button" onClick={() => void shared.refresh()}>{t("Refresh")}</button>
+  </div>;
+  useEffect(() => {
+    if (!judgeMode && sharedRole === "merchant" && p === "ops")
+      window.location.replace(operationsURL + (path === "/ops" ? "" : "#" + path));
+  },[path,p]);
   function write(action: string, fn: (d: any) => void, silent = false) {
     const commit = () => {
       let before = read(),
@@ -563,7 +583,7 @@ function App() {
     return (
       <form
         noValidate
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           let f = e.currentTarget;
           if (!f.checkValidity()) return say("Check your details");
@@ -572,11 +592,19 @@ function App() {
             if (a.required && !a.value.trim()) return say("Check your details");
             if (a.type === "number") v[a.name] = +a.value;
           }
-          submit(v);
+          const button = f.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+          if (button.disabled) return;
+          const issue = f.querySelector<HTMLElement>("[data-form-error]")!;
+          issue.textContent = "";
+          button.disabled = true;
+          try { await submit(v); }
+          catch (err) { issue.textContent = err instanceof Error ? err.message : t("Check your details"); }
+          finally { button.disabled = false; }
         }}
       >
         {children}
-        <button className="primary">{t(label)}</button>
+        <small data-form-error="" role="alert" />
+        <button type="submit" className="primary">{t(label)}</button>
       </form>
     );
   }
@@ -788,6 +816,8 @@ function App() {
     "Continue",
   );
   function ticket(s: any = null) {
+    const shop = String(u.store || "Demo merchant").trim() || "Demo merchant";
+    const city = String(u.city || "").trim();
     const active =
       s &&
       mine.find(
@@ -803,17 +833,30 @@ function App() {
       form(
         <>
           <h2>{t("Raise ticket")}</h2>
+          {role === "merchant" && <div className="ticket-disclosure">
+            <b>{[shop,city].filter(Boolean).join(" · ")}{s && " · " + money(Math.max(0,s.expected-s.net))}</b>
+            <small>{t("Raising this ticket shares the shop, city, amount and note with the public demo portal. Use sample details only.")}</small>
+          </div>}
           {field("Reason", "", [
             "Amount short",
             "Deduction unclear",
             "Missing payment",
             "Other",
           ] as any)}
-          {field("Note", "", "text", { required: false })}
+          {field("Note", "", "text", { required: false, maxLength: 1200 })}
         </>,
-        (v: any) => {
+        async (v: any) => {
+          if (role === "merchant") {
+            const result = await shared.mutate("POST", {
+              action: "create", merchantId: "M0", merchant: shop, city,
+              reason: v.Reason, note: v.Note,
+              settlement: s ? {id:s.id, date:s.date, expected:s.expected, net:s.net, gross:s.gross, status:s.status} : undefined,
+            });
+            if (result.ticketId) go("tickets/" + result.ticketId);
+            return;
+          }
           let tid = "";
-          write("Create ticket", (d) => {
+          await write("Create ticket", (d) => {
             const active =
               s &&
               d.tickets.find(
@@ -2137,6 +2180,16 @@ function App() {
     time = (n: number) => new Date(n).toLocaleString("en-IN");
   async function change(x: any, status: string, text: string, patch: any = {}, internal = false) {
     if (!ops && (internal || status === "Resolved" || Object.keys(patch).length)) return false;
+    if (isSharedTicket(x.id)) {
+      try {
+        await shared.mutate("PATCH", { ticketId:x.id, expectedVersion:x.version, status, text, patch, internal });
+        modal(null);
+        return true;
+      } catch (err) {
+        say(err instanceof Error ? err.message : "Could not confirm the change. Please retry.");
+        return false;
+      }
+    }
     const event = patch.assignedTo ? "Assign ticket" : patch.refund !== undefined ? "Approve refund" :
       internal ? "Internal ticket update" : status === x.status ? "Ticket reply" : status;
     const ok = await write(event, (d) => {
@@ -2214,6 +2267,7 @@ function App() {
             {t(x.reason)} · {money(x.amount)}
           </p>
           {x.note}
+          {isSharedTicket(x.id) && x.refund > 0 && <p><b>{money(x.refund)}</b> · {t(x.adjusted ? "Credited to demo settlement" : "Refund approved")}</p>}
           <progress
             max={3}
             value={
@@ -2361,6 +2415,11 @@ function App() {
           </>,
           (v: any) => {
             if (v.saved > v.target) return say("Check your details");
+            if (entity === "messages" && isSharedTicket(v.ticketId)) {
+              const ticket = mine.find((x:any) => x.id === v.ticketId);
+              if (!ticket || !open(ticket)) return say("Check your details");
+              return change(ticket,ticket.status,v.text);
+            }
             if (entity === "settlements") {
               v.expected = v.gross;
               v.net =
@@ -2370,7 +2429,7 @@ function App() {
                 v.refunds -
                 v.chargebacks -
                 v.holds +
-                (existing?.adjustment || 0);
+                (localDB.settlements.find((s:any) => s.id === existing?.id)?.adjustment || 0);
               if (v.net < 0) return say("Check your details");
             }
             if (!existing && entity === "users")
@@ -2438,9 +2497,9 @@ function App() {
                               {t(k)} · {String(x[k] ?? "")}
                             </p>
                           ))}
-                          {entity !== "tickets" &&
+                          {entity !== "tickets" && !(entity === "messages" && isSharedTicket(x.ticketId)) &&
                             btn("Edit", () => createRecord(x))}
-                          {entity !== "tickets" &&
+                          {entity !== "tickets" && !(entity === "messages" && isSharedTicket(x.ticketId)) &&
                             btn(
                               "Delete",
                               () => {
@@ -3068,14 +3127,19 @@ function App() {
               "link",
             )}
             {btn(
-              "Delete my data",
+              role === "merchant" ? "Reset this device" : "Delete my data",
               () =>
                 confirm("Reset demo?", () => {
                   store.removeItem(key);
+                  if (role === "merchant") {
+                    forgetSharedMerchant();
+                    window.location.replace(merchantURL);
+                    return;
+                  }
                   useDB.setState(seed(), true);
                   login(false);
                   go("splash");
-                }),
+                }, role === "merchant" && <p>{t("Shared demo tickets remain in Operations.")}</p>),
               "red",
             )}
           </details>
@@ -3321,9 +3385,9 @@ function App() {
       {p === "ops" ? (
         <OpsPortal db={db} path={path} go={go} auth={auth} onLogin={() => login(true)}
           onLogout={() => {login(false); go("ops");}} write={write} change={change}
-          judgeMode={judgeMode} tourGuide={tourGuide} />
+          judgeMode={judgeMode} tourGuide={tourGuide} syncNotice={syncNotice} />
       ) : (
-        <div key={path} className="page">{tourGuide}{pages[p] || home}</div>
+        <div key={path} className="page">{tourGuide}{(p === "tickets" || (p === "settlements" && shared.error)) && syncNotice}{pages[p] || home}</div>
       )}
       {!basic && (
         <nav>

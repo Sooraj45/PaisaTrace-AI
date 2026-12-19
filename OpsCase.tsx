@@ -6,6 +6,7 @@ type Ticket = {
   id: string; merchantId: string; merchant: string; city?: string; reason?: string; category?: string;
   note?: string; status: string; priority?: string; assignedTo?: string; settlementId?: string;
   amount: number; refund?: number; adjusted?: number; createdAt: number; updatedAt: number; slaDueAt?: number;
+  settlement?: {id:string; merchantId:string; date:string; gross:number; net:number; status:string};
 };
 type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string};
 type Props = {
@@ -41,8 +42,9 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
   const [error, setError] = useState("");
   useEffect(() => {setOwner(ticket.assignedTo || "");},[ticket.assignedTo]);
   const open = ["Received","Checking"].includes(ticket.status);
-  const settlement = db.settlements.find(s => s.id === ticket.settlementId && (s.merchantId || "M0") === ticket.merchantId);
-  const payments = settlement ? db.transactions.filter(t => t.merchantId === ticket.merchantId && t.settlementId === settlement.id) : [];
+  const live = ticket.id.startsWith("TKT-L-");
+  const settlement = live ? ticket.settlement : db.settlements.find(s => s.id === ticket.settlementId && (s.merchantId || "M0") === ticket.merchantId);
+  const payments = settlement && !live ? db.transactions.filter(t => t.merchantId === ticket.merchantId && t.settlementId === settlement.id) : [];
   const messages = db.messages.filter(m => m.ticketId === ticket.id).sort((a,b)=>a.createdAt-b.createdAt);
   const high = ticket.priority === "High";
   const refundEligible = !!settlement && ticket.amount > 0 && !ticket.refund && !ticket.adjusted;
@@ -116,9 +118,9 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
           <h2><Landmark size={18}/>Settlement evidence</h2>
           {settlement ? <>
             <div className="oc-settle"><div><small>Settlement</small><b>{settlement.id}</b></div><div><small>Gross</small><b>{currency.format(settlement.gross)}</b></div><div><small>Net deposit</small><b>{currency.format(settlement.net)}</b></div></div>
-            <details className="oc-evidence"><summary>Linked payments ({payments.length})</summary>
+            {!live && <details className="oc-evidence"><summary>Linked payments ({payments.length})</summary>
               {payments.length ? <ul>{payments.map(x=><li key={x.id}><span><b>{x.id}</b><small>{x.createdAt} · {x.method}</small></span><span>{currency.format(x.amount)}<small>{x.status}</small></span></li>)}</ul> : <p>No payments link to this settlement.</p>}
-            </details>
+            </details>}
           </> : <p className="oc-muted">No settlement is linked to this merchant’s ticket.</p>}
         </section>
       </div>
