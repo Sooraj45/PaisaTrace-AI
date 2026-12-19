@@ -1,0 +1,176 @@
+const { randomUUID } = require("node:crypto");
+const { get, put, BlobPreconditionFailedError } = require("@vercel/blob");
+
+// Shared by the two Vercel projects. Only synthetic tickets raised in the live
+// demo go here. Browser fixtures and real payment systems are never imported.
+const ledgerPath = "saathi-demo/v1/shared-tickets.json";
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const active = status => status === "Received" || status === "Checking";
+const money = paise => paise / 100;
+const paise = amount => Math.round(amount * 100);
+
+class RequestError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+function check(valid, message, status = 400) {
+  if (!valid) throw new RequestError(status, message);
+}
+function string(value, label, limit, optional = false) {
+  if (optional && value == null) return "";
+  check(typeof value === "string" && value.length <= limit && (optional || value.trim()), "Check " + label + ".");
+  return value.trim();
+}
+function amount(value, label) {
+  check(typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100000000 &&
+    Math.abs(value * 100 - paise(value)) < 0.00001, "Check " + label + ".");
+  return value;
+}
+
+async function readLedger() {
+  const result = await get(ledgerPath, { access: "private", useCache: false });
+  if (!result) return { ledger: { tickets: [], messages: [], receipts: {} }, etag: null };
+  if (!result.blob.etag) throw new Error("Shared store did not supply an ETag");
+  return { ledger: await new Response(result.stream).json(), etag: result.blob.etag };
+}
+function snapshot(ledger, role, owner) {
+  const selected = ledger.tickets.filter(t => role === "ops" || t.owner === owner);
+  const ids = new Set(selected.map(t => t.id));
+  return {
+    tickets: selected.map(({ owner: hidden, ...ticket }) => ticket),
+    messages: ledger.messages.filter(m => ids.has(m.ticketId) && (role === "ops" || !m.internal)),
+  };
+}
+function addMessage(ledger, ticket, sender, text, internal = false) {
+  ledger.messages.push({ id: randomUUID(), ticketId: ticket.id, createdAt: ticket.updatedAt, sender, internal, text });
+}
+function createTicket(ledger, body, owner) {
+  const merchant = string(body.merchant, "store name", 150);
+  const city = string(body.city, "city", 120, true);
+  const reason = string(body.reason, "reason", 180);
+  const note = string(body.note, "note", 1500, true);
+  const merchantId = string(body.merchantId ?? "M0", "merchant ID", 100);
+  let settlement;
+  if (body.settlement != null) {
+    const s = body.settlement;
+    const id = string(s.id, "settlement ID", 80);
+    const duplicate = ledger.tickets.find(t => t.owner === owner && t.merchantId === merchantId &&
+      t.settlementId === id && (active(t.status) || t.status === "Resolved"));
+    if (duplicate) return duplicate.id;
+    const expected = amount(s.expected, "expected settlement");
+    const net = amount(s.net, "net settlement");
+    settlement = { id, expected, net, merchantId, gross: amount(s.gross ?? expected, "gross settlement"),
+      date: string(s.date, "settlement date", 24, true), status: string(s.status || "Paid", "settlement status", 40) };
+  }
+  const now = Date.now();
+  const ticket = {
+    id: "TKT-L-" + randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase(),
+    version: 1, owner, merchantId, merchant, city, category: settlement ? "Settlement" : "Other",
+    reason, note, settlementId: settlement?.id, settlement,
+    amount: settlement ? money(Math.max(0, paise(settlement.expected) - paise(settlement.net))) : 0,
+    status: "Received", priority: "Normal", assignedTo: "Neha", createdAt: now, updatedAt: now,
+    slaDueAt: now + 86400000,
+  };
+  ledger.tickets.unshift(ticket);
+  addMessage(ledger, ticket, "system", "Received");
+  return ticket.id;
+}
+function updateTicket(ledger, body, role, owner) {
+  const ticket = ledger.tickets.find(t => t.id === body.ticketId && (role === "ops" || t.owner === owner));
+  check(ticket, "Ticket unavailable.", 404);
+  check(body.expectedVersion === ticket.version, "This ticket changed. Review the latest details and try again.", 409);
+  const patch = body.patch ?? {};
+  check(typeof patch === "object" && !Array.isArray(patch) &&
+    Object.keys(patch).every(key => ["refund","assignedTo","priority"].includes(key)), "Unsupported ticket update.");
+  const status = body.status;
+  const text = string(body.text, "message", 1600);
+  const internal = body.internal ?? false;
+  check(typeof internal === "boolean", "Check message visibility.");
+  if (role === "merchant") {
+    check(!internal && Object.keys(patch).length === 0, "This action requires the Operations portal.", 403);
+    const canReply = active(ticket.status) && (status === ticket.status || status === "Withdrawn");
+    check(canReply || (ticket.status === "Resolved" && status === "Closed"), "This action is unavailable for this ticket.", 409);
+  } else {
+    check(active(ticket.status) && [ticket.status, "Checking", "Resolved"].includes(status),
+      "This ticket is no longer open for that action.", 409);
+    if (patch.assignedTo !== undefined) {
+      check(["Neha","Amit","Diya"].includes(patch.assignedTo), "Choose a current agent.");
+      ticket.assignedTo = patch.assignedTo;
+    }
+    if (patch.priority !== undefined) {
+      check(patch.priority === "High", "Choose a valid priority.");
+      ticket.priority = patch.priority;
+    }
+    if (patch.refund !== undefined) {
+      const refund = amount(patch.refund, "refund amount");
+      check(!internal && status === "Checking" && ticket.settlement && refund > 0 && refund <= ticket.amount,
+        "The refund must be within the linked settlement dispute.");
+      check(!ticket.refund && !ticket.adjusted, "A refund has already been approved.", 409);
+      ticket.refund = refund;
+    }
+    if (status === "Resolved") {
+      check(!internal, "The resolution must be visible to the merchant.");
+      if (ticket.refund && !ticket.adjusted) {
+        ticket.adjusted = ticket.refund;
+        ticket.settlement.net = money(paise(ticket.settlement.net) + paise(ticket.adjusted));
+        ticket.settlement.adjustment = ticket.adjusted;
+      }
+    }
+  }
+  ticket.status = status;
+  ticket.updatedAt = Math.max(Date.now(), ticket.updatedAt + 1);
+  ticket.version++;
+  addMessage(ledger, ticket, role === "ops" ? "support" : "merchant", text, internal);
+  return ticket.id;
+}
+
+async function serve(req) {
+  const method = req.method;
+  check(["GET","POST","PATCH"].includes(method), "Unsupported method.", 405);
+  let body = {};
+  if (method !== "GET") {
+    check(/^application\/json(?:;|$)/i.test(req.headers["content-type"] || ""), "Send a JSON request.", 415);
+    try { body = typeof req.body === "string" ? JSON.parse(req.body) : req.body; }
+    catch { throw new RequestError(400, "Invalid JSON."); }
+    check(body && typeof body === "object" && !Array.isArray(body), "Send an object.");
+    check(Buffer.byteLength(JSON.stringify(body)) <= 16384, "Ticket request is too large.", 413);
+  }
+  const role = method === "GET" ? new URL(req.url, "http://local").searchParams.get("role") : body.role;
+  check(role === "merchant" || role === "ops", "Choose a demo role.");
+  const owner = req.headers["x-saathi-merchant"];
+  if (role === "ops") check(process.env.SAATHI_APP === "ops", "Open the separate Operations portal.", 403);
+  else check(typeof owner === "string" && uuidPattern.test(owner), "Merchant demo session required.", 401);
+  if (method === "POST") check(role === "merchant" && body.action === "create", "Only merchants can raise tickets.", 403);
+  if (method !== "GET") check(typeof body.requestId === "string" && uuidPattern.test(body.requestId), "Request identifier required.");
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const {ledger, etag} = await readLedger();
+    if (method === "GET") return snapshot(ledger, role, owner);
+    const receiptKey = (role === "merchant" ? owner : "ops") + ":" + body.requestId;
+    if (ledger.receipts[receiptKey]) return { ...snapshot(ledger, role, owner), ticketId: ledger.receipts[receiptKey] };
+    const ticketId = method === "POST" ? createTicket(ledger, body, owner) : updateTicket(ledger, body, role, owner);
+    ledger.receipts[receiptKey] = ticketId;
+    const content = JSON.stringify(ledger);
+    check(Buffer.byteLength(content) <= 3500000, "The shared demo store has reached its workspace limit.", 507);
+    try {
+      await put(ledgerPath, content, { access: "private", contentType: "application/json",
+        addRandomSuffix: false, allowOverwrite: !!etag, ...(etag ? { ifMatch: etag } : {}) });
+      return { ...snapshot(ledger, role, owner), ticketId };
+    } catch (error) {
+      // Two first writers can race to create the ledger, just as two later
+      // writers can race to replace it. Re-read before retrying either case.
+      if (!(error instanceof BlobPreconditionFailedError) && !(!etag && /already exists|allowOverwrite|overwrite existing/i.test(error.message))) throw error;
+    }
+  }
+  throw new RequestError(409, "The queue changed. Refresh and try again.");
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader("Cache-Control", "private, no-store");
+  if (!["GET", "POST", "PATCH"].includes(req.method)) res.setHeader("Allow", "GET, POST, PATCH");
+  try {
+    return res.status(200).json(await serve(req));
+  } catch (error) {
+    if (error instanceof RequestError) return res.status(error.status).json({ error: error.message });
+    console.error("Saathi private ticket store unavailable", error.name);
+    return res.status(503).json({ error: "The shared ticket service is unavailable. Please try again." });
+  }
+};
