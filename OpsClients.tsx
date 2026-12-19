@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Speaker,QrCode,Store,LocateFixed,UsersRound} from "lucide-react";
+import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Speaker,QrCode,Store,LocateFixed} from "lucide-react";
 import directory from "./client-directory.json";
 import portraits from "./client-portraits.jpg";
 import "./OpsClients.css";
@@ -25,13 +25,13 @@ function ShopMap({rows,city,active,select,editing,point,pick}:{rows:Client[];cit
   const actions=useRef({select,pick,editing});actions.current={select,pick,editing};
   const [tileError,setTileError]=useState(false);
   useEffect(()=>{
-    const m=L.map(node.current!,{scrollWheelZoom:false,zoomControl:true});map.current=m;
+    const m=L.map(node.current!,{scrollWheelZoom:false,zoomControl:true,zoomAnimation:false,markerZoomAnimation:false,fadeAnimation:false});map.current=m;
     m.setView(centres[city] as L.LatLngTuple,13);
     const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(m);
     tiles.on("tileerror",()=>setTileError(true));tiles.on("tileload",()=>setTileError(false));
     m.on("click",(e:L.LeafletMouseEvent)=>{if(actions.current.editing)actions.current.pick([e.latlng.lat,e.latlng.lng]);});
-    const ro=new ResizeObserver(()=>m.invalidateSize());ro.observe(node.current!);
-    return ()=>{ro.disconnect();m.remove();map.current=null};
+    const ro=new ResizeObserver(()=>{if(map.current===m)m.invalidateSize();});ro.observe(node.current!);
+    return ()=>{ro.disconnect();map.current=null;m.stop();m.remove()};
   },[]);
   const lat=point?.[0],lng=point?.[1];
   const pins=JSON.stringify(rows.map(c=>[c.id,c.lat,c.lng,c.name,c.shop]));
