@@ -26,13 +26,13 @@ await mkdir(output);
 await Promise.all([
   cp(path.join(root, "dist"), path.join(output, "dist"), { recursive: true }),
   ...publicFiles.map(file => copyFile(path.join(root, file), path.join(output, file))),
+  copyFile(path.join(root, "public", "saathi-icon.png"), path.join(output, "saathi-icon.png")),
 ]);
 
 if (target === "merchant") {
   await copyFile(path.join(output, "preview.html"), path.join(output, "index.html"));
 } else {
   await copyFile(path.join(root, "public", "saathi-login.html"), path.join(output, "saathi-login.html"));
-  await copyFile(path.join(root, "public", "saathi-icon.png"), path.join(output, "saathi-icon.png"));
   const staticApp = path.join(output, "dist/index.html");
   const appHtml = await readFile(staticApp, "utf8");
   await writeFile(staticApp, appHtml.replace("<head>", '<head><meta name="saathi-operations-required">'));

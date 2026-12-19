@@ -31,6 +31,7 @@ jobs:
           mkdir -p _site/dist
           cp preview.html _site/index.html
           cp preview.html Saathi-judge-Indian-English.{mp4,srt} _site/
+          cp public/saathi-icon.png _site/
           cp -R dist/. _site/dist/
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
