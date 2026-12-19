@@ -22,6 +22,7 @@
     "@vercel/blob": "3.0.0",
     "@vercel/queue": "0.12.1",
     "i18next": "^25.10.10",
+    "jsqr": "1.4.0",
     "leaflet": "1.9.4",
     "lucide-react": "^0.552.0",
     "playwright-core": "^1.56.1",

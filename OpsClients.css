@@ -7,3 +7,21 @@
 .cl-capture,.cl-city-review{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}.cl-capture button{flex:none}.cl-capture .cl-muted{flex:1;min-width:170px}.cl-city-review label{display:grid;gap:5px;font-size:13px;font-weight:600}.cl-city-review select{padding:8px;border:1px solid #bfced8;border-radius:7px;background:white}.cl-city-review{align-items:end}.cl-location-note{font-size:13px;color:#245570}
 
 .cl-store-preview,.cl-store-photo{margin:12px 0}.cl-store-preview img,.cl-store-photo img{display:block;width:100%;max-height:280px;object-fit:contain;background:#f2f6f8;border-radius:9px}.cl-store-preview{max-width:400px}.cl-store-preview figcaption,.cl-store-photo figcaption{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:#526d7f;margin-top:5px}
+.cl-equipment {margin:14px 0 18px}
+.cl-equipment .cl-equipment-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
+.cl-equipment-grid figure {margin:0;border:1px solid #dce6ee;border-radius:12px;overflow:hidden;background:white}
+.cl-product-image {display:flex;align-items:center;justify-content:center;background:#e9f0f3}
+.cl-product-square {position:relative;width:min(100%,158px);aspect-ratio:1}
+.cl-product-square img {display:block;width:100%;height:100%;object-fit:cover}
+.cl-product-square .cl-sticker-code {position:absolute;display:block;left:50%;top:50%;transform:translate(-50%,-50%);width:49%;height:auto;border-radius:0}
+.cl-equipment-grid figcaption {display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;padding:8px 10px}
+.cl-equipment-grid figcaption span {border:0;border-radius:0;background:none;padding:0;font-weight:650;color:#123450}
+.cl-equipment-grid figcaption small {font-size:11px;color:#49657a}
+.cl-scan-button {display:inline-flex;align-items:center;gap:7px;margin-top:10px}
+.cl-scanner {width:min(380px,calc(100vw - 32px));box-sizing:border-box;border:1px solid #c8d9e4;border-radius:16px;padding:18px;color:#173451;background:#fff}
+.cl-scanner::backdrop {background:rgba(8,27,48,.56)}
+.cl-scanner header {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cl-scanner h2 {margin:0;font-size:19px}
+.cl-scanner header button {display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:9px;background:#edf3f7;color:#183950}
+.cl-scanner video:not([hidden]) {display:block;width:100%;max-height:40vh;object-fit:contain;border-radius:10px;background:#102235}
+.cl-scanner p {font-size:14px;overflow-wrap:anywhere}

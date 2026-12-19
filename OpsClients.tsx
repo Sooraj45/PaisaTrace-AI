@@ -1,11 +1,12 @@
 import React,{useEffect,useRef,useState} from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Speaker,QrCode,Store,LocateFixed} from "lucide-react";
+import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Store,LocateFixed} from "lucide-react";
 import directory from "./client-directory.json";
 import portraits from "./client-portraits.jpg";
 import storefronts from "./demo-storefronts.json";
 import "./OpsClients.css";
+import ShopProducts from "./ShopProducts";
 
 type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;storePhoto?:string;version:number};
 type Draft=Omit<Client,"lat"|"lng"> & {lat:string;lng:string};
@@ -186,8 +187,8 @@ export default function OpsClients({live}:{live:boolean}){
       <div className="cl-grid"><div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
       <div className="cl-detail">{current&&<article className="cl-panel"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
       <StorePhoto shop={current.shop} photo={current.storePhoto}/>
-      <p className="cl-address"><MapPin size={15}/>{current.address}, {current.city}</p><h3>Assigned products</h3>
-      <div className="cl-products">{current.products.length?current.products.map(p=><span key={p}>{p==="Sound Box"?<Speaker size={17}/>:<QrCode size={17}/>} {p}</span>):<small>No products assigned</small>}</div></article>}
+      <ShopProducts key={current.id} id={current.id} shop={current.shop} products={current.products}/>
+      <p className="cl-address"><MapPin size={15}/> {current.address}, {current.city}</p></article>}
       <article className="cl-panel cl-map-card"><h2>Shop locations <span>{city}</span></h2><ShopMap rows={rows} city={city} active={current?.id} editing={false} point={null} pick={pick} select={select}/>
       {current&&<div className="cl-map-foot"><span><LocateFixed size={15}/> {current.lat.toFixed(6)}, {current.lng.toFixed(6)}</span><a target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${current.lat}&mlon=${current.lng}#map=18/${current.lat}/${current.lng}`}>Open map ↗</a></div>}
       <small className="cl-muted">Saved shop pins · Demo locations</small></article></div></div>}
