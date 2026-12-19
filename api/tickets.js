@@ -6,6 +6,7 @@ const { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } = requi
 const ledgerPath = "saathi-demo/v1/shared-tickets.json";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const active = status => status === "Received" || status === "Checking";
+const agents = ["Neha", "Amit", "Diya"];
 const money = paise => paise / 100;
 const paise = amount => Math.round(amount * 100);
 
@@ -56,6 +57,7 @@ function addMessage(ledger, ticket, sender, text, internal = false) {
   ledger.messages.push({ id: randomUUID(), ticketId: ticket.id, createdAt: ticket.updatedAt, sender, internal, text });
 }
 function createTicket(ledger, body, owner) {
+  check(body.demoSla === undefined || typeof body.demoSla === "boolean", "Check the demo deadline.");
   const merchant = string(body.merchant, "store name", 150);
   const city = string(body.city, "city", 120, true);
   const reason = string(body.reason, "reason", 180);
@@ -80,7 +82,7 @@ function createTicket(ledger, body, owner) {
     reason, note, settlementId: settlement?.id, settlement,
     amount: settlement ? money(Math.max(0, paise(settlement.expected) - paise(settlement.net))) : 0,
     status: "Received", priority: "Normal", assignedTo: "Neha", createdAt: now, updatedAt: now,
-    slaDueAt: now + 86400000,
+    slaDueAt: now + (body.demoSla ? 60000 : 86400000), ...(body.demoSla ? {demoSla: true} : {}),
   };
   ledger.tickets.unshift(ticket);
   addMessage(ledger, ticket, "system", "Received");
@@ -91,6 +93,24 @@ function updateTicket(ledger, body, role, owner) {
   check(ticket, "Ticket unavailable.", 404);
   check(Number.isSafeInteger(body.expectedVersion) && body.expectedVersion > 0, "Check the ticket version.");
   if (body.expectedVersion > ticket.version) throw new RequestError(409, "Waiting for the latest ticket version.", "read_behind");
+  if (body.action === "escalate") {
+    check(role === "ops", "This action requires the Operations portal.", 403);
+    check(body.expectedVersion === ticket.version, "This ticket changed. Review the latest details and try again.", 409);
+    check(active(ticket.status) && Number.isFinite(ticket.slaDueAt) && ticket.slaDueAt < Date.now(),
+      "Only open tickets past their response deadline can be escalated.", 409);
+    const next = body.assignedTo;
+    check(agents.includes(next) && next !== ticket.assignedTo, "Choose a different agent.");
+    const reason = string(body.reason, "handoff reason", 400);
+    const previous = ticket.assignedTo || "Unassigned";
+    ticket.assignedTo = next;
+    ticket.priority = "High";
+    ticket.version++;
+    ticket.updatedAt = Math.max(Date.now(), ticket.updatedAt + 1);
+    ledger.messages.push({id: randomUUID(), ticketId: ticket.id, createdAt: ticket.updatedAt,
+      internal: true, sender: "support", kind: "escalation", fromAgent: previous, toAgent: next, reason,
+      text: "Overdue escalation · " + previous + " → " + next + " · " + reason});
+    return ticket.id;
+  }
   const patch = body.patch ?? {};
   check(typeof patch === "object" && !Array.isArray(patch) &&
     Object.keys(patch).every(key => ["refund","assignedTo","priority"].includes(key)), "Unsupported ticket update.");
@@ -111,7 +131,7 @@ function updateTicket(ledger, body, role, owner) {
     check(active(ticket.status) && [ticket.status, "Checking", "Resolved"].includes(status),
       "This ticket is no longer open for that action.", 409);
     if (patch.assignedTo !== undefined) {
-      check(["Neha","Amit","Diya"].includes(patch.assignedTo), "Choose a current agent.");
+      check(agents.includes(patch.assignedTo), "Choose a current agent.");
       ticket.assignedTo = patch.assignedTo;
     }
     if (patch.priority !== undefined) {
