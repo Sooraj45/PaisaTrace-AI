@@ -171,7 +171,7 @@ async function run(merchantSite, opsSite, automaticBackup) {
     await unavailable(button(amit,"Reassign handoff"));
 
     const next = automaticBackup
-      ? await automaticBackup({neha,amit,diya,frame,first,ticketId,opsCaseUrl,merchantCaseUrl,button,bell,alertRow,capture,caseRecord,events,mutate,merchant,phone})
+      ? await automaticBackup({neha,amit,diya,frame,first,ticketId,opsCaseUrl,merchantCaseUrl,button,bell,alertRow,capture,caseRecord,events,mutate,merchant,phone,agentSession})
       : await reassignManually(neha,amit,diya,first);
 
     if (automaticBackup && next === undefined) { assert.deepEqual(errors,[]); return; }

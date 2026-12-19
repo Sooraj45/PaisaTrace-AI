@@ -3,15 +3,18 @@ const {setTimeout:wait} = require("node:timers/promises");
 const runHandoff = require("./ops-handoff-timeout-smoke.cjs");
 
 const [merchantSite, opsSite, choice] = process.argv.slice(2);
-assert.ok(["take","reassign"].includes(choice), "Choose take or reassign");
+assert.ok(["take","reassign","supervisor"].includes(choice), "Choose take, reassign or supervisor");
 runHandoff(merchantSite, opsSite, async ({
   neha, amit, diya, frame, first, ticketId, opsCaseUrl, merchantCaseUrl, button, bell,
-  alertRow, capture, caseRecord, events, mutate, merchant, phone,
+  alertRow, capture, caseRecord, events, mutate, merchant, phone, agentSession,
 }) => {
-  await Promise.all([neha, amit, diya, frame].map(p=>p.goto("about:blank")));
+  const supervisor = choice === "supervisor" ? await agentSession("Supervisor") : undefined;
+  const clients = [neha, amit, diya, frame];
+  if (supervisor) clients.push(supervisor);
+  await Promise.all(clients.map(p=>p.goto("about:blank")));
   assert.ok(Date.now() < first.acceptDueAt);
-  console.log("Disconnected before both deadlines", ticketId);
-  await wait(Math.max(0,first.acceptDueAt + 85000 - Date.now()));
+  console.log("Disconnected before the handoff deadlines", ticketId);
+  await wait(Math.max(0,first.acceptDueAt + (supervisor ? 150000 : 85000) - Date.now()));
   const resumed = Date.now();
   const [response] = await Promise.all([
     neha.waitForResponse(r=>new URL(r.url()).pathname === "/api/tickets" && r.ok() && r.request().method()==="GET"),
@@ -26,7 +29,7 @@ runHandoff(merchantSite, opsSite, async ({
   assert.equal(returned[0].processedBy,"scheduler");
   assert.equal(returned[0].previousHandoffId,backup[0].id);
   assert.ok(returned[0].createdAt >= backup[0].createdAt+60000 && returned[0].createdAt <= resumed);
-  assert.equal(caseRecord(state).assignedTo,"Neha");
+  assert.equal(caseRecord(state).assignedTo,supervisor ? "Supervisor" : "Neha");
   console.log("Returned by scheduler",ticketId, new Date(returned[0].createdAt).toISOString());
   await Promise.all([amit.goto(opsCaseUrl),diya.goto(opsCaseUrl),frame.goto(merchantCaseUrl)]);
   await bell(neha,true);
@@ -39,7 +42,34 @@ runHandoff(merchantSite, opsSite, async ({
     assert.equal(await button(page,"Take ticket back").count(),0);
     assert.equal(await button(page,"Accept handoff").count(),0);
   }
+
   let operator = neha;
+  if (supervisor) {
+    const alerts = events(state,"supervisor_review");
+    assert.equal(alerts.length,1);
+    assert.equal(alerts[0].processedBy,"scheduler");
+    assert.equal(alerts[0].previousHandoffId,returned[0].id);
+    assert.ok(alerts[0].createdAt >= returned[0].createdAt + 60000 && alerts[0].createdAt <= resumed);
+    assert.equal(await button(neha,"Take ticket back").count(),0);
+    assert.equal(await button(neha,"Reassign handoff").count(),0);
+    await supervisor.goto(opsCaseUrl);
+    await bell(supervisor,true);
+    const review=alertRow(supervisor,"Supervisor assignment needed");
+    await review.waitFor();
+    await capture(supervisor,"supervisor-alert");
+    await review.click();
+    await button(supervisor,"Assign ticket").click();
+    await supervisor.getByLabel("Reassign to").selectOption("Amit");
+    await supervisor.getByLabel("Reassignment reason").fill("Demo supervisor review");
+    const assigned=await mutate(supervisor,"PATCH",()=>button(supervisor,"Confirm reassignment").click());
+    assert.equal(events(assigned,"supervisor_assigned").length,1);
+    assert.equal(caseRecord(assigned).handoff.fromAgent,"Supervisor");
+    await amit.reload();
+    await bell(amit,true);
+    await alertRow(amit,"Handoff from Supervisor").click();
+    await mutate(amit,"PATCH",()=>button(amit,"Accept handoff").click());
+    operator=amit;
+  } else
   if(choice==="take"){
     await mutate(neha,"PATCH",()=>button(neha,"Take ticket back").click());
   } else {

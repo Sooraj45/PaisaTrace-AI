@@ -7,7 +7,7 @@ type Ticket = {
   id: string; merchantId: string; merchant: string; city?: string; reason?: string; category?: string;
   note?: string; status: string; priority?: string; assignedTo?: string; settlementId?: string;
   amount: number; refund?: number; adjusted?: number; createdAt: number; updatedAt: number; slaDueAt?: number; demoSla?:boolean; version?:number;
-  handoff?: {id:string; fromAgent:string; toAgent:string; backupAgent?:string; returnTo?:string; returnedFrom?:string; state:"pending"|"accepted"; createdAt:number; acceptDueAt?:number; acceptedAt?:number};
+  handoff?: {id:string; fromAgent:string; toAgent:string; backupAgent?:string; returnTo?:string; returnedFrom?:string; supervisorReview?:boolean; state:"pending"|"accepted"; createdAt:number; acceptDueAt?:number; acceptedAt?:number};
   settlement?: {id:string; merchantId:string; date:string; gross:number; net:number; status:string};
 };
 type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string; kind?:string};
@@ -91,9 +91,9 @@ function ReassignHandoff({ticket, agents, pending, reassign}:{
   const [recipient, setRecipient] = useState("");
   const [reason, setReason] = useState("");
   const handoff = ticket.handoff!;
-  const eligible = agents.filter(agent => agent.name !== handoff.fromAgent && agent.name !== handoff.toAgent);
+  const eligible = agents.filter(agent => (handoff.supervisorReview || agent.name !== handoff.fromAgent) && agent.name !== handoff.toAgent);
   if (!snapshot) return <button type="button" className="oc-soft" disabled={pending || !eligible.length}
-    onClick={()=>{setSnapshot(ticket);setRecipient("");setReason("");}}><ArrowUpRight size={15}/>Reassign handoff</button>;
+    onClick={()=>{setSnapshot(ticket);setRecipient("");setReason("");}}><ArrowUpRight size={15}/>{handoff.supervisorReview ? "Assign ticket" : "Reassign handoff"}</button>;
   const stale = ticket.version !== snapshot.version || ticket.updatedAt !== snapshot.updatedAt;
   return <form className="oc-reassign-form" onSubmit={async e=>{
     e.preventDefault();
@@ -129,12 +129,12 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
   const open = ["Received","Checking"].includes(ticket.status);
   const handoff = ticket.handoff;
   const awaiting = open && handoff?.state === "pending";
-  const acceptBy = awaiting && !handoff?.returnedFrom ? handoffDueAt(ticket) : 0;
+  const acceptBy = awaiting && !handoff?.supervisorReview ? handoffDueAt(ticket) : 0;
   const now = useHandoffClock(acceptBy ? [acceptBy] : []);
   const lateHandoff = awaiting && acceptBy > 0 && now >= acceptBy;
-  const backupDue = lateHandoff && Boolean(handoff?.backupAgent || handoff?.returnTo);
+  const backupDue = lateHandoff && Boolean(handoff?.backupAgent || handoff?.returnTo || handoff?.returnedFrom);
   const myCase = actor === ticket.assignedTo;
-  const canWork = open && (!handoff || (handoff.state === "accepted" && myCase));
+  const canWork = actor !== "Supervisor" && open && (!handoff || (handoff.state === "accepted" && myCase));
   const deadline = ticket.slaDueAt;
   const overdue = open && !!deadline && deadline < Date.now();
   useEffect(() => {
@@ -198,15 +198,15 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
     {error && <div role="alert" className="oc-error">{error}</div>}
     {awaiting && handoff && <section className={"oc-handoff-notice" + (lateHandoff ? " oc-handoff-late" : "")} aria-label="Pending handoff">
       <span className="oc-handoff-symbol"><ArrowUpRight size={19} aria-hidden="true"/></span>
-      <div><h2>{handoff.returnedFrom ? "Ticket returned" : backupDue ? "Backup transfer due" : lateHandoff ? "Handoff overdue" : "Awaiting acceptance"}</h2><p>{handoff.returnedFrom ? handoff.returnedFrom + " missed the backup deadline. " + handoff.toAgent + " can take this ticket back or reassign it." : backupDue
+      <div><h2>{handoff.supervisorReview ? "Supervisor assignment needed" : handoff.returnedFrom ? "Ticket returned" : backupDue ? "Backup transfer due" : lateHandoff ? "Handoff overdue" : "Awaiting acceptance"}</h2><p>{handoff.supervisorReview ? handoff.fromAgent + " missed the decision deadline. The supervisor can now assign this ticket." : handoff.returnedFrom ? handoff.returnedFrom + " missed the backup deadline. " + handoff.toAgent + " can take this ticket back or reassign it." : backupDue
         ? "The acceptance window has ended. Waiting for the shared case update." : myCase
         ? handoff.fromAgent + " handed this ticket to you. Accept it to reply or resolve it."
         : lateHandoff ? handoff.toAgent + " has yet to accept this ticket." : handoff.fromAgent + " handed this ticket to " + handoff.toAgent + "."}</p>
-        {acceptBy > 0 && <small>Acceptance deadline · {ticket.demoSla ? demoTime.format(acceptBy) + " IST" : at(acceptBy)}</small>}
+        {acceptBy > 0 && <small>{handoff.returnedFrom ? "Decision deadline" : "Acceptance deadline"} · {ticket.demoSla ? demoTime.format(acceptBy) + " IST" : at(acceptBy)}</small>}
         {handoff.backupAgent && <small>Backup agent · {handoff.backupAgent}</small>}</div>
-      {myCase && !backupDue && <button type="button" className="oc-primary" disabled={pending}
+      {myCase && !handoff.supervisorReview && !backupDue && <button type="button" className="oc-primary" disabled={pending}
         onClick={()=>void update(ticket,ticket.status,"",{acceptHandoff:true},true)}><Check size={15}/>{handoff.returnedFrom ? "Take ticket back" : "Accept handoff"}</button>}
-      {(handoff.returnedFrom || lateHandoff && !handoff.returnTo && !handoff.backupAgent) && actor === handoff.fromAgent && <ReassignHandoff key={handoff.id} ticket={ticket} agents={db.agents} pending={pending}
+      {(handoff.supervisorReview ? actor === "Supervisor" : !backupDue && (handoff.returnedFrom || lateHandoff && !handoff.returnTo && !handoff.backupAgent) && actor === handoff.fromAgent) && <ReassignHandoff key={handoff.id} ticket={ticket} agents={db.agents} pending={pending}
         reassign={(snapshot,recipient,reason)=>update(snapshot,snapshot.status,reason,{redirectHandoffTo:recipient},true)}/>}
     </section>}
     <div className="oc-grid">
@@ -217,7 +217,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
             <li><span className="oc-eventicon"><ReceiptText size={14}/></span><div><div className="oc-eventhead"><strong>Ticket opened</strong><time>{at(ticket.createdAt)}</time></div><p>{ticket.merchant}</p></div></li>
             {messages.map((m,i)=>{
               const internal = isInternal(m);
-              const handoffEvent = m.kind === "handoff_returned" ? "Ticket returned to sender" : m.kind === "handoff_backup_activated" ? "Backup assigned automatically" : m.kind === "handoff_redirected" ? "Handoff reassigned" : m.kind === "escalation" ? "Overdue escalation" : m.kind === "handoff_accepted" ? "Handoff accepted" : "";
+              const handoffEvent = m.kind === "supervisor_review" ? "Supervisor notified" : m.kind === "supervisor_assigned" ? "Assigned by supervisor" : m.kind === "handoff_returned" ? "Ticket returned to sender" : m.kind === "handoff_backup_activated" ? "Backup assigned automatically" : m.kind === "handoff_redirected" ? "Handoff reassigned" : m.kind === "escalation" ? "Overdue escalation" : m.kind === "handoff_accepted" ? "Handoff accepted" : "";
               return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{m.kind === "handoff_accepted" ? <Check size={14}/> : handoffEvent ? <ArrowUpRight size={14}/> : internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{handoffEvent || (internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support")}</strong>{handoffEvent && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
             })}
           </ol>
@@ -247,7 +247,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
       <div className="oc-stack">
         <section className="oc-card">
           <h2><UserRound size={18}/>Case owner</h2>
-          {open && !handoff ? <form onSubmit={async e=>{
+          {open && !handoff && actor !== "Supervisor" ? <form onSubmit={async e=>{
             e.preventDefault(); if (!owner || owner === ticket.assignedTo) return;
             await update(ticket,ticket.status,"Assigned to " + owner,{assignedTo:owner},true);
           }}>

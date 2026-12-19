@@ -159,12 +159,12 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
 export function withSharedTickets(db: any, inbox: Snapshot, role: Role | null) {
   if (!role || !inbox.tickets.length) return db;
   const handoffs = role === "ops" ? inbox.messages
-    .filter(m => m.internal && ["escalation","handoff_accepted","handoff_redirected","handoff_backup_activated","handoff_returned"].includes(m.kind))
+    .filter(m => m.internal && ["escalation","handoff_accepted","handoff_redirected","handoff_backup_activated","handoff_returned","supervisor_review","supervisor_assigned"].includes(m.kind))
     .map(m => {
       const accepted = m.kind === "handoff_accepted";
-      const automatic = m.kind === "handoff_returned" || m.kind === "handoff_backup_activated";
+      const automatic = m.kind === "supervisor_review" || m.kind === "handoff_returned" || m.kind === "handoff_backup_activated";
       const previousOwner = automatic || m.kind === "handoff_redirected" ? m.previousAgent : m.fromAgent;
-      const transferLabel = m.kind === "handoff_returned" ? "Ticket returned to sender" : automatic ? "Backup assigned automatically" : m.kind === "handoff_redirected" ? "Handoff reassigned" : "Overdue escalation";
+      const transferLabel = m.kind === "supervisor_review" ? "Supervisor notified" : m.kind === "supervisor_assigned" ? "Assigned by supervisor" : m.kind === "handoff_returned" ? "Ticket returned to sender" : automatic ? "Backup assigned automatically" : m.kind === "handoff_redirected" ? "Handoff reassigned" : "Overdue escalation";
       return {
         action: accepted ? "Handoff accepted · " + m.ticketId + " · " + m.toAgent
           : transferLabel + " · " + m.ticketId + " · " + previousOwner + " → " + m.toAgent,

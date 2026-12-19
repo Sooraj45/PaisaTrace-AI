@@ -21,7 +21,7 @@ const sections = [
   {id: "activity", label: "Activity log", title: "Activity log", icon: Activity},
 ];
 const open = (t: any) => t.status === "Received" || t.status === "Checking";
-const demoAgents = ["Neha", "Amit", "Diya"];
+const demoAgents = ["Neha", "Amit", "Diya", "Supervisor"];
 const demoAgentKey = "saathi-ops-demo-agent";
 function sessionAgent() {
   try {

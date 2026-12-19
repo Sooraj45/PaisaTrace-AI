@@ -145,7 +145,7 @@ function persist(d: any) {
 }
 function localBackupDeadline(ticket:any) {
   const h = ticket.handoff;
-  if (!["Received","Checking"].includes(ticket.status) || h?.state !== "pending" || !(h.backupAgent || h.returnTo) ||
+  if (!["Received","Checking"].includes(ticket.status) || h?.state !== "pending" || !(h.backupAgent || h.returnTo || h.returnedFrom) ||
       h.toAgent !== ticket.assignedTo || h.backupAgent === h.toAgent || h.backupAgent === h.fromAgent) return Infinity;
   return h.acceptDueAt ?? h.createdAt + (ticket.demoSla ? 60000 : 1800000);
 }
@@ -156,18 +156,19 @@ function activateLocalBackups(db:any) {
   for (const ticket of db.tickets) {
     if (!(localBackupDeadline(ticket) <= now)) continue;
     const old = ticket.handoff;
-    const backup = old.returnTo || old.backupAgent;
-    if (!db.agents.some((agent:any)=>agent.name === backup)) continue;
+    const review = Boolean(old.returnedFrom);
+    const backup = review ? "Supervisor" : old.returnTo || old.backupAgent;
+    if (!review && !db.agents.some((agent:any)=>agent.name === backup)) continue;
     const stamp = Math.max(now, ticket.updatedAt + 1);
     const newId = crypto.randomUUID();
     ticket.updatedAt = stamp;
     ticket.assignedTo = backup;
     ticket.handoff = {id:newId, fromAgent:old.fromAgent, toAgent:backup, createdAt:stamp,
-      state:"pending", ...(old.returnTo ? {returnedFrom:old.toAgent} : {returnTo:old.fromAgent,acceptDueAt:stamp + (ticket.demoSla ? 60000 : 1800000)})};
+      state:"pending", ...(review ? {supervisorReview:true} : old.returnTo ? {returnedFrom:old.toAgent,acceptDueAt:stamp + (ticket.demoSla ? 60000 : 1800000)} : {returnTo:old.fromAgent,acceptDueAt:stamp + (ticket.demoSla ? 60000 : 1800000)})};
     db.messages.push({id:newId, ticketId:ticket.id, createdAt:stamp, sender:"system", internal:true,
-      kind:old.returnTo ? "handoff_returned" : "handoff_backup_activated", previousHandoffId:old.id, fromAgent:old.fromAgent, previousAgent:old.toAgent,
+      kind:review ? "supervisor_review" : old.returnTo ? "handoff_returned" : "handoff_backup_activated", previousHandoffId:old.id, fromAgent:old.fromAgent, previousAgent:old.toAgent,
       toAgent:backup, processedBy:"local", text:backup + " was assigned automatically after " + old.toAgent + " missed the acceptance deadline."});
-    db.audit.unshift({action:(old.returnTo ? "Ticket returned · " : "Backup assigned · ") + ticket.id + " · " + backup, user:"System", createdAt:stamp,
+    db.audit.unshift({action:(review ? "Supervisor review · " : old.returnTo ? "Ticket returned · " : "Backup assigned · ") + ticket.id + " · " + backup, user:"System", createdAt:stamp,
       time:new Date(stamp).toLocaleString(), changes:{assignedTo:[old.toAgent,backup]}});
     changed = true;
   }
@@ -2257,6 +2258,7 @@ function App() {
       if (!y || y.status !== x.status || y.updatedAt !== x.updatedAt)
         throw Error("Ticket changed. Review the latest status.");
       const handoff = y.handoff;
+      if (actor === "Supervisor" && !redirectTo) throw Error("Choose an agent for this case.");
       if (accept) {
         if (!open(y) || handoff?.state !== "pending") throw Error("This ticket has no handoff awaiting acceptance.");
         if (actor !== handoff.toAgent || actor !== y.assignedTo) throw Error("Only the receiving agent can accept this handoff.");
@@ -2278,8 +2280,8 @@ function App() {
         if (redirectTo) {
           if (!open(y) || handoff?.state !== "pending" || y.assignedTo !== handoff.toAgent)
             throw Error("This handoff is no longer awaiting acceptance.");
-          if (!actor || actor !== handoff.fromAgent) throw Error("Only the sending agent can reassign this handoff.");
-          if (!handoff.returnedFrom && !(Date.now() >= (handoff.acceptDueAt ?? handoff.createdAt + acceptanceWindow)))
+          if (!actor || actor !== (handoff.supervisorReview ? "Supervisor" : handoff.fromAgent)) throw Error("Only the sending agent can reassign this handoff.");
+          if (!handoff.supervisorReview && !handoff.returnedFrom && !(Date.now() >= (handoff.acceptDueAt ?? handoff.createdAt + acceptanceWindow)))
             throw Error("The acceptance deadline has not passed.");
         } else {
           if (!open(y) || !Number.isFinite(y.slaDueAt) || y.slaDueAt >= Date.now())
@@ -2299,7 +2301,7 @@ function App() {
         y.handoff = {id:crypto.randomUUID(), state:"pending", fromAgent:actor, toAgent:next, createdAt:y.updatedAt,
           acceptDueAt:y.updatedAt + acceptanceWindow, ...(backupAgent ? {backupAgent} : {})};
         d.messages.push({id:y.handoff.id, ticketId:y.id, createdAt:y.updatedAt, internal:true, sender:"support",
-          kind:redirectTo ? "handoff_redirected" : "escalation", fromAgent:actor, toAgent:next, reason,
+          kind:redirectTo && handoff.supervisorReview ? "supervisor_assigned" : redirectTo ? "handoff_redirected" : "escalation", fromAgent:actor, toAgent:next, reason,
           ...(redirectTo ? {previousHandoffId:handoff.id,previousAgent:handoff.toAgent} : {}),
           text:redirectTo ? actor + " reassigned the unaccepted handoff from " + handoff.toAgent + " to " + next + ". " + reason
             : "Overdue escalation · " + actor + " → " + next + " · " + reason});
