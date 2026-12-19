@@ -272,7 +272,10 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
       </div>
       <div className="ops-content">
         <div className="ops-head"><h1>{title}</h1>
-          {section===""?<span className="ops-date"><CalendarDays size={15}/>{today}</span>:isCase?<button className="op-secondary" onClick={()=>previousView ? back(-1) : navigate("ops/queue")}><ArrowLeft size={15}/>{previousView?.label || "Ticket queue"}</button>:null}
+          {section===""?<div className="ops-overview-actions">
+            <span className="ops-date"><CalendarDays size={15}/>{today}</span>
+            <button type="button" className="op-primary" aria-label="Client directory" onClick={()=>navigate("ops/clients")}><UsersRound size={16} aria-hidden="true"/>Client</button>
+          </div>:isCase?<button className="op-secondary" onClick={()=>previousView ? back(-1) : navigate("ops/queue")}><ArrowLeft size={15}/>{previousView?.label || "Ticket queue"}</button>:null}
         </div>
         {judgeMode && tourGuide}
         {section!=="clients" && syncNotice}
