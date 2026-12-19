@@ -2,49 +2,13 @@ import React, { useState } from "react";
 import { ArrowUpRight, CheckCheck, ChevronLeft, ChevronRight, Clock3, Download, ReceiptIndianRupee, Search } from "lucide-react";
 import "./OpsRefunds.css";
 
-type Ticket = {
-  id: string;
-  merchant?: string;
-  city?: string;
-  settlementId?: string;
-  status: string;
-  refund?: number;
-  adjusted?: number;
-  updatedAt?: number;
-};
-type Props = { db: { tickets: Ticket[] }; openTicket: (id: string) => void; loading?: boolean };
-const statuses = ["Awaiting credit", "Credited", "No credit posted", "Needs review"] as const;
-type RefundStatus = typeof statuses[number];
-type Row = {
-  ticket: Ticket;
-  approved: number;
-  credited: number;
-  status: RefundStatus;
-  source: "Shared demo" | "Sample";
-};
+import {refundRows, refundStatuses as statuses, type RefundStatus, type RefundTicket as Ticket, type RefundRow as Row} from "./opsRefundRows";
 
+type Props = { db: { tickets: Ticket[] }; openTicket: (id: string) => void; loading?: boolean };
 const formatMoney = new Intl.NumberFormat("en-IN", {
   style: "currency", currency: "INR", minimumFractionDigits: 0, maximumFractionDigits: 2,
 });
 const money = (paise: number) => formatMoney.format(paise / 100);
-const positivePaise = (amount?: number) =>
-  typeof amount === "number" && Number.isFinite(amount) && amount > 0 ? Math.round(amount * 100) : 0;
-
-function refundRows(tickets: Ticket[]): Row[] {
-  const rows: Row[] = [];
-  for (const ticket of tickets) {
-    const approved = positivePaise(ticket.refund);
-    const credited = positivePaise(ticket.adjusted);
-    if (!approved && !credited) continue;
-    const active = ticket.status === "Checking" || ticket.status === "Received";
-    let status: RefundStatus = "Needs review";
-    if (credited && approved === credited) status = "Credited";
-    else if (!credited && active && ticket.settlementId) status = "Awaiting credit";
-    else if (!credited && ["Closed", "Resolved", "Withdrawn"].includes(ticket.status)) status = "No credit posted";
-    rows.push({ ticket, approved, credited, status, source: ticket.id.startsWith("TKT-L-") ? "Shared demo" : "Sample" });
-  }
-  return rows.sort((a, b) => (b.ticket.updatedAt || 0) - (a.ticket.updatedAt || 0) || a.ticket.id.localeCompare(b.ticket.id));
-}
 
 function csvCell(value: string) {
   // Quote CSV delimiters and keep user-entered spreadsheet formulas as text.

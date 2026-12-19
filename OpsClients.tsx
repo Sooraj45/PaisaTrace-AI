@@ -1,4 +1,5 @@
 import React,{useEffect,useRef,useState} from "react";
+import {useLocation} from "react-router-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Store,LocateFixed,UsersRound,QrCode,Speaker,Camera,UserRound} from "lucide-react";
@@ -94,7 +95,24 @@ async function readPhoto(file:File,storefront=false){
   }finally{URL.revokeObjectURL(url);}
 }
 export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
-  const [clients,setClients]=useState<Client[]>([]),[city,setCity]=useState("Mumbai"),[selected,select]=useState("");
+  const search=useLocation().search;
+  const [clients,setClients]=useState<Client[]>([]),[city,setCity]=useState("Mumbai"),[selected,setSelected]=useState("");
+  const pendingShop=useRef<{city:string;shop:string}|null>(null);
+  function select(id:string){pendingShop.current=null;setSelected(id);}
+  useEffect(()=>{
+    const query=new URLSearchParams(search);
+    const target=query.get("city")||"Mumbai",shop=query.get("shop");
+    const valid=Object.hasOwn(centres,target);
+    pendingShop.current=valid && shop ? {city:target,shop}:null;
+    setCity(valid?target:"Mumbai");
+    setSelected("");
+  },[search]);
+  useEffect(()=>{
+    const pending=pendingShop.current;
+    if(!pending)return;
+    const customer=clients.find(c=>c.city===pending.city && c.shop===pending.shop);
+    if(customer)select(customer.id);
+  },[search,clients]);
   const [supportsStorePhoto,setSupportsStorePhoto]=useState(!live);
   const [supportsProductCapture,setSupportsProductCapture]=useState(!live);
   const [equipmentCamera,setEquipmentCamera]=useState<"sticker"|"box"|"store"|null>(null);

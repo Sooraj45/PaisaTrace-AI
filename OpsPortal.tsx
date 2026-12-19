@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Search, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
+import { Activity, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Search, Sparkles, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
 import roster from "./ops-team.json" with {type:"json"};
 import TeamWorkload from "./TeamWorkload";
 import {ComparisonPhoto,type PhotoSnapshot} from "./PhotoSnapshot";
@@ -12,10 +12,12 @@ import OpsCase from "./OpsCase";
 import OpsRefunds from "./OpsRefunds";
 import OpsTicketAlerts from "./OpsTicketAlerts";
 import OpsMyTickets from "./OpsMyTickets";
+import { OpsAssistantSession } from "./OpsAssistantSession";
 import "./OpsPortal.css";
 import {activitySummary,demoDirectoryStore,directoryKey} from "./shopActivity.mjs";
 
 const OpsClients = lazy(() => import("./OpsClients"));
+const OpsAssistant = lazy(() => import("./OpsAssistant"));
 
 
 const sections = [
@@ -27,8 +29,11 @@ const sections = [
   {id: "pilot", label: "Pilot results", title: "Pilot results", icon: ChartNoAxesCombined},
   {id: "team", label: "Team", title: "Team workload", icon: UsersRound},
   {id: "activity", label: "Activity log", title: "Activity log", icon: Activity},
+  {id: "saathi", label: "Saathi AI", title: "Saathi AI", icon: Sparkles},
 ];
 const open = (t: any) => t.status === "Received" || t.status === "Checking";
+const queueScope = (value: string|null): OpsQueueScope =>
+  value === "overdue" || value === "open" || value === "resolved-today" ? value : "all";
 const demoAgents = [...roster.map(member=>member.name), "Supervisor"];
 const demoAgentKey = "saathi-ops-demo-agent";
 function sessionAgent() {
@@ -211,9 +216,10 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
     document.addEventListener("keydown",handleKey);desktop.addEventListener("change",closeOnResize);
     return ()=>{document.removeEventListener("keydown",handleKey);desktop.removeEventListener("change",closeOnResize);};
   },[menu]);
-  const [scope,setScope] = useState<OpsQueueScope>("all");
-  const [agentFilter,setAgentFilter] = useState("");
   const location = useLocation(), back = useNavigate();
+  const queueQuery = new URLSearchParams(location.pathname === "/ops/queue" ? location.search : "");
+  const [scope,setScope] = useState<OpsQueueScope>(()=>queueScope(queueQuery.get("scope")));
+  const [agentFilter,setAgentFilter] = useState(()=>queueQuery.get("agent") || "");
   const [, , section="", ticketId=""] = path.split("/");
   const sectionInfo = sections.find(x=>x.id===section);
   const selectedTicket = db.tickets.find((x:any)=>x.id===(ticketId||section));
@@ -228,18 +234,27 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
   };
   const openQueue = (next:OpsQueueScope="all",agent="")=>{setAgentFilter(agent);setScope(next);navigate("ops/queue");};
   const openTicket = (id:string)=>navigate("ops/"+id);
+  function openAssistantSource(route:string) {
+    const [screen,query] = route.split("?");
+    if (screen === "ops/queue") {
+      const params = new URLSearchParams(query);
+      openQueue(queueScope(params.get("scope")), params.get("agent") || "");
+    } else if (screen.startsWith("ops/")) {
+      navigate(route);
+    }
+  }
   const changeAsAgent = (ticket:any, status:string, text:string, patch={}, internal=false, appendOnly=false) =>
     change(ticket,status,text,patch,internal,appendOnly,agent);
   function switchAgent(next:string) {
     if (!demoAgents.includes(next)) return;
     setAgent(next);
     try { sessionStorage.setItem(demoAgentKey,next); } catch { /* React state persists for this visit. */ }
-    if (section !== "my-tickets") navigate("ops/my-tickets");
+    if (section !== "my-tickets" && section !== "saathi") navigate("ops/my-tickets");
   }
   const merchant = ()=>{setMenu(false);go("home");};
   if(!auth) return <OpsLogin db={db} onLogin={onLogin} onMerchant={merchant}/>;
   const today=fmtDate(Date.now());
-  return <div className="ops-layout">
+  return <OpsAssistantSession key={liveOps ? "operator" : "demo"}><div className="ops-layout">
     <button className="ops-skip" type="button" onClick={()=>pageTitle.current?.focus()}>Skip to main content</button>
     {menu && <div className="ops-scrim" aria-hidden="true" onClick={closeMenu}/>}
     <div id="ops-navigation" ref={navPanel} className={"ops-sidebar"+(menu?" expanded":"")} role={menu?"dialog":undefined} aria-label={menu?"Operations menu":undefined} aria-modal={menu||undefined}>
@@ -249,7 +264,7 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
       </div>
       <div className="ops-side-content"><div className="ops-side-label">WORKSPACE</div>
         <div role="navigation" aria-label="Operations navigation" className="ops-side-links">
-          {sections.filter(s=>s.id!=="clients").map(({id,label,icon:Icon})=><button key={id} className={id===activeSection?"current":""} aria-current={id===activeSection?"page":undefined} onClick={()=>id==="queue"?openQueue():navigate(id?"ops/"+id:"ops")}><Icon size={18}/><span>{label}</span>{id==="queue"&&<b className="ops-count">{db.tickets.filter(open).length}</b>}</button>)}
+          {sections.filter(s=>s.id!=="clients").map(({id,label,icon:Icon})=><button key={id} data-assistant={id==="saathi"||undefined} className={id===activeSection?"current":""} aria-current={id===activeSection?"page":undefined} onClick={()=>id==="queue"?openQueue():navigate(id?"ops/"+id:"ops")}><Icon size={18}/><span>{label}</span>{id==="queue"&&<b className="ops-count">{db.tickets.filter(open).length}</b>}</button>)}
         </div>
         <div className="ops-side-label secondary">Customer Details</div>
         <div role="navigation" aria-label="Customer details" className="ops-side-links"><button aria-current={section==="clients"?"page":undefined} className={section==="clients"?"current":""} onClick={()=>navigate("ops/clients")}><UsersRound size={18}/><span>Client</span></button></div>
@@ -285,8 +300,9 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
         : section === "clients" ? <Suspense fallback={<p role="status">Loading client directory…</p>}><OpsClients live={liveOps} agent={agent}/></Suspense>
         : section === "activity" ? <Audit rows={db.audit} tickets={db.tickets} shared={liveInbox} live={liveOps}/>
         : section === "team" ? <TeamWorkload agents={db.agents} tickets={db.tickets} showAgent={name=>openQueue("all",name)}/>
+        : section === "saathi" ? <Suspense fallback={<p role="status">Opening Saathi AI…</p>}><OpsAssistant key={agent} db={db} agent={agent} live={!!liveOps} inboxLoading={!!inboxLoading} inboxUnavailable={!!liveOps && !liveInbox && !inboxLoading} go={openAssistantSource}/></Suspense>
         : <OpsOverview db={db} openQueue={openQueue} openTicket={openTicket} openPilot={()=>navigate("ops/pilot")}/>}
       </div>
     </div>
-  </div>;
+  </div></OpsAssistantSession>;
 }

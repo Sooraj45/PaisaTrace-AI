@@ -25,6 +25,9 @@ main.ops-app {
 .ops-side-links button:hover { background:#ffffff0d; color:white; filter:none; }
 .ops-side-links button.current { color:#fff; background:linear-gradient(105deg,#264c71,#254059); border-color:#91bcd432; box-shadow:inset 3px 0 #53c8e4; }
 .ops-side-links button.current svg:first-child { color:#77d7ee; }
+.ops-side-links button[data-assistant] {margin-top:8px;background:linear-gradient(115deg,#174c70,#1d3859);border-color:#6abbd144;color:#e8f8ff}
+.ops-side-links button[data-assistant] svg {color:#83e2ec}
+.ops-side-links button[data-assistant]:is(:hover,.current) {background:linear-gradient(115deg,#1c617d,#214568);border-color:#89d9ef77}
 .ops-identity { display:flex; gap:10px; align-items:center; border-top:1px solid #ffffff25; padding:16px 3px 0; }
 .ops-identity b { color:#fff; font-size:12px; }.ops-identity small { line-height:1.2; margin:2px 0;color:#acc6d7; font-size:11px; }.ops-identity button { display:grid;place-items:center; color:#c8dce9; margin-left:auto; background:transparent; width:34px; border-radius:8px; }.ops-identity button:hover { background:#ffffff12; }
 .ops-staff-icon { display:grid;place-items:center; width:35px;height:35px; border-radius:11px; background:#ffffff13; border:1px solid #ffffff24; color:#a6e5f2; }
