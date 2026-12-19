@@ -1,0 +1,71 @@
+.ops-app .ops-mine {
+  --inbox-pad:clamp(15px,2.1vw,26px);
+  padding:0;
+  overflow:hidden;
+}
+.ops-app .ops-mine-head {
+  display:flex;
+  gap:14px;
+  align-items:center;
+  padding:var(--inbox-pad);
+  background:linear-gradient(110deg,#f0f7fc,#fafcfe);
+  border-bottom:1px solid var(--op-border);
+}
+.ops-app .ops-mine-avatar {
+  flex:none;
+  width:44px;
+  height:44px;
+  border-radius:13px;
+  color:#d8f6ff;
+  background:linear-gradient(145deg,#143858,#166588);
+}
+.ops-app .ops-mine-filters {
+  padding:12px var(--inbox-pad);
+  gap:6px;
+}
+.ops-app .ops-mine-filters button {
+  min-height:38px;
+  padding:7px 12px;
+  color:#405e75;
+  border:1px solid #dde7ef;
+  border-radius:9px;
+  font-weight:600;
+}
+.ops-app .ops-mine-filters button[aria-pressed=true] {
+  color:#124e75;
+  border-color:#a3c9e0;
+  background:#e8f4fb;
+}
+.ops-app .ops-mine-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto 16px;
+  gap:12px;
+  padding:14px var(--inbox-pad);
+  align-items:center;
+}
+.ops-app .ops-mine-name {gap:3px}
+.ops-app .ops-mine-name strong {line-height:1.4}
+.ops-app .ops-mine-meta>span {
+  border-radius:99px;
+  padding:4px 10px;
+  font-weight:600;
+  color:#275878;
+  background:#e9f3fa;
+}
+.ops-app .ops-mine-meta>span.pending {color:#805210;background:#fff1d7}
+.ops-app .ops-mine-empty {
+  display:grid;place-items:center;gap:10px;
+  padding:32px var(--inbox-pad);font-size:14px;text-align:center;
+}
+.ops-app .ops-alert-panel {border-radius:16px;box-shadow:0 12px 40px #102c4b22}
+.ops-app .ops-alert-head {background:linear-gradient(110deg,#eff7fb,#fafcfe)}
+.ops-app .ops-alert-detail {min-width:0;overflow-wrap:anywhere}
+@media(max-width:580px) {
+  .ops-app .ops-mine-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .ops-app .ops-mine-filters button {padding:7px;font-size:12px}
+  .ops-app .ops-mine-row {grid-template-columns:minmax(0,1fr) auto;gap:10px}
+  .ops-app .ops-mine-meta {max-width:108px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .ops-app .ops-mine button,.ops-app .ops-alert-row {transition:color .16s ease,background-color .16s ease,border-color .16s ease}
+}

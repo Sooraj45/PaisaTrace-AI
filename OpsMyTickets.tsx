@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ArrowUpRight, Inbox } from "lucide-react";
 import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
+import "./OpsInbox.css";
 
 type Ticket = {
   id: string; assignedTo?: string; merchant: string; reason: string; status: string;
@@ -47,7 +48,7 @@ export default function OpsMyTickets({agent,tickets,loading,openTicket}:{
           {ticket.priority==="High" && isOpen(ticket) && <small>High priority</small>}</span>
         <ArrowUpRight size={15} aria-hidden="true"/>
       </button></li>;
-    })}</ul> : <p className="ops-mine-empty" role="status">{loading ? "Loading shared tickets…" :
+    })}</ul> : <p className="ops-mine-empty" role="status"><Inbox size={22} aria-hidden="true"/>{loading ? "Loading shared tickets…" :
       outgoing ? "No overdue outgoing handoffs." : filter === "Awaiting acceptance" ? "No handoffs waiting for "+agent+"." :
       filter === "Completed" ? "No completed tickets for "+agent+"." : "No open tickets assigned to "+agent+"."}</p>}
     {rows.length>limit && <button className="op-textlink ops-mine-more" onClick={()=>setLimit(limit+20)}>Show more tickets</button>}

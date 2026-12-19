@@ -1,0 +1,93 @@
+.team-workload {
+  container: team / inline-size;
+  min-width: 0;
+  display: grid;
+  gap: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.team-workload .tw-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: clamp(20px, 2.4vw, 32px) 0;
+  color: #fff;
+  border: 1px solid #183e61;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 100% 0, #176281 0, transparent 55%), linear-gradient(110deg, #102b4c, #123e61);
+}
+.team-workload .tw-totals > div { min-width: 0; padding: 0 clamp(16px, 2.5vw, 38px); }
+.team-workload .tw-totals > div + div { border-left: 1px solid #cae8fa36; }
+.team-workload .tw-totals dt { display: flex; align-items: center; gap: 8px; color: #ddedf7; font-size: 13px; font-weight: 550; }
+.team-workload .tw-totals dt svg { flex: none; color: #98e0ef; }
+.team-workload .tw-totals dd { margin: 6px 0 0; font-size: clamp(25px, 3vw, 37px); font-weight: 650; line-height: 1.15; letter-spacing: -.048em; }
+.team-workload .tw-roster {
+  min-width: 0;
+  border: 1px solid var(--op-border);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 3px 14px #122c4407;
+  overflow: clip;
+}
+.team-workload table { width: 100%; border-collapse: collapse; text-align: left; }
+.team-workload th, .team-workload td { padding: 13px clamp(12px, 1.65vw, 26px); text-align: left; vertical-align: middle; }
+.team-workload th { background: #f7fafe; color: var(--op-muted); font-size: 12px; font-weight: 650; }
+.team-workload td { border-top: 1px solid var(--op-border); }
+.team-workload .tw-person { width: 41%; }
+.team-workload .tw-person > div { display: inline-block; max-width: calc(100% - 59px); vertical-align: middle; overflow-wrap: anywhere; }
+.team-workload .tw-person h2 { margin: 0; color: var(--op-ink); font-size: 16px; font-weight: 650; line-height: 1.3; letter-spacing: -.025em; }
+.team-workload .tw-person small { display: block; margin: 3px 0 0; color: var(--op-muted); font-size: 12px; line-height: 1.4; }
+.team-workload .tw-portrait {
+  display: inline-block;
+  width: 44px;
+  height: 44px;
+  margin-right: 12px;
+  vertical-align: middle;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #dce6ed;
+  object-fit: cover;
+}
+.team-workload .tw-photo { background-size: 300% 200%; background-repeat: no-repeat; }
+.team-workload .tw-initials { display: inline-grid; place-items: center; background: #e6f1f7; color: #1a5975; font-weight: 650; }
+.team-workload .tw-open b { font-size: 17px; font-weight: 650; color: var(--op-ink); }
+.team-workload .tw-overdue, .team-workload .tw-zero {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 650;
+}
+.team-workload .tw-overdue { padding: 3px 8px; border-radius: 7px; color: #934711; background: #fff1df; }
+.team-workload .tw-zero { color: var(--op-muted); }
+.team-workload .tw-action { text-align: right; }
+.team-workload .tw-action button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 8px 12px;
+  border-radius: 9px; background: #eef6fc; color: var(--op-blue); font-size: 12px; font-weight: 650; white-space: nowrap;
+}
+.team-workload .tw-action button:hover { background: #ddecf8; filter: none; }
+.team-workload .tw-mobile-label { display: none; }
+.team-workload .tw-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .team-workload .tw-action button { transition: background-color 160ms ease; }
+}
+@container team (max-width: 600px) {
+  .team-workload .tw-totals > div { padding-inline: clamp(10px, 3cqi, 20px); }
+  .team-workload .tw-totals dt { font-size: 12px; gap: 5px; }
+  .team-workload .tw-roster table, .team-workload .tw-roster tbody { display: block; }
+  .team-workload .tw-roster thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .team-workload tbody tr {
+    display: grid; grid-template-columns: 1fr 1fr auto; grid-template-areas: "person person action" "open due action";
+    align-items: center; gap: 10px 12px; padding: 16px;
+  }
+  .team-workload tbody tr + tr { border-top: 1px solid var(--op-border); }
+  .team-workload td { padding: 0; border: 0; min-width: 0; }
+  .team-workload .tw-person { grid-area: person; width: auto; }
+  .team-workload .tw-open { grid-area: open; }
+  .team-workload .tw-due { grid-area: due; }
+  .team-workload .tw-action { grid-area: action; }
+  .team-workload .tw-action button { min-height: 44px; }
+  .team-workload .tw-open, .team-workload .tw-due { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .team-workload .tw-mobile-label { display: inline; color: var(--op-muted); font-size: 12px; }
+  .team-workload .tw-open b, .team-workload .tw-zero, .team-workload .tw-overdue { font-size: 13px; }
+}
+@container team (max-width: 420px) {
+  .team-workload .tw-totals dt svg { display: none; }
+  .team-workload tbody tr { grid-template-columns: 1fr 1fr 44px; gap: 8px; }
+  .team-workload .tw-action button { width: 44px; padding: 0; }
+  .team-workload .tw-action span { display: none; }
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowDownUp, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, ListFilter, Pencil, Search, Ticket, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDownUp, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock3, Inbox, ListFilter, Pencil, Search, Ticket, Trash2, UserRound, X } from "lucide-react";
 import "./OpsQueue.css";
 
 export type OpsQueueScope = "all" | "open" | "overdue" | "resolved-today";
@@ -25,6 +25,7 @@ type QueueProps = {
 const scopeNames: Record<OpsQueueScope, string> = {
   all: "All tickets", open: "Open", overdue: "Overdue", "resolved-today": "Resolved today",
 };
+const scopeIcons = {all: Ticket, open: Inbox, overdue: Clock3, "resolved-today": CircleCheck};
 const filterLabels = { status: "Status", priority: "Priority", category: "Category", city: "City", assignedTo: "Agent" };
 type Facet = keyof typeof filterLabels;
 const facetValue = (ticket: TicketRow, key: Facet) => ticket[key] || (key === "assignedTo" ? "Unassigned" : "");
@@ -286,11 +287,16 @@ export default function OpsQueue({ db, write, change, openTicket, scope, onScope
   return (
     <section className="opsQueue" aria-label="Ticket queue">
       <div className="oq-scope" role="group" aria-label="Ticket views">
-        {(Object.keys(scopeNames) as OpsQueueScope[]).map(key => (
+        {(Object.keys(scopeNames) as OpsQueueScope[]).map(key => {
+          const Icon = scopeIcons[key];
+          return (
           <button key={key} type="button" aria-pressed={scope === key} onClick={() => { onScope(key); resetSelection(); }}>
-            {scopeNames[key]} <span>{db.tickets.filter(t => inScope(t, key, now, day)).length}</span>
+            <Icon size={16} aria-hidden="true"/>
+            <span>{scopeNames[key]}</span>
+            <strong>{db.tickets.filter(t => inScope(t, key, now, day)).length}</strong>
           </button>
-        ))}
+          );
+        })}
       </div>
       <div className="oq-toolbar">
         <div className="oq-search">
@@ -351,7 +357,7 @@ export default function OpsQueue({ db, write, change, openTicket, scope, onScope
             const statusColor = ({ Checking: "blue", Received: "purple", Resolved: "green" } as Record<string, string>)[ticket.status] || "gray";
             return <tr key={ticket.id} data-selected={Boolean(selected[ticket.id]) && canAssign(ticket)}>
               <td className="oq-select"><input type="checkbox" aria-label={"Select " + ticket.id} title={ticket.handoff ? "Manage this handoff in the case" : undefined} disabled={!canAssign(ticket) || assigning} checked={Boolean(selected[ticket.id]) && canAssign(ticket)} onChange={e => toggleRows([ticket], e.target.checked)} /></td>
-              <td className="oq-ticket"><button type="button" onClick={() => openTicket(ticket.id)} aria-label={"Open ticket " + ticket.id}>{ticket.id}<ChevronRight size={13} /></button><small>{ticket.reason || ticket.category}</small></td>
+              <td className="oq-ticket"><button type="button" onClick={() => openTicket(ticket.id)} aria-label={"Open ticket " + ticket.id}><span>{ticket.reason || ticket.category || "Merchant enquiry"}<small>{ticket.id}</small></span><ChevronRight size={14} aria-hidden="true"/></button></td>
               <td className="oq-merchant">{ticket.merchant || ticket.merchantId}<small>{ticket.city || "City unavailable"}</small></td>
               <td className="oq-amount">{amountFormat.format(ticket.amount)}</td>
               <td className="oq-state"><span className={"oq-badge oq-" + statusColor}>{ticket.status}</span>{ticket.priority === "High" && <small className="oq-high">High priority</small>}</td>

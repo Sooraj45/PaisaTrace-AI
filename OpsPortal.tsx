@@ -2,8 +2,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Activity, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Search, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
 import roster from "./ops-team.json" with {type:"json"};
-import supervisorPhoto from "./supervisor-portrait.jpg";
-import teamPhotos from "./team-portraits.jpg";
+import TeamWorkload from "./TeamWorkload";
 import {ComparisonPhoto,type PhotoSnapshot} from "./PhotoSnapshot";
 import logo from "./saathi-logo.png";
 import { Pilot, seedPilot } from "./pilot";
@@ -39,7 +38,6 @@ function sessionAgent() {
   } catch { /* Keep the identity in this tab's memory. */ }
   return demoAgents[0];
 }
-const initials = (name: string) => name.trim().split(/\s+/).slice(0,2).map(p => p[0]).join("").toUpperCase();
 const fmtDate = (n: number) => new Date(n).toLocaleDateString("en-IN", {day:"numeric", month:"short", year:"numeric", timeZone:"Asia/Kolkata"});
 
 function Wordmark() {
@@ -87,21 +85,6 @@ function OpsLogin({db, onLogin, onMerchant}: any) {
       </div>
     </div>
   </div>;
-}
-
-function Team({db, showAgent}: any) {
-  const names: string[] = [...new Set<string>([...db.agents.map((a:any)=>a.name), "Supervisor", ...db.tickets.map((v:any)=>v.assignedTo || "Unassigned")])];
-  return <div className="ops-team-list">{names.map((name,i)=>{
-    const portrait = roster.findIndex(member=>member.name===name);
-    const assigned = db.tickets.filter((x:any)=>(x.assignedTo || "Unassigned")===name);
-    const active = assigned.filter(open);
-    const late = active.filter((x:any)=>x.slaDueAt<Date.now());
-    return <div className="ops-team-card" key={name}>
-      <div className="ops-team-title">{name==="Supervisor" ? <img src={supervisorPhoto} className="ops-agent-photo" alt="Supervisor demo portrait"/> : portrait>=0 ? <span role="img" aria-label={name+" demo portrait"} className="ops-agent-photo" style={{backgroundImage:"url("+teamPhotos+")",backgroundPosition:(portrait%3*50)+"% "+Math.floor(portrait/3)*100+"%"}}/> : <span className={"op-avatar tone-"+i%3}>{initials(name)}</span>}<div><h2>{name}</h2><small>{db.agents.find((x:any)=>x.name===name)?.team || (name==="Supervisor"?"Operations supervision":"Ticket queue")}</small></div></div>
-      <div className="ops-team-nums"><div><b>{active.length}</b><small>Open tickets</small></div><div><b>{late.length}</b><small>Overdue</small></div></div>
-      <button className="op-textlink" onClick={()=>showAgent(name)}>View assigned tickets <ArrowRight size={14}/></button>
-    </div>;
-  })}</div>;
 }
 
 type PhotoComparison = {before:PhotoSnapshot;after:PhotoSnapshot};
@@ -207,6 +190,11 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
   const [agent,setAgent] = useState(sessionAgent);
   const navPanel = useRef<HTMLDivElement>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
+  const pageTitle = useRef<HTMLHeadingElement>(null);
+  const closeMenu = () => {
+    setMenu(false);
+    requestAnimationFrame(() => menuToggle.current?.focus());
+  };
   useEffect(()=>{
     if(!menu) return;
     const desktop = matchMedia("(min-width:741px)");
@@ -214,7 +202,7 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
     const buttons = navPanel.current?.querySelectorAll<HTMLButtonElement>("button");
     buttons?.[0]?.focus();
     function handleKey(e: KeyboardEvent) {
-      if(e.key==="Escape") {setMenu(false); menuToggle.current?.focus();}
+      if(e.key==="Escape") closeMenu();
       if(e.key!=="Tab" || !buttons?.length) return;
       const first=buttons[0], last=buttons[buttons.length-1];
       if(e.shiftKey && document.activeElement===first) {e.preventDefault(); last.focus();}
@@ -233,7 +221,11 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
   const title = isCase ? "Ticket details" : sectionInfo?.title;
   const previousView = sections.find(v => location.state?.from === (v.id ? "/ops/"+v.id : "/ops"));
   const activeSection = isCase ? (previousView?.id === "refunds" || previousView?.id === "my-tickets" ? previousView.id : "queue") : section;
-  const navigate = (view:string) => {setMenu(false);go(view);};
+  const navigate = (view:string) => {
+    setMenu(false);
+    go(view);
+    if (menu) requestAnimationFrame(() => pageTitle.current?.focus({preventScroll:true}));
+  };
   const openQueue = (next:OpsQueueScope="all",agent="")=>{setAgentFilter(agent);setScope(next);navigate("ops/queue");};
   const openTicket = (id:string)=>navigate("ops/"+id);
   const changeAsAgent = (ticket:any, status:string, text:string, patch={}, internal=false, appendOnly=false) =>
@@ -248,20 +240,24 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
   if(!auth) return <OpsLogin db={db} onLogin={onLogin} onMerchant={merchant}/>;
   const today=fmtDate(Date.now());
   return <div className="ops-layout">
-    {menu && <button className="ops-scrim" aria-label="Close navigation" onClick={()=>setMenu(false)}/>}
-    <div ref={navPanel} className={"ops-sidebar"+(menu?" expanded":"")} role={menu?"dialog":undefined} aria-label={menu?"Operations menu":undefined} aria-modal={menu||undefined}>
-      <div className="ops-brand-unit"><Wordmark/><span>OPERATIONS</span></div>
+    <button className="ops-skip" type="button" onClick={()=>pageTitle.current?.focus()}>Skip to main content</button>
+    {menu && <div className="ops-scrim" aria-hidden="true" onClick={closeMenu}/>}
+    <div id="ops-navigation" ref={navPanel} className={"ops-sidebar"+(menu?" expanded":"")} role={menu?"dialog":undefined} aria-label={menu?"Operations menu":undefined} aria-modal={menu||undefined}>
+      <div className="ops-brandbar">
+        <div className="ops-brand-unit"><Wordmark/><span>OPERATIONS</span></div>
+        {menu && <button type="button" className="ops-close-menu" onClick={closeMenu} aria-label="Close navigation"><X size={20}/></button>}
+      </div>
       <div className="ops-side-content"><div className="ops-side-label">WORKSPACE</div>
         <div role="navigation" aria-label="Operations navigation" className="ops-side-links">
           {sections.filter(s=>s.id!=="clients").map(({id,label,icon:Icon})=><button key={id} className={id===activeSection?"current":""} aria-current={id===activeSection?"page":undefined} onClick={()=>id==="queue"?openQueue():navigate(id?"ops/"+id:"ops")}><Icon size={18}/><span>{label}</span>{id==="queue"&&<b className="ops-count">{db.tickets.filter(open).length}</b>}</button>)}
         </div>
         <div className="ops-side-label secondary">Customer Details</div>
-        <div className="ops-side-links"><button aria-current={section==="clients"?"page":undefined} className={section==="clients"?"current":""} onClick={()=>navigate("ops/clients")}><UsersRound size={18}/><span>Client</span></button></div>
+        <div role="navigation" aria-label="Customer details" className="ops-side-links"><button aria-current={section==="clients"?"page":undefined} className={section==="clients"?"current":""} onClick={()=>navigate("ops/clients")}><UsersRound size={18}/><span>Client</span></button></div>
       </div>
       <div className="ops-identity"><span className="ops-staff-icon"><Headphones size={18}/></span><div><b>Demo operator</b><small>ops@demo</small></div><button aria-label="Log out" title="Log out" onClick={()=>{setMenu(false);onLogout();}}><LogOut size={17}/></button></div>
     </div>
-    <div className="ops-workspace">
-      <div className="ops-top"><button ref={menuToggle} className="ops-menu-btn" aria-label="Open navigation" aria-expanded={menu} onClick={()=>setMenu(!menu)}>{menu?<X size={20}/>:<Menu size={20}/>}</button>
+    <div className="ops-workspace" inert={menu}>
+      <div className="ops-top"><button ref={menuToggle} className="ops-menu-btn" aria-label="Open navigation" aria-controls="ops-navigation" aria-expanded={menu} onClick={()=>setMenu(true)}><Menu size={20}/></button>
         <div className="ops-crumb"><LayoutDashboard size={16}/><span>Workspace</span><ChevronRight size={13}/><b>{isCase ? "Ticket details" : sectionInfo?.label}</b></div>
         <div className="ops-header-tools"><span className="ops-demo-tag"><i/>Demo data</span>
           <label className="ops-agent-picker"><UserRound size={15} aria-hidden="true"/><span>Agent</span><select aria-label="Demo agent" value={agent} onChange={e=>switchAgent(e.target.value)}>
@@ -272,7 +268,7 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
         </div>
       </div>
       <div className="ops-content">
-        <div className="ops-head"><h1>{title}</h1>
+        <div className="ops-head"><h1 ref={pageTitle} tabIndex={-1}>{title}</h1>
           {section===""?<div className="ops-overview-actions">
             <span className="ops-date"><CalendarDays size={15}/>{today}</span>
             <button type="button" className="op-primary" aria-label="Client directory" onClick={()=>navigate("ops/clients")}><UsersRound size={16} aria-hidden="true"/>Client</button>
@@ -288,7 +284,7 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
         : section === "pilot" ? <div className="ops-pilot-wrap"><Pilot pilot={db.pilot||seedPilot()} write={write}/>{!judgeMode && <a className="op-secondary ops-tour-link" href="?judge#/paymentmix">Start judge walkthrough <ArrowRight size={16}/></a>}</div>
         : section === "clients" ? <Suspense fallback={<p role="status">Loading client directory…</p>}><OpsClients live={liveOps} agent={agent}/></Suspense>
         : section === "activity" ? <Audit rows={db.audit} tickets={db.tickets} shared={liveInbox} live={liveOps}/>
-        : section === "team" ? <Team db={db} showAgent={(n:string)=>openQueue("all",n)}/>
+        : section === "team" ? <TeamWorkload agents={db.agents} tickets={db.tickets} showAgent={name=>openQueue("all",name)}/>
         : <OpsOverview db={db} openQueue={openQueue} openTicket={openTicket} openPilot={()=>navigate("ops/pilot")}/>}
       </div>
     </div>

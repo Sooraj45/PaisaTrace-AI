@@ -119,10 +119,10 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
   },[live,revision]);
   const rows=clients.filter(c=>c.city===city),current=rows.find(c=>c.id===selected)||rows[0];
   const metrics=[
-    {label:"Registered customers",value:clients.length,detail:"Across the directory",icon:UsersRound},
-    {label:"Customers in "+city,value:rows.length,detail:"Current location filter",icon:MapPin},
-    {label:"UPI stickers",value:clients.filter(c=>c.products.includes("UPI Sticker")).length,detail:"Assigned to shops",icon:QrCode},
-    {label:"Sound boxes",value:clients.filter(c=>c.products.includes("Sound Box")).length,detail:"Assigned to shops",icon:Speaker},
+    {label:"Registered customers",value:clients.length,detail:"All cities",icon:UsersRound},
+    {label:"Customers in "+city,value:rows.length,detail:"Selected city",icon:MapPin},
+    {label:"UPI stickers",value:clients.filter(c=>c.products.includes("UPI Sticker")).length,detail:"All cities",icon:QrCode},
+    {label:"Sound boxes",value:clients.filter(c=>c.products.includes("Sound Box")).length,detail:"All cities",icon:Speaker},
   ];
   function start(c?:Client){resetCapture();setError("");setSaved("");setDraft(c?{...c,lat:String(c.lat),lng:String(c.lng)}:
     {id:"CL-"+crypto.randomUUID(),name:"",shop:"",address:"",city,lat:"",lng:"",portrait:null,products:["UPI Sticker"],version:0});}
@@ -163,14 +163,22 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
     }catch(e){setError(e instanceof Error?e.message:"Could not save the customer.");}finally{setBusy(false);}}
   return <section className="cl-page" aria-label="Customer directory">
     {!draft&&<>
-      <div className="cl-toolbar"><label className="cl-location"><MapPin size={18}/><span>City</span><select aria-label="Location" value={city} onChange={e=>{setCity(e.target.value);select("");setSaved("");}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select><ChevronDown size={15}/></label>
-        <button className="op-primary" disabled={loading} onClick={()=>start()}><Plus size={16}/> Add customer</button></div>
       <dl className="cl-metrics" aria-label="Customer directory metrics">
         {metrics.map(({label,value,detail,icon:Icon})=><div key={label} className="cl-metric">
           <dt><span className="cl-metric-icon"><Icon size={18} aria-hidden="true"/></span>{label}</dt>
           <dd><strong>{loading || (error && !clients.length) ? "–" : value}</strong><span>{detail}</span></dd>
         </div>)}
       </dl>
+      <div className="cl-toolbar">
+        <label className="cl-location">
+          <MapPin size={17} aria-hidden="true"/><span>City</span>
+          <select aria-label="Location" value={city} onChange={e=>{setCity(e.target.value);select("");setSaved("");}}>
+            {Object.keys(centres).map(c=><option key={c}>{c}</option>)}
+          </select>
+          <ChevronDown size={15} aria-hidden="true"/>
+        </label>
+        <button className="op-primary" disabled={loading} onClick={()=>start()}><Plus size={16}/>Add customer</button>
+      </div>
     </>}
     {error&&<div role="alert" className="cl-error">{error} <button onClick={()=>{setError("");refresh(v=>v+1)}}>Refresh directory</button></div>}{saved&&<p role="status" className="cl-saved">{saved}</p>}
     {draft?<form className="cl-form" onSubmit={save} aria-labelledby="cl-form-title">
@@ -230,13 +238,15 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
       <div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
       <div className="cl-detail">{current&&<article className="cl-panel cl-shop-card"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
       <p className="cl-address"><MapPin size={15}/> {current.address}, {current.city}</p>
+      {current.products.length>0&&<ul className="cl-product-tags" aria-label="Assigned products">{current.products.map(product=><li key={product}>
+        {product==="UPI Sticker"?<QrCode size={13} aria-hidden="true"/>:product==="Sound Box"?<Speaker size={13} aria-hidden="true"/>:null}
+        {product}</li>)}</ul>}
       <div className="cl-main-photo"><StorePhoto shop={(current.storePhoto ? current.shop : current.storePhotoDemo?.shop) ?? current.shop} photo={current.storePhoto} products={current.storePhotoDemo?.products ?? current.products}/>
       <button type="button" className="op-secondary" onClick={()=>{start(current);setEquipmentCamera("store");}}><Camera size={15}/>{current.storePhoto?"Retake main photo":"Replace demo photo"}</button></div>
       <ShopPhotoHistory key={"history-"+current.id} customer={current} live={live} agent={agent||"Operations"} onRestored={updated=>{setClients(all=>all.map(c=>c.id===updated.id?updated:c));refresh(v=>v+1);}} onRefresh={()=>refresh(v=>v+1)}/>
       <ShopProducts key={current.id} upiSticker={current.upiSticker} soundBoxPhoto={current.soundBoxPhoto}/>
-      </article>}
+      </article>}</div>
       <article className="cl-panel cl-map-card"><h2>Shop locations <span>{city}</span></h2><ShopMap rows={rows} city={city} active={current?.id} editing={false} point={null} pick={pick} select={select}/>
-      {current&&<div className="cl-map-foot"><span><LocateFixed size={15}/> {current.lat.toFixed(6)}, {current.lng.toFixed(6)}</span><a target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${current.lat}&mlon=${current.lng}#map=18/${current.lat}/${current.lng}`}>Open map ↗</a></div>}
-      <small className="cl-muted">Saved shop pins · Demo locations</small></article></div></div>}
+      {current&&<div className="cl-map-foot"><span><LocateFixed size={15}/> {current.lat.toFixed(6)}, {current.lng.toFixed(6)}</span><a target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${current.lat}&mlon=${current.lng}#map=18/${current.lat}/${current.lng}`}>Open map ↗</a></div>}</article></div>}
   </section>;
 }

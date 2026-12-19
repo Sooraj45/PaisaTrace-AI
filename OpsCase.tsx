@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Banknote, Check, ChevronDown, Clock3, Flag, Landmark, LockKeyhole, MessageCircle, MessageSquareText, ReceiptText, Send, Store, UserRound } from "lucide-react";
+import { ArrowUpRight, Banknote, Check, ChevronDown, Clock3, Flag, Landmark, ListChecks, LockKeyhole, MessageCircle, MessageSquareText, ReceiptText, Send, Store, TicketCheck, UserRound } from "lucide-react";
 import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
 import "./OpsCase.css";
 
@@ -191,8 +191,10 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
   ];
   return <div className="oc-root">
     <section className="oc-card oc-summary">
-      <div className="oc-title"><h2>{ticket.reason || ticket.category || "Merchant enquiry"}</h2><span className="oc-status">{ticket.status}</span>{high && <span className="oc-high"><Flag size={12}/>High priority</span>}</div>
-      {ticket.note && <p className="oc-original-note">{ticket.note}</p>}
+      <div className="oc-summary-intro">
+        <div className="oc-title"><h2>{ticket.reason || ticket.category || "Merchant enquiry"}</h2><div className="oc-statuses"><span className="oc-status">{ticket.status}</span>{high && <span className="oc-high"><Flag size={12}/>High priority</span>}</div></div>
+        {ticket.note && <p className="oc-original-note">{ticket.note}</p>}
+      </div>
       <div className="oc-facts">{facts.map(({label,value,sub,Icon})=><div key={label}><Icon size={16}/><div><small>{label}</small><strong>{value}</strong>{sub && <span>{sub}</span>}</div></div>)}</div>
     </section>
     {error && <div role="alert" className="oc-error">{error}</div>}
@@ -214,7 +216,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
     <div className="oc-grid">
       <div className="oc-stack">
         <section className="oc-card">
-          <h2>Case conversation</h2>
+          <h2><MessageCircle size={18} aria-hidden="true"/>Case conversation</h2>
           <ol className="oc-timeline">
             <li><span className="oc-eventicon"><ReceiptText size={14}/></span><div><div className="oc-eventhead"><strong>Ticket opened</strong><time>{at(ticket.createdAt)}</time></div><p>{ticket.merchant}</p></div></li>
             {messages.map((m,i)=>{
@@ -259,7 +261,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
             {handoff?.state === "accepted" && <small>Accepted handoff{handoff.acceptedAt ? " · " + at(handoff.acceptedAt) : ""}</small>}</div>}
         </section>
         {(!open || canWork) && <section className="oc-card">
-          <h2>Case actions</h2>
+          <h2><ListChecks size={18} aria-hidden="true"/>Case actions</h2>
           {!!ticket.refund && <p className="oc-refunded"><Check size={15}/>{currency.format(ticket.refund)} {ticket.adjusted ? "credited to settlement" : "refund approved"}</p>}
           {!open ? <p className="oc-muted">This case is {ticket.status.toLowerCase()}. Its conversation and settlement evidence are available to review.</p> : task ? <form className="oc-actionform" onSubmit={submitTask}>
             {task.type === "refund" ? <><label>Refund amount<input autoFocus type="number" required step="0.01" min="0.01" max={ticket.amount} value={amount} onChange={e=>setAmount(e.target.value)}/></label><p>The approved amount will be applied to {settlement?.id} when the ticket is resolved.</p></> :
@@ -280,9 +282,9 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
             {formChanged && <p role="alert">This case changed. Cancel and review it before continuing.</p>}
             <div className="oc-actions"><button type="submit" className="oc-primary" disabled={pending || formChanged || (task.type === "resolve" && (!reason.trim() || !detail.trim())) || (task.type === "request" && !detail.trim()) || (task.type === "escalate" && (!overdue || !handoffAgent || !detail.trim()))}>{task.type === "escalate" ? "Confirm escalation" : task.type === "resolve" ? "Confirm resolution" : task.type === "refund" ? "Confirm refund" : "Send request"}</button><button type="button" className="oc-soft" disabled={pending} onClick={()=>{setTask(null);setError("");}}>Cancel</button></div>
           </form> : <div className="oc-actionlist">
-            <button className="oc-primary" disabled={pending} onClick={()=>ask("resolve")}><Check size={15}/>Resolve ticket</button>
-            {actor !== "Supervisor" && refundEligible && <button className="oc-soft" disabled={pending} onClick={()=>ask("refund")}>Approve refund</button>}
-            {actor !== "Supervisor" && <button className="oc-soft" disabled={pending} onClick={()=>ask("request")}>Request more info</button>}
+            <button className="oc-primary" disabled={pending} onClick={()=>ask("resolve")}><TicketCheck size={15}/>Resolve ticket</button>
+            {actor !== "Supervisor" && refundEligible && <button className="oc-soft" disabled={pending} onClick={()=>ask("refund")}><Banknote size={15}/>Approve refund</button>}
+            {actor !== "Supervisor" && <button className="oc-soft" disabled={pending} onClick={()=>ask("request")}><MessageSquareText size={15}/>Request more info</button>}
             {actor !== "Supervisor" && overdue && myCase && <button className="oc-soft oc-handoff" disabled={pending} onClick={()=>ask("escalate")}><ArrowUpRight size={15}/>Escalate overdue ticket</button>}
             {actor !== "Supervisor" && !high && <button className="oc-soft" disabled={pending} onClick={()=>update(ticket,"Checking","Marked high priority",{priority:"High"},true)}><Flag size={14}/>Mark high priority</button>}
           </div>}

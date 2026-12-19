@@ -63,7 +63,7 @@ import {
 } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { HashRouter, useLocation, useNavigate } from "react-router-dom";
+import { HashRouter, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { create } from "zustand";
 import {
   House,
@@ -112,13 +112,19 @@ import "@fontsource/noto-sans-devanagari/devanagari-400.css";
 import "@fontsource/noto-sans-devanagari/devanagari-700.css";
 import "./style.css";
 import { Launch, FeatureTour } from "./Launch";
-const MerchantWorkspace = React.lazy(() => import("./MerchantWorkspace"));
-const queryFlags = new URLSearchParams(location.search);
-const judgeMode = queryFlags.has("judge");
-const merchantWorkspaceRequested = queryFlags.has("workspace") && !judgeMode;
+const judgeMode = new URLSearchParams(location.search).has("judge");
 const operationsSession = document.querySelector<HTMLMetaElement>('meta[name="saathi-operations-session"]')?.content;
-const serverOperations = !!operationsSession || !!document.querySelector('meta[name="saathi-operations-required"]') ||
-  sharedRole === "ops" || location.origin === "http://127.0.0.1:4817";
+const dedicatedOperations = !!operationsSession || !!document.querySelector('meta[name="saathi-operations-required"]') || sharedRole === "ops";
+const serverOperations = dedicatedOperations || location.origin === "http://127.0.0.1:4817";
+// Open bookmarked desktop workspace links in the original merchant phone preview.
+const openPhonePreview = !dedicatedOperations && !judgeMode && window === window.top &&
+  location.pathname.endsWith("/dist/index.html") && new URLSearchParams(location.search).has("workspace");
+if (openPhonePreview) {
+  const preview = new URL("../", location.href);
+  if (location.hash && location.hash !== "#/home") preview.hash = location.hash;
+  if (!location.hash && new URLSearchParams(location.search).has("chat")) preview.searchParams.set("chat", "");
+  location.replace(preview.href);
+}
 if (operationsSession && !location.hash) location.hash = "/ops";
 const localModelAvailable = location.origin === "http://127.0.0.1:4817";
 const chatLanguages = ["en", "hi", "mr", "mix"];
@@ -148,7 +154,7 @@ function read() {
   const fresh: any = {
     ...seed(),
     pilot: seedPilot(),
-    language: queryFlags.has("preview") || merchantWorkspaceRequested ? "en" : "hi",
+    language: location.search.includes("preview") ? "en" : "hi",
   };
   if (judgeMode) {
     fresh.language = "en";
@@ -192,7 +198,7 @@ function read() {
     return fresh;
   }
 }
-const useDB = create<any>(() => read());
+const useDB = create<any>(() => openPhonePreview ? {} : read());
 function persist(d: any) {
   store.setItem(key, JSON.stringify(d));
   useDB.setState({ ...d }, true);
@@ -393,7 +399,7 @@ function App() {
     locationInfo = useLocation(),
     path = locationInfo.pathname,
     [, route, rid] = path.split("/"),
-    p = route || (merchantWorkspaceRequested ? "home" : "intro"),
+    p = route || "intro",
     l = p === "ops" ? "en" : localDB.language,
     t = (k: string) => tr(l, k),
     go = (s: string) => {
@@ -605,9 +611,8 @@ function App() {
   };
   useEffect(() => {
     document.documentElement.lang = l;
-    document.title = p === "ops" ? "Saathi Operations"
-      : merchantWorkspaceRequested ? t(p === "saathi" ? "Saathi AI" : p === "transactions" ? "Payments" : names[p] || "Home") + " · Saathi"
-      : "Saathi · Prototype";
+    document.title =
+      p === "ops" ? "Saathi Operations" : "Saathi · Prototype";
   }, [l, p]);
   useEffect(() => {
     query("");
@@ -2140,7 +2145,6 @@ function App() {
         </button>
       </div>
       <div className="primaryActions">
-        {merchantWorkspaceRequested && <h2 className="mw-actions-title">{t("Quick actions")}</h2>}
         {shortcut("Show QR", ScanQrCode, qr)}
         {shortcut("Check deposit", Landmark, () => go("settlements"))}
         {shortcut("Send link", LinkIcon, request)}
@@ -4018,9 +4022,8 @@ function App() {
   const basic =
     !!rid ||
     !["home", "saathi", personal ? "bills" : "khata", "profile"].includes(p);
-  const workspace = merchantWorkspaceRequested && !operationsSession && sharedRole !== "ops" &&
-    !["intro","splash","language","onboarding","ops"].includes(p);
-  const screen = (
+  if (dedicatedOperations && !judgeMode && p !== "ops") return <Navigate to="/ops" replace />;
+  return (
     <main
       className={p === "ops" ? "ops-app" : p + (basic ? " inner" : " rootTab")}
       data-route={p}
@@ -4094,7 +4097,7 @@ function App() {
               {p === "saathi" ? (
                 <div className="chatLogo">
                   <Orb />
-                  {workspace ? t("Saathi AI") : "Saathi"}
+                  Saathi
                 </div>
               ) : (
                 <h3>{t(p === "transactions" ? "Payments" : names[p] || "Home")}</h3>
@@ -4159,7 +4162,7 @@ function App() {
           {pages[p] || home}
         </div>
       )}
-      {!basic && !workspace && (
+      {!basic && (
         <nav
           style={
             {
@@ -4296,22 +4299,8 @@ function App() {
       )}
     </main>
   );
-  return workspace ? (
-    <React.Suspense fallback={null}>
-      <MerchantWorkspace
-        route={p}
-        go={go}
-        t={t}
-        shop={personal ? u.name : u.store}
-        personal={personal}
-        salesAllowed={!!u.sales}
-      >
-        {screen}
-      </MerchantWorkspace>
-    </React.Suspense>
-  ) : screen;
 }
-createRoot(document.getElementById("root")!).render(
+if (!openPhonePreview) createRoot(document.getElementById("root")!).render(
   <HashRouter>
     <App />
   </HashRouter>,
