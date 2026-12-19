@@ -1,6 +1,6 @@
 const {get,head,put,BlobNotFoundError,BlobPreconditionFailedError}=require("@vercel/blob");
 const {createHash}=require("node:crypto");
-const {readSession}=require("../lib/operations-session");
+const {readIdentity}=require("../lib/operations-session");
 const fixtures=require("../client-directory.json");
 const {activitySummary,isOpsAgent,recordShopActivity,restoreShopPhoto}=require("../shopActivity.mjs");
 const path="saathi-demo/v1/client-directory.json";
@@ -126,7 +126,8 @@ function valid(input){
 module.exports=async function(req,res){
   res.setHeader("Cache-Control","private, no-store");
   if(process.env.SAATHI_APP!=="ops")return res.status(403).json({error:"Open the Operations demo."});
-  if(readSession(req)!=="operator")return res.status(401).json({error:"Operator sign-in required."});
+  const identity=readIdentity(req);
+  if(identity?.role!=="operator")return res.status(401).json({error:"Operator sign-in required."});
   try{
     const params=new URL(req.url,"https://localhost").searchParams;
     if(req.method==="GET"){
@@ -160,7 +161,7 @@ module.exports=async function(req,res){
     if(req.headers.origin!==`https://${req.headers.host}`)return res.status(403).json({error:"Use the Operations portal to update customers."});
     if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return res.status(415).json({error:"Send a JSON record."});
     const c=req.body;
-    if(restore)return await restorePhoto(c,res);
+    if(restore)return await restorePhoto({...c,agent:identity.actor},res);
     if(!valid(c))return res.status(400).json({error:"Check the customer details, photo and map coordinates."});
     const record={id:c.id,name:c.name.trim(),shop:c.shop.trim(),address:c.address.trim(),city:c.city,lat:c.lat,lng:c.lng,
       portrait:c.portrait,photo:c.photo||"",products:[...new Set([...c.products,sticker])],version:c.version+1};
@@ -180,7 +181,7 @@ module.exports=async function(req,res){
         if(JSON.stringify(stored)===JSON.stringify(nextRecord))return res.json({customer:stored});
       }
       if((existing?.version??0)!==c.version)return res.status(409).json({error:"Someone changed this customer. Reopen the latest record before saving."});
-      const activity=recordShopActivity(existing,nextRecord,c.agent);
+      const activity=recordShopActivity(existing,nextRecord,identity.actor);
       if(activity[0].comparison)activity[0].comparison=await mapComparison(activity[0].comparison,archivePhoto);
       const entry={...nextRecord,activity};
       const next=existing?customers.map(x=>x.id===record.id?entry:x):[...customers,entry];

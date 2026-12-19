@@ -1,5 +1,5 @@
 const { randomUUID } = require("node:crypto");
-const { readSession } = require("../lib/operations-session");
+const { readIdentity } = require("../lib/operations-session");
 const { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } = require("@vercel/blob");
 
 // Shared by the two Vercel projects. Only synthetic tickets raised in the live
@@ -154,7 +154,9 @@ function updateTicket(ledger, body, role, owner, handoffId) {
   }
   const resolvingOwnCase = role === "ops" && handoff?.takenOver && ticket.assignedTo === supervisor &&
     body.status === "Resolved" && !body.appendOnly && !body.internal && !Object.keys(body.patch || {}).length;
-  if (body.actor === supervisor) check(body.action === "redirectHandoff" || resolvingOwnCase, "Choose an agent to handle this ticket.", 403);
+  if (role === "ops" && body.actor === supervisor && handoff) {
+    check(body.action === "redirectHandoff" || resolvingOwnCase, "This handoff requires action from its assigned agent.", 403);
+  }
   if (body.action === "acceptHandoff") {
     check(role === "ops", "This action requires the Operations portal.", 403);
     check(body.expectedVersion === ticket.version, "This ticket changed. Review the latest details and try again.", 409);
@@ -289,13 +291,16 @@ async function serve(req) {
   const owner = req.headers["x-saathi-merchant"];
   if (role === "ops") {
     check(process.env.SAATHI_APP === "ops", "Open the separate Operations portal.", 403);
-    check(readSession(req) === "operator", "Operator sign-in required.", 401);
-    if (method !== "GET") check(req.headers.origin === `https://${req.headers.host}`, "Use the Operations portal to update tickets.", 403);
+    const identity = readIdentity(req);
+    check(identity?.role === "operator", "Operator sign-in required.", 401);
+    if (method !== "GET") {
+      check(req.headers.origin === `https://${req.headers.host}`, "Use the Operations portal to update tickets.", 403);
+      body = { ...body, actor: identity.actor };
+    }
   }
   else check(typeof owner === "string" && uuidPattern.test(owner), "Merchant demo session required.", 401);
   if (method === "POST") check(role === "merchant" && body.action === "create", "Only merchants can raise tickets.", 403);
   if (method !== "GET") check(typeof body.requestId === "string" && uuidPattern.test(body.requestId), "Request identifier required.");
-  if (role === "ops" && body.actor !== undefined) check(agents.includes(body.actor) || body.actor === supervisor, "Choose a current demo agent.");
   const handoffId = body.action === "escalate" || body.action === "redirectHandoff" ? randomUUID() : undefined;
   for (let attempt = 0; attempt < 6; attempt++) {
     if (attempt) await new Promise(resolve => setTimeout(resolve, 80 * 2 ** (attempt - 1) + Math.random() * 50));

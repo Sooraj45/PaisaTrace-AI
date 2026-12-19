@@ -1,6 +1,6 @@
 const { readFile } = require("node:fs/promises");
 const { resolve } = require("node:path");
-const { matchesOperator, readSession, sessionCookie, sessionKey } = require("../lib/operations-session");
+const { readIdentity, sessionCookie, sessionKey, signInIdentity } = require("../lib/operations-session");
 
 const dashboard = process.env.LAMBDA_TASK_ROOT && !process.env.VERCEL ? resolve(process.env.LAMBDA_TASK_ROOT, "dist/index.html") : resolve(__dirname, "../dist/index.html");
 
@@ -15,23 +15,30 @@ async function readJSON(req) {
   return JSON.parse(body);
 }
 
+function attr(value) {
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
 module.exports = async function operations(req, res) {
-  const reply = (status, error) => {
+  const reply = (status, error, details = {}) => {
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
-    res.end(JSON.stringify(error ? { error } : { ok: true }));
+    res.end(JSON.stringify(error ? { error } : { ok: true, ...details }));
   };
   if ((process.env.VERCEL || process.env.SAATHI_NETLIFY) && process.env.SAATHI_APP !== "ops") return reply(404, "Open the separate Operations portal.");
 
   if (req.method === "GET" || req.method === "HEAD") {
-    const role = readSession(req);
-    if (!role) {
+    const identity = readIdentity(req);
+    if (!identity) {
       res.writeHead(302, { Location: "/saathi-login.html", "Cache-Control": "no-store" });
       return res.end();
     }
     try {
       const html = await readFile(dashboard, "utf8");
+      const { role, actor, login, access } = identity;
       const mode = (process.env.VERCEL || process.env.SAATHI_NETLIFY) && role === "operator" ? "live-operator" : role;
-      const page = html.replace("<head>", `<head><link rel="icon" type="image/png" href="/saathi-icon.png"><meta name="saathi-operations-session" content="${mode}">`);
+      const meta = Object.entries({ session: mode, actor, login, access })
+        .map(([name, value]) => `<meta name="saathi-operations-${name}" content="${attr(value)}">`).join("");
+      const page = html.replace("<head>", () => `<head><link rel="icon" type="image/png" href="/saathi-icon.png">${meta}`);
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" });
       return res.end(req.method === "HEAD" ? undefined : page);
     } catch {
@@ -57,8 +64,8 @@ module.exports = async function operations(req, res) {
     return reply(200);
   }
   if (!sessionKey()) return reply(503, "Operator sessions are unavailable.");
-  const role = body.isDemo === true ? "demo" : "operator";
-  if (role === "operator" && !matchesOperator(body.email, body.password)) return reply(401, "Check your email and password.");
-  res.setHeader("Set-Cookie", sessionCookie(role));
-  return reply(200);
+  const identity = signInIdentity(body);
+  if (!identity) return reply(401, "Check your login ID and password.");
+  res.setHeader("Set-Cookie", sessionCookie(identity.role, identity.login));
+  return reply(200, null, { access: identity.access });
 };
