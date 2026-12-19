@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, LayoutDashboard, LogOut, Menu, MessagesSquare, ReceiptIndianRupee, Search, Store, TicketCheck, UsersRound, X } from "lucide-react";
+import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Eye, EyeOff, Headphones, LayoutDashboard, LogOut, Menu, MessagesSquare, ReceiptIndianRupee, Search, Store, TicketCheck, UsersRound, X } from "lucide-react";
 import logo from "./logo.png";
 import { Pilot, seedPilot } from "./pilot";
 import OpsOverview from "./OpsOverview";
@@ -26,34 +26,49 @@ function Wordmark() {
 }
 
 function OpsLogin({db, onLogin, onMerchant}: any) {
-  const [error,setError] = useState("");
+  const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const active = db.tickets.filter(open);
+  const overdue = active.filter((x:any) => x.slaDueAt < Date.now()).length;
+  const signIn = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    if (String(f.get("email")).trim().toLowerCase() === "ops@demo" && f.get("password") === "demo") {
+      setError("");
+      onLogin();
+    } else setError("Check the demo email and password.");
+  };
   return <div className="ops-login">
     <div className="ops-login-wrap">
       <div className="ops-login-story">
         <Wordmark />
-        <div className="ops-login-copy"><div className="ops-login-symbol"><Headphones size={30}/></div>
-          <h1>Payment <br/>operations.</h1>
-          <p>Track merchant issues from the first report to the final settlement.</p>
+        <div className="ops-login-copy">
+          <h1>Merchant support, <em>simplified.</em></h1>
+          <p>One workspace for every payment issue.</p>
         </div>
-        <div className="ops-login-metrics"><div><strong>{active.length}</strong><span>Open tickets</span></div><div><strong>{active.filter((x:any)=>x.slaDueAt < Date.now()).length}</strong><span>Overdue</span></div></div>
+        <div className="ops-login-card">
+          <div className="ops-login-card-head"><span className="ops-login-symbol"><TicketCheck size={26}/></span><div><strong>Payment operations</strong><span>Live demo ticket overview</span></div></div>
+          <div className="ops-login-metrics"><div><strong>{active.length}</strong><span>Open tickets</span></div><div><strong>{overdue}</strong><span>Overdue</span></div></div>
+          <div className="ops-login-flow" aria-hidden="true"><span><ReceiptIndianRupee size={17}/></span><i/><span><Activity size={17}/></span><i/><span><TicketCheck size={17}/></span></div>
+        </div>
       </div>
       <div className="ops-login-form">
         <div className="ops-demo-tag"><i/>Demo workspace</div>
         <h2>Operator sign-in</h2>
-        <p>Explore the ticket queue and pilot results using simulated merchant records.</p>
-        <button className="op-primary" onClick={onLogin}>Open demo workspace <ArrowRight size={16}/></button>
-        <details className="ops-signin-details">
-          <summary>Sign in with demo credentials</summary>
-          <p>Demo email <b>ops@demo</b> · Password <b>demo</b></p>
-          <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget); if(String(f.get("email")).trim().toLowerCase()==="ops@demo" && f.get("password")==="demo"){setError("");onLogin();}else setError("Check the demo email and password.");}}>
-            <label>Email<input name="email" defaultValue="ops@demo" required autoComplete="off"/></label>
-            <label>Password<input name="password" type="password" required autoComplete="off"/></label>
-            {error && <p className="op-error" role="alert">{error}</p>}
-            <button className="op-secondary">Sign in <ArrowRight size={15}/></button>
-          </form>
-        </details>
-        <button className="op-textlink" onClick={onMerchant}><ArrowLeft size={15}/> Merchant app</button>
+        <p>Manage merchant payment issues and track resolutions.</p>
+        <form className="ops-login-fields" onSubmit={signIn}>
+          <label htmlFor="ops-login-email">Email address<input id="ops-login-email" name="email" defaultValue="ops@demo" placeholder="Enter demo email" required autoComplete="off" /></label>
+          <label htmlFor="ops-login-password">Password
+            <span className="ops-login-password"><input id="ops-login-password" name="password" type={showPassword ? "text" : "password"} placeholder="Enter your demo password" required autoComplete="off" /><button type="button" className="ops-password-toggle" aria-label={showPassword ? "Hide password" : "Show password"} onClick={()=>setShowPassword(v=>!v)}>{showPassword ? <EyeOff size={19}/> : <Eye size={19}/>}</button></span>
+          </label>
+          {error && <p className="op-error" role="alert">{error}</p>}
+          <button className="op-primary" type="submit">Sign in to workspace <ArrowRight size={17}/></button>
+        </form>
+        <div className="ops-login-divider"><span>or</span></div>
+        <button className="op-secondary ops-demo-button" onClick={onLogin}>Open demo workspace <ArrowRight size={16}/></button>
+        <details className="ops-signin-details"><summary>Sign in with demo credentials</summary><p>Demo email <b>ops@demo</b> · Password <b>demo</b></p></details>
+        <button className="op-textlink ops-login-back" onClick={onMerchant}><ArrowLeft size={15}/> Back to merchant app</button>
+        <small className="ops-login-note">Simulated merchant records · Hackathon prototype</small>
       </div>
     </div>
   </div>;
