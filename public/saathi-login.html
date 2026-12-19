@@ -93,17 +93,6 @@ label{display:block;font-weight:700;font-size:14px;margin:0 0 5px}
 <div class="figs"><div><b id="f1"></b>collected</div><div><b id="f2"></b>payments</div><div><b id="f3"></b>issues fixed</div></div>
 <h3>Latest activity</h3><ul id="log"></ul><button class="btn" id="back">Back to sign in</button></div></section>
 </div>
-<style>
-#dashboard-handoff{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:#07407c;color:#fff;text-align:center}
-#dashboard-handoff p{font-size:clamp(18px,4vw,26px);font-weight:800}
-#dashboard-handoff a{display:inline-block;margin-top:12px;color:#fff}
-</style>
-<section id="dashboard-handoff" hidden aria-label="Opening Operations">
-  <div>
-    <p role="status">Opening Operations dashboard…</p>
-    <a id="dashboard-link" href="/operations#/ops">Continue to dashboard</a>
-  </div>
-</section>
 <script>
 const AFTER_LOGIN = "/operations";
 const DIVE_SECONDS = 1.5;
@@ -142,11 +131,11 @@ window.addEventListener('pageshow',event=>{
   if(!event.persisted)return;
   window.clearTimeout(demoTimeout);
   redirecting=false;
-  $('dashboard-handoff').hidden=true;
   resetPending();
-  if(shell.classList.contains('gone')){shell.classList.remove('gone');world?.surface()}
+  shell.classList.remove('gone');
+  world?.surface()
 });
-async function enter(isDemo){if(form.classList.contains('busy'))return;err('');form.classList.add('busy');let r;
+async function enter(isDemo){if(redirecting||form.classList.contains('busy'))return;err('');form.classList.add('busy');let r;
   if(isDemo){$('demo').disabled=true;demoLabel.textContent='Opening demo workspace… '}
   try{r=await signIn($('email').value,pw.value,isDemo)}catch{r='Could not sign in. Try again.'}
   if(r!==true){resetPending();return err(r)}
@@ -166,9 +155,9 @@ function open(){
   redirecting=true;
   window.clearTimeout(demoTimeout);
   const target=AFTER_LOGIN + (location.hash.startsWith("#/ops") ? location.hash : "#/ops");
-  $('dashboard-link').href=target;
-  $('dashboard-handoff').hidden=false;
-  window.setTimeout(()=>window.location.assign(target),50)
+  world?.finishDive();
+  shell.classList.remove('gone');
+  window.location.assign(target)
 }
 form.onsubmit=e=>{e.preventDefault();pw.value?enter(false):err('Enter the demo password to sign in.')};
 $('demo').onclick=()=>enter(true);
@@ -342,8 +331,7 @@ function intro(){tws=[];$('tips').textContent='';last=now+1.2;dk=0;dived=false;r
   tw(.55,k=>{phone.position.y=26*(1-k);phone.rotation.y=5*(1-k)},t=>t*t,1.15,()=>{shk=.9;puff(new T.Vector3(0,.6,0),110,party,11);shops.forEach(s=>hop(s));
     tw(.8,k=>shk=.9*(1-k),lin,0,()=>shk=0);tw(.5,(k,t)=>{phone.scale.set(1+.16*Math.sin(t*12)*(1-t),1-.16*Math.sin(t*12)*(1-t),1)},lin);tw(.6,k=>bunt.scale.setScalar(Math.max(.001,k)),back,.1);tw(.5,k=>sb.scale.setScalar(Math.max(.001,k)),back,.25,boom)})}
 
-function draw(dt){if(!$('dashboard-handoff').hidden)return;now+=dt;tick();if(!$('dashboard-handoff').hidden)return;
-  rot+=(goal-rot)*Math.min(1,dt*3.2);W.rotation.y=rot+(still||dk?0:Math.sin(now*.35)*.07);
+function draw(dt){now+=dt;tick();rot+=(goal-rot)*Math.min(1,dt*3.2);W.rotation.y=rot+(still||dk?0:Math.sin(now*.35)*.07);
   if(!still){auto.rotation.y=-now*.3;stroll();
     shops.forEach((s,i)=>{s.man.rotation.y=Math.sin(now*.9+i*2)*.06;const bad=s.state=='bad'||s.state=='fix';s.b.rotation.z=bad?Math.sin(now*28)*.025:0;if(bad)s.alarm.rotation.y=now*4;if(s.state=='bad'&&now-s.t>3.5&&!dived)fix(s)});
     if(!dived&&now-last>idle){const s=free();if(s)(++autoN%4==0)?brk(s):pay(s)}}
@@ -376,6 +364,7 @@ return{stats:()=>R.info.render,spark(){const s=shops[nexts++*5%6];if(s.state!='o
     puff(new T.Vector3(0,5,1),120,party,9);boom();
     tw(DIVE_SECONDS,k=>dk=k*(isDemo ? .76 : 1),t=>t*t*t*t,DIVE_DELAY_SECONDS,cb)
   },
+  finishDive(){tws=[];dk=0},
   surface(){dk=0;dived=false;last=now;if(!still){zoom=.35;tw(1.2,k=>zoom=.35+.65*k)}scr={mode:'ready',k:1};paint()}}
 }
 </script>
