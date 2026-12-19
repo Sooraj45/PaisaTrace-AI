@@ -135,7 +135,25 @@ function updateTicket(ledger, body, role, owner, handoffId) {
   if (body.expectedVersion > ticket.version) throw new RequestError(409, "Waiting for the latest ticket version.", "read_behind");
   const handoff = ticket.handoff;
   if (backupIsDue(ticket, Date.now())) throw new RequestError(409, "The acceptance deadline has passed.", "backup_due");
-  if (body.actor === supervisor) check(body.action === "redirectHandoff", "Choose an agent to handle this ticket.", 403);
+  if (body.action === "takeOver") {
+    check(role === "ops" && body.actor === supervisor, "Only the supervisor can take over.", 403);
+    check(body.expectedVersion === ticket.version && active(ticket.status) && handoff?.state === "pending" &&
+      ticket.assignedTo === handoff.toAgent && handoff.fromAgent === supervisor && Date.now() >= acceptanceDeadline(ticket,handoff) &&
+      ledger.messages.some(m=>m.ticketId===ticket.id && m.id===handoff.id && m.kind==="handoff_redirected"),
+      "Only an overdue supervisor reassignment can be taken over.",409);
+    ticket.version++;
+    ticket.updatedAt = Math.max(Date.now(),ticket.updatedAt+1);
+    ticket.assignedTo = supervisor;
+    ticket.handoff = {id:randomUUID(),fromAgent:handoff.toAgent,toAgent:supervisor,state:"accepted",takenOver:true,
+      createdAt:ticket.updatedAt,acceptedAt:ticket.updatedAt};
+    ledger.messages.push({id:ticket.handoff.id,ticketId:ticket.id,createdAt:ticket.updatedAt,internal:true,sender:"support",
+      kind:"supervisor_takeover",previousHandoffId:handoff.id,fromAgent:handoff.toAgent,toAgent:supervisor,
+      text:"Supervisor took over the overdue handoff from " + handoff.toAgent + "."});
+    return ticket.id;
+  }
+  const resolvingOwnCase = role === "ops" && handoff?.takenOver && ticket.assignedTo === supervisor &&
+    body.status === "Resolved" && !body.appendOnly && !body.internal && !Object.keys(body.patch || {}).length;
+  if (body.actor === supervisor) check(body.action === "redirectHandoff" || resolvingOwnCase, "Choose an agent to handle this ticket.", 403);
   if (body.action === "acceptHandoff") {
     check(role === "ops", "This action requires the Operations portal.", 403);
     check(body.expectedVersion === ticket.version, "This ticket changed. Review the latest details and try again.", 409);
