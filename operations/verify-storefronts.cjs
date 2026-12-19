@@ -4,14 +4,21 @@ const path = require("node:path");
 const { chromium } = require("playwright-core");
 
 const origin = "https://saathi-operations.vercel.app";
-const directory = origin + "/dist/index.html?preview#/ops/clients";
+const directory = origin + "/operations#/ops/clients";
 const cities = ["Mumbai", "Pune", "Delhi", "Hyderabad"];
 const products = ["UPI Sticker", "Sound Box"];
 
 // Run after deployment: node operations/verify-storefronts.cjs <local-output-directory>
 // Set BROWSER_CHANNEL to an installed Chrome/Edge channel, or install Playwright Chromium.
 async function captureDirectory(browser, output) {
+  assert.ok(process.env.SAATHI_OPERATOR_PASSWORD, "Set the Operations operator password in the process environment.");
   const page = await browser.newPage({ viewport: { width: 1200, height: 960 }, deviceScaleFactor: 1 });
+  await page.goto(directory, { waitUntil: "domcontentloaded" });
+  await page.getByLabel("Email address").fill(process.env.SAATHI_OPERATOR_EMAIL || "ops@demo");
+  await page.locator("#password").fill(process.env.SAATHI_OPERATOR_PASSWORD);
+  await page.getByRole("button", { name: /^Sign in to workspace/ }).click();
+  await page.locator(".cl-list button").first().waitFor();
+
   const response = await page.request.get(origin + "/api/clients");
   assert.ok(response.ok(), "Ops customer API failed: " + response.status());
   const { customers, supportsStorePhoto } = await response.json();
@@ -19,9 +26,6 @@ async function captureDirectory(browser, output) {
   assert.ok(customers.length >= 8, "Expected at least the eight demo customers");
   assert.equal(new Set(customers.map(c => c.id)).size, customers.length);
 
-  await page.goto(directory, { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Open demo workspace" }).click();
-  await page.locator(".cl-list button").first().waitFor();
   assert.equal(new URL(page.url()).origin, origin);
   const images = new Map();
   let verified = 0;

@@ -11,6 +11,8 @@ type Client={id:string;name:string;shop:string;address:string;city:string;lat:nu
 type Draft=Omit<Client,"lat"|"lng"> & {lat:string;lng:string};
 const centres=directory.cities as Record<string,number[]>;
 const localKey="saathi-demo-client-directory-v1";
+const directoryStore = document.querySelector('meta[name="saathi-operations-session"][content="demo"]')
+  ? sessionStorage : localStorage;
 const coords=(lat:string,lng:string):L.LatLngTuple|null=>{
   const a=Number(lat),b=Number(lng);
   return lat.trim() && lng.trim() && Number.isFinite(a) && Math.abs(a)<=85.05 && Number.isFinite(b) && Math.abs(b)<=180 ? [a,b] : null;
@@ -82,10 +84,10 @@ function ShopMap({rows,city,active,select,editing,point,pick,fix}:{rows:Client[]
   return <div className="cl-map-wrap"><div className="cl-map" ref={node} aria-label={city+" shop map"}/>{tileError&&<small role="status">Street tiles are unavailable. Saved pins and coordinates are still shown.</small>}</div>;
 }
 function localClients():Client[]{
-  const records:Client[]=JSON.parse(localStorage.getItem(localKey)||"null")||directory.customers;
+  const records:Client[]=JSON.parse(directoryStore.getItem(localKey)||"null")||directory.customers;
   if(records.every(c=>c.products.includes("UPI Sticker")))return records;
   const updated=records.map(c=>c.products.includes("UPI Sticker")?c:{...c,products:[...c.products,"UPI Sticker"],version:c.version+1});
-  localStorage.setItem(localKey,JSON.stringify(updated));return updated;
+  directoryStore.setItem(localKey,JSON.stringify(updated));return updated;
 }
 async function readPhoto(file:File,storefront=false){
   if(!file.type.startsWith("image/")||file.size>10_000_000)throw Error("Choose an image smaller than 10 MB.");
@@ -156,7 +158,7 @@ export default function OpsClients({live}:{live:boolean}){
     setBusy(true);setError("");try{let record:Client={...draft,lat:p[0],lng:p[1],name:draft.name.trim(),shop:draft.shop.trim(),address:draft.address.trim()};
       if(live){const r=await fetch("/api/clients",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
         const result=await r.json();if(!r.ok){if(r.status===409)refresh(v=>v+1);throw Error(result.error||"Could not save this record.");}record=result.customer;}
-      else{const all=localClients(),old=all.find(c=>c.id===record.id);if((old?.version??0)!==record.version)throw Error("This record changed. Reopen it to continue.");record.version++;localStorage.setItem(localKey,JSON.stringify([...all.filter(c=>c.id!==record.id),record]));}
+      else{const all=localClients(),old=all.find(c=>c.id===record.id);if((old?.version??0)!==record.version)throw Error("This record changed. Reopen it to continue.");record.version++;directoryStore.setItem(localKey,JSON.stringify([...all.filter(c=>c.id!==record.id),record]));}
       setClients(all=>[...all.filter(c=>c.id!==record.id),record]);setCity(record.city);select(record.id);setDraft(null);setSaved("Customer saved");refresh(v=>v+1);
     }catch(e){setError(e instanceof Error?e.message:"Could not save the customer.");}finally{setBusy(false);}}
   return <section className="cl-page" aria-label="Customer directory">

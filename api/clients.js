@@ -1,4 +1,5 @@
 const {get,head,put,BlobNotFoundError,BlobPreconditionFailedError}=require("@vercel/blob");
+const {readSession}=require("../lib/operations-session");
 const fixtures=require("../client-directory.json");
 const path="saathi-demo/v1/client-directory.json";
 
@@ -47,9 +48,11 @@ function valid(input){
 module.exports=async function(req,res){
   res.setHeader("Cache-Control","private, no-store");
   if(process.env.SAATHI_APP!=="ops")return res.status(403).json({error:"Open the Operations demo."});
+  if(readSession(req)!=="operator")return res.status(401).json({error:"Operator sign-in required."});
   try{
     if(req.method==="GET")return res.json({customers:await directoryWithStickers(),supportsStorePhoto:true});
     if(req.method!=="PUT")return res.status(405).json({error:"Use GET or PUT."});
+    if(req.headers.origin!==`https://${req.headers.host}`)return res.status(403).json({error:"Use the Operations portal to update customers."});
     if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return res.status(415).json({error:"Send a JSON record."});
     const c=req.body;
     if(!valid(c))return res.status(400).json({error:"Check the customer details, photo and map coordinates."});

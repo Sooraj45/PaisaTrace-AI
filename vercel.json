@@ -4,7 +4,11 @@
   "buildCommand": "npm run build && node stage-vercel.mjs",
   "outputDirectory": ".vercel-site",
   "framework": null,
+  "rewrites": [
+    { "source": "/operations", "destination": "/api/operations" }
+  ],
   "functions": {
+    "api/operations.js": { "includeFiles": "dist/index.html" },
     "api/backup-deadline.js": {
       "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "saathi-handoff-deadlines" }]
     }

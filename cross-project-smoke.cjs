@@ -8,6 +8,7 @@ const { chromium } = require("playwright-core");
 // node cross-project-smoke.cjs https://merchant.example/ https://ops.example/
 async function run(merchantRoot, opsRoot) {
   if (!merchantRoot || !opsRoot) throw new Error("Pass both the merchant and Operations site URLs.");
+  if (!process.env.SAATHI_OPERATOR_PASSWORD) throw new Error("Set SAATHI_OPERATOR_PASSWORD for the Operations test account.");
   assert.notEqual(new URL(merchantRoot).origin, new URL(opsRoot).origin, "Use two distinct origins.");
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "msedge" });
   const stamp = randomUUID().slice(0, 8);
@@ -58,7 +59,9 @@ async function run(merchantRoot, opsRoot) {
     assert.ok(merchantFrame, "Expected the S0 settlement detail in the phone");
     const settlementUrl = merchantFrame.url();
 
-    await button(ops, "Open demo workspace").click();
+    await ops.getByLabel("Email address").fill(process.env.SAATHI_OPERATOR_EMAIL || "ops@demo");
+    await ops.locator("#password").fill(process.env.SAATHI_OPERATOR_PASSWORD);
+    await ops.getByRole("button", { name: /^Sign in to workspace/ }).click();
     await ops.getByRole("button", { name: /^Ticket queue/ }).click();
     const search = ops.getByRole("searchbox", { name: "Search tickets" });
     await search.waitFor();

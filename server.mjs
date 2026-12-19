@@ -1,6 +1,7 @@
 import http from "node:http";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
+import operations from "./api/operations.js";
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const intents = [
   "transactions",
@@ -20,6 +21,8 @@ const server = http.createServer(async (req, res) => {
     res.end(data);
   };
   if (req.headers.host !== "127.0.0.1:4817") return send(403, "{}");
+  const pathname = new URL(req.url, "http://127.0.0.1:4817").pathname;
+  if (pathname === "/operations" || pathname === "/api/operations") return operations(req, res);
   if (
     req.url === "/ask" &&
     req.method === "POST" &&
@@ -97,6 +100,7 @@ const server = http.createServer(async (req, res) => {
     "/preview.html": "preview.html",
     "/dist/index.html": "dist/index.html",
     "/app": "dist/index.html",
+    "/saathi-login.html": "public/saathi-login.html",
   }[req.url.split("?")[0]];
   if (!path || !fs.existsSync(path)) return send(404, "{}");
   send(200, fs.readFileSync(path), "text/html; charset=utf-8");

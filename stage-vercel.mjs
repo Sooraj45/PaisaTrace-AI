@@ -1,4 +1,4 @@
-import { access, copyFile, cp, lstat, mkdir, rm } from "node:fs/promises";
+import { access, copyFile, cp, lstat, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,6 +31,10 @@ await Promise.all([
 if (target === "merchant") {
   await copyFile(path.join(output, "preview.html"), path.join(output, "index.html"));
 } else {
+  await copyFile(path.join(root, "public", "saathi-login.html"), path.join(output, "saathi-login.html"));
+  const staticApp = path.join(output, "dist/index.html");
+  const appHtml = await readFile(staticApp, "utf8");
+  await writeFile(staticApp, appHtml.replace("<head>", '<head><meta name="saathi-operations-required">'));
   // Stay on this origin so the operator and linked merchant view share demo records.
   await copyFile(path.join(root, "operations", "index.html"), path.join(output, "index.html"));
 }

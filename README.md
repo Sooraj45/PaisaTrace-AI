@@ -58,6 +58,14 @@ The interface uses custom React components and CSS inspired by [ExpoKit’s gall
 
 Run `node server.mjs` from this folder using Node 22 or later. The server listens on 127.0.0.1 port 4817. Local AI mode also consults Ollama when qwen3:1.7b is installed. Instant mode uses the bundled on-device model. Both modes calculate financial facts from demo records. Saathi settings control reply length, speech speed, audio and language. Browser speech recognition can depend on network access or installed language packs. Typed questions work offline after the app loads.
 
+### Operations sign-in
+
+Open `http://127.0.0.1:4817/operations` when running the Node server. Set `SAATHI_OPERATOR_PASSWORD` in the server environment to a generated password of at least 16 characters to enable operator sign-in. Set `SAATHI_OPERATOR_EMAIL` to override the default operator address `ops@demo`. The local server generates a session signing key at startup unless you set `SAATHI_SESSION_SECRET` to a secret of at least 32 bytes.
+
+On the Vercel Operations project, keep `SAATHI_APP=ops` and configure `SAATHI_OPERATOR_PASSWORD` and `SAATHI_SESSION_SECRET` as sensitive environment variables before deploying. Use the same signing secret across function instances. Set `SAATHI_OPERATOR_EMAIL` if you use a different operator address. Use separate credentials for local and hosted environments.
+
+**Open demo workspace** issues a one-hour session for isolated sample records. Shared ticket access requires an operator session on Vercel. The GitHub Pages edition and judge walkthrough continue to use bundled sample records. The cross-project smoke test requires the operator credentials in its process environment.
+
 For development, run `npm ci --legacy-peer-deps`, then `npm run dev`. Run `npm run build` to replace the production HTML. The local model adapter is available via server.mjs after building. The app uses hash routes such as /app#/home, /app#/saathi and /app#/ops. Desktop buttons around the phone are demo controls. Click inside the app and press D outside text fields for reset, screen selection, sample records, a simulated payment and ticket advancement.
 
 ## Three-minute run

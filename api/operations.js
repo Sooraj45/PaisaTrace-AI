@@ -1,0 +1,64 @@
+const { readFile } = require("node:fs/promises");
+const { resolve } = require("node:path");
+const { matchesOperator, readSession, sessionCookie, sessionKey } = require("../lib/operations-session");
+
+const dashboard = resolve(__dirname, "../dist/index.html");
+
+async function readJSON(req) {
+  if (req.body !== undefined && typeof req.body === "object" && !Buffer.isBuffer(req.body)) return req.body;
+  if (req.body !== undefined) return JSON.parse(req.body.toString());
+  let body = "";
+  for await (const chunk of req) {
+    body += chunk;
+    if (Buffer.byteLength(body) > 4096) throw new Error("Request too large");
+  }
+  return JSON.parse(body);
+}
+
+module.exports = async function operations(req, res) {
+  const reply = (status, error) => {
+    res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(error ? { error } : { ok: true }));
+  };
+  if (process.env.VERCEL && process.env.SAATHI_APP !== "ops") return reply(404, "Open the separate Operations portal.");
+
+  if (req.method === "GET" || req.method === "HEAD") {
+    const role = readSession(req);
+    if (!role) {
+      res.writeHead(302, { Location: "/saathi-login.html", "Cache-Control": "no-store" });
+      return res.end();
+    }
+    try {
+      const html = await readFile(dashboard, "utf8");
+      const mode = process.env.VERCEL && role === "operator" ? "live-operator" : role;
+      const page = html.replace("<head>", `<head><meta name="saathi-operations-session" content="${mode}">`);
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" });
+      return res.end(req.method === "HEAD" ? undefined : page);
+    } catch {
+      return reply(503, "The Operations dashboard is unavailable.");
+    }
+  }
+
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "GET, HEAD, POST");
+    return reply(405, "Unsupported method.");
+  }
+  const scheme = process.env.VERCEL ? "https" : "http";
+  if (req.headers.origin !== `${scheme}://${req.headers.host}`) return reply(403, "Open the login page on this site.");
+  if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return reply(415, "Send JSON.");
+  if (Number(req.headers["content-length"]) > 4096) return reply(413, "Request too large.");
+  let body;
+  try { body = await readJSON(req); }
+  catch { return reply(400, "Invalid sign-in request."); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return reply(400, "Invalid sign-in request.");
+
+  if (body.logout === true) {
+    res.setHeader("Set-Cookie", sessionCookie(null));
+    return reply(200);
+  }
+  if (!sessionKey()) return reply(503, "Operator sessions are unavailable.");
+  const role = body.isDemo === true ? "demo" : "operator";
+  if (role === "operator" && !matchesOperator(body.email, body.password)) return reply(401, "Check your email and password.");
+  res.setHeader("Set-Cookie", sessionCookie(role));
+  return reply(200);
+};

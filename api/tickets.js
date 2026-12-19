@@ -1,4 +1,5 @@
 const { randomUUID } = require("node:crypto");
+const { readSession } = require("../lib/operations-session");
 const { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } = require("@vercel/blob");
 
 // Shared by the two Vercel projects. Only synthetic tickets raised in the live
@@ -286,7 +287,11 @@ async function serve(req) {
   const role = method === "GET" ? new URL(req.url, "http://local").searchParams.get("role") : body.role;
   check(role === "merchant" || role === "ops", "Choose a demo role.");
   const owner = req.headers["x-saathi-merchant"];
-  if (role === "ops") check(process.env.SAATHI_APP === "ops", "Open the separate Operations portal.", 403);
+  if (role === "ops") {
+    check(process.env.SAATHI_APP === "ops", "Open the separate Operations portal.", 403);
+    check(readSession(req) === "operator", "Operator sign-in required.", 401);
+    if (method !== "GET") check(req.headers.origin === `https://${req.headers.host}`, "Use the Operations portal to update tickets.", 403);
+  }
   else check(typeof owner === "string" && uuidPattern.test(owner), "Merchant demo session required.", 401);
   if (method === "POST") check(role === "merchant" && body.action === "create", "Only merchants can raise tickets.", 403);
   if (method !== "GET") check(typeof body.requestId === "string" && uuidPattern.test(body.requestId), "Request identifier required.");

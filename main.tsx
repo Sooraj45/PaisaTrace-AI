@@ -115,6 +115,10 @@ import "@fontsource/noto-sans-devanagari/devanagari-700.css";
 import "./style.css";
 import { Launch } from "./Launch";
 const judgeMode = new URLSearchParams(location.search).has("judge");
+const operationsSession = document.querySelector<HTMLMetaElement>('meta[name="saathi-operations-session"]')?.content;
+const serverOperations = !!operationsSession || !!document.querySelector('meta[name="saathi-operations-required"]') ||
+  sharedRole === "ops" || location.origin === "http://127.0.0.1:4817";
+if (operationsSession && !location.hash) location.hash = "/ops";
 const localModelAvailable = location.origin === "http://127.0.0.1:4817";
 const chatLanguages = ["en", "hi", "mr", "mix"];
 const localModelIntents = new Set([
@@ -137,8 +141,8 @@ const topicIntents: Record<string, Intent> = {
   Savings: "savings",
   Tickets: "tickets",
 };
-const key = judgeMode ? "saathi-judge-v1" : "saathi-v1";
-const store = judgeMode ? sessionStorage : localStorage;
+const key = judgeMode ? "saathi-judge-v1" : operationsSession === "demo" ? "saathi-ops-demo-v1" : "saathi-v1";
+const store = judgeMode || operationsSession === "demo" ? sessionStorage : localStorage;
 function read() {
   const fresh: any = {
     ...seed(),
@@ -406,6 +410,10 @@ function App() {
         window.location.assign(merchantURL);
         return;
       }
+      if (operationsSession && s === "home") {
+        window.location.assign(location.hostname === "127.0.0.1" ? "/app#/home" : merchantURL);
+        return;
+      }
       if (path !== "/" + s) nav("/" + s, { state: { from: path } });
     };
   const [theme, setTheme] = useState(() =>
@@ -436,11 +444,7 @@ function App() {
   const [sheet, modal] = useState<any>(null),
     [toast, msg] = useState(""),
     [demo, toggle] = useState(false),
-    [auth, setAuth] = useState(
-      () =>
-        judgeMode ||
-        sessionStorage.getItem("saathi-operator-session") === "demo",
-    ),
+    [auth, setAuth] = useState(() => judgeMode || !!operationsSession || (!serverOperations && sessionStorage.getItem("saathi-operator-session") === "demo")),
     [step, next] = useState(0),
     [loading, load] = useState(false),
     [thinking, think] = useState(false),
@@ -448,7 +452,21 @@ function App() {
     [rev, reverse] = useState(false),
     [filters, filter] = useState<any>({}),
     [party, celebrate] = useState(false);
-  function login(active: boolean) {
+  async function login(active: boolean) {
+    if (operationsSession && !active) {
+      try {
+        const response = await fetch("/api/operations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ logout: true }),
+        });
+        if (!response.ok) throw new Error("Logout failed");
+        window.location.replace("/saathi-login.html#/ops");
+      } catch {
+        say("Could not sign out. Try again.");
+      }
+      return;
+    }
     setAuth(active);
     if (!judgeMode) {
       if (active) sessionStorage.setItem("saathi-operator-session", "demo");
@@ -459,7 +477,7 @@ function App() {
     role = judgeMode
       ? null
       : sharedRole === "ops"
-        ? ops
+        ? ops && operationsSession === "live-operator"
           ? "ops"
           : null
         : sharedRole,
@@ -493,6 +511,8 @@ function App() {
       window.location.replace(
         operationsURL + (path === "/ops" ? "" : "#" + path),
       );
+    else if (!judgeMode && serverOperations && !operationsSession && p === "ops")
+      window.location.replace("/operations#" + path);
   }, [path, p]);
   const nextLocalBackup = localDB.tickets.reduce(
     (next: number, ticket: any) => Math.min(next, localBackupDeadline(ticket)),
@@ -4102,6 +4122,7 @@ function App() {
         </header>
       )}
       {p === "ops" ? (
+        !judgeMode && serverOperations && !operationsSession ? null :
         <OpsPortal
           db={db}
           path={path}
@@ -4109,8 +4130,8 @@ function App() {
           auth={auth}
           onLogin={() => login(true)}
           onLogout={() => {
-            login(false);
-            go("ops");
+            void login(false);
+            if (!operationsSession) go("ops");
           }}
           write={write}
           change={change}
