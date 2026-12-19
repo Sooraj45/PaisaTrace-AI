@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Activity, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Search, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
 import roster from "./ops-team.json" with {type:"json"};
+import supervisorPhoto from "./supervisor-portrait.jpg";
 import teamPhotos from "./team-portraits.jpg";
 import {ComparisonPhoto,type PhotoSnapshot} from "./PhotoSnapshot";
 import logo from "./saathi-logo.png";
@@ -89,14 +90,14 @@ function OpsLogin({db, onLogin, onMerchant}: any) {
 }
 
 function Team({db, showAgent}: any) {
-  const names: string[] = [...new Set<string>([...db.agents.map((a:any)=>a.name), ...db.tickets.map((v:any)=>v.assignedTo || "Unassigned")])];
+  const names: string[] = [...new Set<string>([...db.agents.map((a:any)=>a.name), "Supervisor", ...db.tickets.map((v:any)=>v.assignedTo || "Unassigned")])];
   return <div className="ops-team-list">{names.map((name,i)=>{
     const portrait = roster.findIndex(member=>member.name===name);
     const assigned = db.tickets.filter((x:any)=>(x.assignedTo || "Unassigned")===name);
     const active = assigned.filter(open);
     const late = active.filter((x:any)=>x.slaDueAt<Date.now());
     return <div className="ops-team-card" key={name}>
-      <div className="ops-team-title">{portrait>=0 ? <span role="img" aria-label={name+" demo portrait"} className="ops-agent-photo" style={{backgroundImage:"url("+teamPhotos+")",backgroundPosition:(portrait%3*50)+"% "+Math.floor(portrait/3)*100+"%"}}/> : <span className={"op-avatar tone-"+i%3}>{initials(name)}</span>}<div><h2>{name}</h2><small>{db.agents.find((x:any)=>x.name===name)?.team || "Ticket queue"}</small></div></div>
+      <div className="ops-team-title">{name==="Supervisor" ? <img src={supervisorPhoto} className="ops-agent-photo" alt="Supervisor demo portrait"/> : portrait>=0 ? <span role="img" aria-label={name+" demo portrait"} className="ops-agent-photo" style={{backgroundImage:"url("+teamPhotos+")",backgroundPosition:(portrait%3*50)+"% "+Math.floor(portrait/3)*100+"%"}}/> : <span className={"op-avatar tone-"+i%3}>{initials(name)}</span>}<div><h2>{name}</h2><small>{db.agents.find((x:any)=>x.name===name)?.team || (name==="Supervisor"?"Operations supervision":"Ticket queue")}</small></div></div>
       <div className="ops-team-nums"><div><b>{active.length}</b><small>Open tickets</small></div><div><b>{late.length}</b><small>Overdue</small></div></div>
       <button className="op-textlink" onClick={()=>showAgent(name)}>View assigned tickets <ArrowRight size={14}/></button>
     </div>;

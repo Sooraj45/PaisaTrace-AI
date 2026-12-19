@@ -232,7 +232,7 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
       <p className="cl-address"><MapPin size={15}/> {current.address}, {current.city}</p>
       <div className="cl-main-photo"><StorePhoto shop={(current.storePhoto ? current.shop : current.storePhotoDemo?.shop) ?? current.shop} photo={current.storePhoto} products={current.storePhotoDemo?.products ?? current.products}/>
       <button type="button" className="op-secondary" onClick={()=>{start(current);setEquipmentCamera("store");}}><Camera size={15}/>{current.storePhoto?"Retake main photo":"Replace demo photo"}</button></div>
-      <ShopPhotoHistory key={current.id} customer={current} live={live} agent={agent||"Operations"} onRestored={updated=>{setClients(all=>all.map(c=>c.id===updated.id?updated:c));refresh(v=>v+1);}} onRefresh={()=>refresh(v=>v+1)}/>
+      <ShopPhotoHistory key={"history-"+current.id} customer={current} live={live} agent={agent||"Operations"} onRestored={updated=>{setClients(all=>all.map(c=>c.id===updated.id?updated:c));refresh(v=>v+1);}} onRefresh={()=>refresh(v=>v+1)}/>
       <ShopProducts key={current.id} upiSticker={current.upiSticker} soundBoxPhoto={current.soundBoxPhoto}/>
       </article>}
       <article className="cl-panel cl-map-card"><h2>Shop locations <span>{city}</span></h2><ShopMap rows={rows} city={city} active={current?.id} editing={false} point={null} pick={pick} select={select}/>
