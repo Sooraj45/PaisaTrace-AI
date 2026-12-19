@@ -69,3 +69,9 @@
   .cl-main-photo .op-secondary {justify-self:start}
   .cl-detail .cl-counter-photo img {height:210px}
 }
+.cl-page .cl-customer-picker {display:none}
+@media(max-width:480px){
+  .cl-page .cl-list {display:none}
+  .cl-page .cl-customer-picker {display:grid;gap:4px;min-width:0;color:#47667b;font-size:12px;font-weight:600}
+  .cl-customer-picker select {width:100%;min-width:0;min-height:44px;box-sizing:border-box;padding:8px 10px;border:1px solid #bfd3df;border-radius:8px;background:#fff;color:#173651;font:600 14px Inter,sans-serif}
+}
