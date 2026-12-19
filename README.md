@@ -6,6 +6,10 @@ Open [Saathi in the iPhone mockup](https://paisatrace-ai.vercel.app/) or [start 
 
 [Open the operations portal](https://saathi-operations.vercel.app/) and select **Open demo workspace**. Start with an overdue case on the overview, or search **Ticket queue** by merchant or ticket ID. Open a case to assign an agent, add an internal note, reply to the merchant, or resolve a dispute. Refund approvals apply to the linked merchant settlement when the operator confirms resolution. **Team** shows each agent’s workload. **Activity log** records changes. **Pilot results** shows before-and-after payment share, first-bill completion and week-four returns.
 
+In the ticket queue, use **Saved views** to keep a search, filters and sort order in this browser. In an open case, **Reply templates** offers editable English, Hindi and Marathi messages for acknowledging a ticket, asking for payment details or checking a deposit. Select **Send reply** to share the draft with the merchant.
+
+The [refund register](https://saathi-operations.vercel.app/#/ops/refunds) shows approvals and posted settlement credits by case. Filter by refund status or by shared demo versus sample records, open the linked case, or choose **Export CSV** to download the filtered results.
+
 New tickets raised in the live merchant app appear in the separate Operations portal. Use fictional details because the demo queue is open to judges and visitors. Merchant-visible replies and resolved refund amounts sync back to the originating merchant browser. Internal notes stay in Operations. Refunds change the simulated settlement balance only. Seeded examples, the judge walkthrough and the static GitHub Pages edition use local demo records.
 
 Both Vercel projects run `api/tickets.js` and connect to the same private Vercel Blob store in Production. The merchant project uses the default app mode. The operator project sets `SAATHI_APP=ops`. The Blob connection supplies server-side credentials. Changes to either binding take effect on redeployment.
