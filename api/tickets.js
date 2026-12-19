@@ -49,7 +49,8 @@ function snapshot(ledger, role, owner) {
   const selected = ledger.tickets.filter(t => role === "ops" || t.owner === owner);
   const ids = new Set(selected.map(t => t.id));
   return {
-    tickets: selected.map(({ owner: hidden, ...ticket }) => ticket),
+    tickets: selected.map(({ owner: hidden, handoff, ...ticket }) =>
+      role === "ops" && handoff ? { ...ticket, handoff } : ticket),
     messages: ledger.messages.filter(m => ids.has(m.ticketId) && (role === "ops" || !m.internal)),
   };
 }
@@ -93,11 +94,32 @@ function updateTicket(ledger, body, role, owner) {
   check(ticket, "Ticket unavailable.", 404);
   check(Number.isSafeInteger(body.expectedVersion) && body.expectedVersion > 0, "Check the ticket version.");
   if (body.expectedVersion > ticket.version) throw new RequestError(409, "Waiting for the latest ticket version.", "read_behind");
+  const handoff = ticket.handoff;
+  if (body.action === "acceptHandoff") {
+    check(role === "ops", "This action requires the Operations portal.", 403);
+    check(body.expectedVersion === ticket.version, "This ticket changed. Review the latest details and try again.", 409);
+    check(active(ticket.status) && handoff?.state === "pending", "This ticket has no handoff awaiting acceptance.", 409);
+    check(body.actor === handoff.toAgent && body.actor === ticket.assignedTo, "Only the receiving agent can accept this handoff.", 403);
+    ticket.updatedAt = Math.max(Date.now(), ticket.updatedAt + 1);
+    ticket.version++;
+    handoff.state = "accepted";
+    handoff.acceptedAt = ticket.updatedAt;
+    ledger.messages.push({ id: randomUUID(), ticketId: ticket.id, createdAt: ticket.updatedAt, internal: true,
+      sender: "support", kind: "handoff_accepted", handoffId: handoff.id, fromAgent: handoff.fromAgent,
+      toAgent: body.actor, text: body.actor + " accepted the handoff from " + handoff.fromAgent + "." });
+    return ticket.id;
+  }
+  if (role === "ops" && handoff && active(ticket.status)) {
+    check(handoff.state === "accepted", "The receiving agent must accept this handoff first.", 409);
+    check(body.actor === ticket.assignedTo, "Only the assigned agent can update this handed-off ticket.", 403);
+    check(body.patch?.assignedTo === undefined, "To move this case again, escalate it to another agent.", 409);
+  }
   if (body.action === "escalate") {
     check(role === "ops", "This action requires the Operations portal.", 403);
     check(body.expectedVersion === ticket.version, "This ticket changed. Review the latest details and try again.", 409);
     check(active(ticket.status) && Number.isFinite(ticket.slaDueAt) && ticket.slaDueAt < Date.now(),
       "Only open tickets past their response deadline can be escalated.", 409);
+    check(agents.includes(body.actor) && body.actor === ticket.assignedTo, "Only the assigned agent can escalate this ticket.", 403);
     const next = body.assignedTo;
     check(agents.includes(next) && next !== ticket.assignedTo, "Choose a different agent.");
     const reason = string(body.reason, "handoff reason", 400);
@@ -106,7 +128,8 @@ function updateTicket(ledger, body, role, owner) {
     ticket.priority = "High";
     ticket.version++;
     ticket.updatedAt = Math.max(Date.now(), ticket.updatedAt + 1);
-    ledger.messages.push({id: randomUUID(), ticketId: ticket.id, createdAt: ticket.updatedAt,
+    ticket.handoff = {id: randomUUID(), state: "pending", fromAgent: previous, toAgent: next, createdAt: ticket.updatedAt};
+    ledger.messages.push({id: ticket.handoff.id, ticketId: ticket.id, createdAt: ticket.updatedAt,
       internal: true, sender: "support", kind: "escalation", fromAgent: previous, toAgent: next, reason,
       text: "Overdue escalation · " + previous + " → " + next + " · " + reason});
     return ticket.id;
@@ -155,6 +178,7 @@ function updateTicket(ledger, body, role, owner) {
     }
   }
   ticket.status = status;
+  if (status === "Withdrawn" && handoff?.state === "pending") delete ticket.handoff;
   ticket.updatedAt = Math.max(Date.now(), ticket.updatedAt + 1);
   ticket.version++;
   addMessage(ledger, ticket, role === "ops" ? "support" : "merchant", text, internal);
@@ -179,11 +203,12 @@ async function serve(req) {
   else check(typeof owner === "string" && uuidPattern.test(owner), "Merchant demo session required.", 401);
   if (method === "POST") check(role === "merchant" && body.action === "create", "Only merchants can raise tickets.", 403);
   if (method !== "GET") check(typeof body.requestId === "string" && uuidPattern.test(body.requestId), "Request identifier required.");
+  if (role === "ops" && body.actor !== undefined) check(agents.includes(body.actor), "Choose a current demo agent.");
   for (let attempt = 0; attempt < 6; attempt++) {
     if (attempt) await new Promise(resolve => setTimeout(resolve, 80 * 2 ** (attempt - 1) + Math.random() * 50));
     const {ledger, etag} = await readLedger(method !== "GET");
     if (method === "GET") return snapshot(ledger, role, owner);
-    const receiptKey = (role === "merchant" ? owner : "ops") + ":" + body.requestId;
+    const receiptKey = (role === "merchant" ? owner : body.actor ? "ops:" + body.actor : "ops") + ":" + body.requestId;
     if (ledger.receipts[receiptKey]) return { ...snapshot(ledger, role, owner), ticketId: ledger.receipts[receiptKey] };
     let ticketId;
     try {
