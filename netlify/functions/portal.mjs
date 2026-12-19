@@ -1,6 +1,5 @@
-import operations from "../../api/operations.js";
-import clients from "../../api/clients.js";
-import tickets from "../../api/tickets.js";
+import handlers from "../generated/handlers.cjs";
+const {operations, clients, tickets} = handlers;
 
 const routes = new Map([
   ["/operations", operations],

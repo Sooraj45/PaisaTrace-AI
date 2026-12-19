@@ -1,7 +1,7 @@
-import tickets from "../../api/tickets.js";
+import handlers from "../generated/handlers.cjs";
 export const config = { schedule: "* * * * *" };
 
 export default async function processDeadlines() {
   process.env.SAATHI_NETLIFY = "1";
-  await tickets.processDueHandoffs();
+  await handlers.tickets.processDueHandoffs();
 }
