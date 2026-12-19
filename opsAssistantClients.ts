@@ -40,7 +40,10 @@ export function answerClientQuestion(question:string, ctx:OpsAssistantContext):O
     if(city && shop) query.set("shop",shop);
     return {text,links:[{label,route:"ops/clients"+(query.size?"?"+query:"")}],source:label};
   };
-  if (ctx.directoryState==="loading") return answer(say("The directory is loading. Ask again in a moment.","ग्राहक सूची लोड हो रही है। थोड़ी देर में फिर पूछें।","ग्राहक यादी लोड होत आहे. थोड्या वेळाने पुन्हा विचारा."));
+  if (ctx.directoryState==="loading") return {
+    ...answer(say("Loading the customer directory. Your answer will appear here.","ग्राहक सूची लोड हो रही है। आपका जवाब यहीं दिखाई देगा।","ग्राहक यादी लोड होत आहे. उत्तर इथेच दिसेल.")),
+    pending:"directory",
+  };
   if (ctx.directoryState==="unavailable" || !ctx.clients) return answer(say("I couldn’t read the customer directory. Open it to check the current records.","ग्राहक सूची अभी उपलब्ध नहीं है। मौजूदा रिकॉर्ड देखने के लिए निर्देशिका खोलें।","ग्राहक यादी सध्या उपलब्ध नाही. नोंदी पाहण्यासाठी निर्देशिका उघडा."));
   if (/\b(?:when|yesterday|today|last week|last month|phone|address|latitude|photo|camera|pin|serial|gps|offline|online|broken|working)\b|कल |आज|कब|कधी|पत्ता|पता|फोटो|सीरियल|खराब/.test(q)) {
     return answer(say("I can check registered shops and assigned products. Open the shop profile for its saved details.","मैं पंजीकृत दुकानें और आवंटित उपकरण देख सकता हूँ। बाकी विवरण के लिए दुकान की प्रोफ़ाइल खोलें।","मी नोंदणीकृत दुकाने आणि नेमून दिलेली उपकरणे पाहू शकतो. इतर माहितीसाठी दुकानाचे प्रोफाइल उघडा."));

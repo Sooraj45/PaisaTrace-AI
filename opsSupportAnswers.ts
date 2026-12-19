@@ -5,7 +5,7 @@ import {inferSupportIntent} from "./opsSupportIntent";
 
 export type OpsLocale = "en"|"hi"|"mr";
 type Say = (en:string,hi:string,mr:string)=>string;
-export type OpsAnswer = {text:string; links:{label:string;route:string}[]; source:string};
+export type OpsAnswer = {text:string; links:{label:string;route:string}[]; source:string; pending?:"directory"|"inbox"};
 type Handoff = {state:string; fromAgent:string; toAgent:string; backupAgent?:string; returnTo?:string; returnedFrom?:string; supervisorReview?:boolean; createdAt?:number; acceptDueAt?:number};
 type Ticket = RefundTicket & {reason?:string; category?:string; priority?:string; amount?:number; assignedTo?:string; slaDueAt?:number; handoff?:Handoff; demoSla?:boolean};
 type Agent = {name:string;team?:string};
@@ -95,7 +95,10 @@ export function answerOpsQuestion(question:string,ctx:OpsAssistantContext):OpsAn
     const directory=answerClientQuestion(question,ctx);
     if (directory) return directory;
   }
-  if (ctx.inboxLoading) return nav(s("Ticket records are loading. Ask again when the queue is ready.","टिकट लोड हो रहे हैं। कतार तैयार होने पर दोबारा पूछें।","तिकिटे लोड होत आहेत. यादी तयार झाल्यावर पुन्हा विचारा."));
+  if (ctx.inboxLoading && !ctx.inboxUnavailable) return {
+    ...nav(s("Loading ticket records. Your answer will appear here.","टिकट लोड हो रहे हैं। आपका जवाब यहीं दिखाई देगा।","तिकिटे लोड होत आहेत. उत्तर इथेच दिसेल.")),
+    pending:"inbox",
+  };
   if (ctx.inboxUnavailable || !Array.isArray(ctx.db.tickets)) return nav(s("The shared ticket feed is unavailable. Open the queue to check its connection before relying on totals.","साझा टिकट सूची उपलब्ध नहीं है। आँकड़े देखने से पहले टिकट कतार में कनेक्शन जाँचें।","सामायिक तिकीट यादी उपलब्ध नाही. आकडे तपासण्यापूर्वी यादीतील जोडणी तपासा."));
   if (caseId) {
     const t=tickets.find(row=>row.id.toLowerCase()===caseId.toLowerCase());

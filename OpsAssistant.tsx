@@ -1,8 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { ArrowRight, ArrowUp, BookUser, ChevronDown, Clock3, CornerUpRight, Inbox, Languages, ListChecks, Mic, Plus, Repeat2, Square } from "lucide-react";
 import { replyLanguage, type ReplyLanguage } from "./chatQuestion";
-import { answerOpsQuestion } from "./opsSupportAnswers";
-import { useSupportConversation } from "./OpsAssistantSession";
+import { answerOpsQuestion, type OpsAnswer } from "./opsSupportAnswers";
+import { useSupportConversation, type SupportTurn } from "./OpsAssistantSession";
 import { useOpsAssistantDirectory } from "./useOpsAssistantDirectory";
 import { SaathiSymbol } from "./ui";
 import "./OpsAssistant.css";
@@ -36,6 +36,7 @@ const copy = {
 const promptIcons = [Inbox, Clock3, ListChecks, Repeat2, BookUser];
 const languageNames: Record<ReplyLanguage, string> = { en: "English", hi: "हिन्दी", mr: "मराठी" };
 const maxLength = 500;
+const dataWaitLimit = 30_000;
 interface Recognition {
   lang: string;
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
@@ -50,7 +51,7 @@ type Props = { db: any; agent: string; live: boolean; go: (route: string) => voi
 
 function AssistantThread({ db, agent, live, go, inboxLoading, inboxUnavailable }: Props) {
   const conversation = useSupportConversation(agent);
-  const { turns, locale } = conversation;
+  const { turns, locale, finishPending } = conversation;
   const t = copy[locale];
   const { clients, directoryState } = useOpsAssistantDirectory(true, live);
   const [draft, setDraft] = useState("");
@@ -63,6 +64,36 @@ function AssistantThread({ db, agent, live, go, inboxLoading, inboxUnavailable }
   const recognitionWindow = window as SpeechWindow;
   const Speech = recognitionWindow.SpeechRecognition || recognitionWindow.webkitSpeechRecognition;
   const lastId = turns.at(-1)?.id;
+
+  useEffect(() => {
+    let timer: number | undefined;
+    function finishAvailable() {
+      const now = Date.now();
+      const answers = new Map<SupportTurn, OpsAnswer>();
+      let nextDeadline = Infinity;
+      for (const turn of turns) {
+        const source = turn.answer.pending;
+        if (!source) continue;
+        const loading = source === "directory" ? directoryState === "loading" : inboxLoading && !inboxUnavailable;
+        const deadline = turn.askedAt + dataWaitLimit;
+        if (loading && deadline > now) {
+          nextDeadline = Math.min(nextDeadline, deadline);
+          continue;
+        }
+        const answer = answerOpsQuestion(turn.question, {
+          db, agent, locale: turn.locale, clients,
+          directoryState: source === "directory" && loading ? "unavailable" : directoryState,
+          inboxLoading: source === "inbox" ? false : inboxLoading,
+          inboxUnavailable: inboxUnavailable || (source === "inbox" && Boolean(loading)),
+        });
+        answers.set(turn, answer);
+      }
+      if (answers.size) finishPending(answers);
+      if (Number.isFinite(nextDeadline)) timer = window.setTimeout(finishAvailable, Math.max(0, nextDeadline - Date.now()));
+    }
+    finishAvailable();
+    return () => window.clearTimeout(timer);
+  }, [turns, db, agent, clients, directoryState, inboxLoading, inboxUnavailable, finishPending]);
 
   useEffect(() => {
     const history = transcript.current;
@@ -147,7 +178,7 @@ function AssistantThread({ db, agent, live, go, inboxLoading, inboxUnavailable }
       </div>
       {prompts}
     </>}
-    <div ref={transcript} className="osa-history" role="log" aria-live="polite" aria-relevant="additions" aria-label={t.log}
+    <div ref={transcript} className="osa-history" role="log" aria-live="polite" aria-relevant="additions text" aria-label={t.log}
       tabIndex={turns.length ? 0 : undefined}>
       {turns.map(turn => <div className="osa-turn" key={turn.id} lang={turn.locale}>
         <p className="osa-question">{turn.question}</p>

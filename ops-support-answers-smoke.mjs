@@ -37,7 +37,9 @@ try {
   assert.match(test("कोणत्या तिकिटांची मुदत संपली आहे?",{locale:"mr"}).text,/मुदत संपली/);
   assert.match(test("किन हैंडऑफ़ का जवाब बाकी है?",{locale:"hi"}).text,/हस्तांतरण लंबित/);
   assert.match(test("कोणत्या हँडऑफला उत्तर द्यायचे आहे?",{locale:"mr"}).text,/हस्तांतरणे प्रलंबित/);
-  assert.match(test("My cases",{inboxLoading:true}).text,/records are loading/);
+  assert.equal(test("My cases",{inboxLoading:true}).pending,"inbox");
+  assert.equal(test("Which shops are in Pune?",{directoryState:"loading"}).pending,"directory");
+  assert.equal(test("Which shops are in Pune?",{directoryState:"unavailable"}).pending,undefined);
   assert.match(test("Tickets",{inboxUnavailable:true}).text,/feed is unavailable/);
   assert.match(test("Which team does Amit belong to?").text,/Amit · Payments/);
   assert.match(test("Refunds last week").text,/historical snapshot/);
