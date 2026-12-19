@@ -1,0 +1,113 @@
+import React,{useEffect,useRef,useState} from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Speaker,QrCode,Store,LocateFixed,UsersRound} from "lucide-react";
+import directory from "./client-directory.json";
+import portraits from "./client-portraits.jpg";
+import "./OpsClients.css";
+
+type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;version:number};
+type Draft=Omit<Client,"lat"|"lng"> & {lat:string;lng:string};
+const centres=directory.cities as Record<string,number[]>;
+const localKey="saathi-demo-client-directory-v1";
+const coords=(lat:string,lng:string):L.LatLngTuple|null=>{
+  const a=Number(lat),b=Number(lng);
+  return lat.trim() && lng.trim() && Number.isFinite(a) && Math.abs(a)<=85.05 && Number.isFinite(b) && Math.abs(b)<=180 ? [a,b] : null;
+};
+function Portrait({client}:{client:Client}){
+  const n=client.portrait;
+  const style=client.photo?{backgroundImage:"url("+client.photo+")",backgroundSize:"cover",backgroundPosition:"center"}:
+    n!==null?{backgroundImage:"url("+portraits+")",backgroundSize:"300% 200%",backgroundPosition:(n%3*50)+"% "+Math.floor(n/3)*100+"%"}:{};
+  return <span className="cl-avatar" role="img" aria-label={client.name+" profile photo"} style={style}>{!client.photo&&n===null?client.name.slice(0,1):""}</span>;
+}
+function ShopMap({rows,city,active,select,editing,point,pick}:{rows:Client[];city:string;active?:string;select:(id:string)=>void;editing:boolean;point:L.LatLngTuple|null;pick:(p:L.LatLngTuple)=>void}){
+  const node=useRef<HTMLDivElement>(null), map=useRef<L.Map|null>(null);
+  const actions=useRef({select,pick,editing});actions.current={select,pick,editing};
+  const [tileError,setTileError]=useState(false);
+  useEffect(()=>{
+    const m=L.map(node.current!,{scrollWheelZoom:false,zoomControl:true});map.current=m;
+    m.setView(centres[city] as L.LatLngTuple,13);
+    const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(m);
+    tiles.on("tileerror",()=>setTileError(true));tiles.on("tileload",()=>setTileError(false));
+    m.on("click",(e:L.LeafletMouseEvent)=>{if(actions.current.editing)actions.current.pick([e.latlng.lat,e.latlng.lng]);});
+    const ro=new ResizeObserver(()=>m.invalidateSize());ro.observe(node.current!);
+    return ()=>{ro.disconnect();m.remove();map.current=null};
+  },[]);
+  const lat=point?.[0],lng=point?.[1];
+  const pins=JSON.stringify(rows.map(c=>[c.id,c.lat,c.lng,c.name,c.shop]));
+  useEffect(()=>{
+    const m=map.current;if(!m)return;
+    const group=L.layerGroup().addTo(m);
+    const pin=(p:L.LatLngTuple,label:string,isActive:boolean,onClick?:()=>void)=>{
+      const marker=L.marker(p,{title:label,alt:label,icon:L.divIcon({className:"cl-marker"+(isActive?" chosen":""),html:"<i></i>",iconSize:[26,34],iconAnchor:[13,32]})}).addTo(group);
+      if(onClick)marker.on("click",onClick);
+    };
+    if(editing){if(lat!==undefined&&lng!==undefined)pin([lat,lng],"Selected shop location",true);}
+    else for(const c of rows)pin([c.lat,c.lng],c.name+" · "+c.shop,c.id===active,()=>actions.current.select(c.id));
+    return ()=>{group.remove();};
+  },[pins,active,editing,lat,lng]);
+  useEffect(()=>{
+    const m=map.current;if(!m)return;
+    if(!editing && rows.length>1)m.fitBounds(L.latLngBounds(rows.map(c=>[c.lat,c.lng] as L.LatLngTuple)),{padding:[32,32],maxZoom:16});
+    else m.setView((editing?point:rows[0]?[rows[0].lat,rows[0].lng]:null) as L.LatLngTuple || centres[city] as L.LatLngTuple,editing&&point?16:14);
+  },[city,editing,pins]);
+  useEffect(()=>{if(editing && point && !map.current?.getBounds().contains(point))map.current?.panTo(point);},[lat,lng]);
+  return <div className="cl-map-wrap"><div className="cl-map" ref={node} aria-label={city+" shop map"}/>{tileError&&<small role="status">Street tiles are unavailable. Saved pins and coordinates are still shown.</small>}</div>;
+}
+function localClients():Client[]{return JSON.parse(localStorage.getItem(localKey)||"null")||directory.customers}
+async function readPhoto(file:File){
+  if(!file.type.startsWith("image/")||file.size>10_000_000)throw Error("Choose an image smaller than 10 MB.");
+  const url=URL.createObjectURL(file);
+  try{const image=new Image();image.src=url;await image.decode();const canvas=document.createElement("canvas");canvas.width=canvas.height=240;
+    const side=Math.min(image.width,image.height);canvas.getContext("2d")!.drawImage(image,(image.width-side)/2,(image.height-side)/2,side,side,0,0,240,240);return canvas.toDataURL("image/jpeg",0.78);
+  }finally{URL.revokeObjectURL(url);}
+}
+export default function OpsClients({live}:{live:boolean}){
+  const [clients,setClients]=useState<Client[]>([]),[city,setCity]=useState("Mumbai"),[selected,select]=useState("");
+  const [draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loading,setLoading]=useState(true),[saved,setSaved]=useState(""),[revision,refresh]=useState(0);
+  useEffect(()=>{
+    let active=true;const ctrl=new AbortController();
+    async function load(){try{let records:Client[];
+      if(live){const r=await fetch("/api/clients",{signal:ctrl.signal,cache:"no-store"});if(!r.ok)throw Error();records=(await r.json()).customers;}
+      else records=localClients();
+      if(active){setClients(records);setLoading(false);}
+    }catch{if(active){setError("Could not load the customer directory.");setLoading(false);}}}
+    void load();const timer=setInterval(()=>{if(document.visibilityState==="visible")void load()},30000);
+    return ()=>{active=false;ctrl.abort();clearInterval(timer)};
+  },[live,revision]);
+  const rows=clients.filter(c=>c.city===city),current=rows.find(c=>c.id===selected)||rows[0];
+  function start(c?:Client){setError("");setSaved("");setDraft(c?{...c,lat:String(c.lat),lng:String(c.lng)}:
+    {id:"CL-"+crypto.randomUUID(),name:"",shop:"",address:"",city,lat:"",lng:"",portrait:null,products:[],version:0});}
+  function field<K extends keyof Draft>(key:K,value:Draft[K]){setDraft(d=>d?{...d,[key]:value}:null);}
+  function pick([lat,lng]:L.LatLngTuple){setDraft(d=>d?{...d,lat:lat.toFixed(6),lng:lng.toFixed(6)}:null);}
+  async function save(e:React.FormEvent){e.preventDefault();if(!draft||busy)return;const p=coords(draft.lat,draft.lng);if(!p){setError("Select a shop pin or enter valid coordinates.");return;}
+    setBusy(true);setError("");try{let record:Client={...draft,lat:p[0],lng:p[1],name:draft.name.trim(),shop:draft.shop.trim(),address:draft.address.trim()};
+      if(live){const r=await fetch("/api/clients",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
+        const result=await r.json();if(!r.ok){if(r.status===409)refresh(v=>v+1);throw Error(result.error||"Could not save this record.");}record=result.customer;}
+      else{const all=localClients(),old=all.find(c=>c.id===record.id);if((old?.version??0)!==record.version)throw Error("This record changed. Reopen it to continue.");record.version++;localStorage.setItem(localKey,JSON.stringify([...all.filter(c=>c.id!==record.id),record]));}
+      setClients(all=>[...all.filter(c=>c.id!==record.id),record]);setCity(record.city);select(record.id);setDraft(null);setSaved("Customer saved");refresh(v=>v+1);
+    }catch(e){setError(e instanceof Error?e.message:"Could not save the customer.");}finally{setBusy(false);}}
+  return <section className="cl-page" aria-label="Customer directory">
+    <div className="cl-toolbar"><label className="cl-location"><MapPin size={18}/><span>Location</span><select aria-label="Location" disabled={!!draft} value={city} onChange={e=>{setCity(e.target.value);select("");setSaved("");}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select><ChevronDown size={15}/></label>
+      {!draft&&<button className="op-primary" disabled={loading} onClick={()=>start()}><Plus size={16}/> Add customer</button>}</div>
+    {error&&<div role="alert" className="cl-error">{error} <button onClick={()=>{setError("");refresh(v=>v+1)}}>Refresh directory</button></div>}{saved&&<p role="status" className="cl-saved">{saved}</p>}
+    {draft?<form className="cl-panel cl-form" onSubmit={save}><h2>{clients.some(c=>c.id===draft.id)?"Edit customer":"Add customer"}</h2>
+      <p className="cl-muted">Shared demo directory. Use sample customer details.</p>
+      <fieldset disabled={busy}><div className="cl-fields">{(["name","shop","address"] as const).map((key,i)=><label key={key}>{["Customer name","Shop name","Street address"][i]}<input required maxLength={160} value={draft[key]} onChange={e=>field(key,e.target.value)}/></label>)}
+      <label>Registered city<select value={draft.city} onChange={e=>setDraft({...draft,city:e.target.value,lat:"",lng:""})}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>
+      <label>Customer photo<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(f){setBusy(true);try{field("photo",await readPhoto(f))}catch(err){setError(String(err))}finally{setBusy(false)}}}}/></label></div>
+      {draft.photo&&<img className="cl-preview" src={draft.photo} alt="Selected customer photo"/>}
+      <h3>Assigned products</h3><div className="cl-checks">{directory.products.map(p=><label key={p}><input type="checkbox" checked={draft.products.includes(p)} onChange={e=>field("products",e.target.checked?[...draft.products,p]:draft.products.filter(v=>v!==p))}/>{p}</label>)}</div>
+      <h3>Shop location</h3><p className="cl-muted">Click the map to place the shop pin, or enter its coordinates below.</p>
+      <ShopMap city={draft.city} rows={[]} editing point={coords(draft.lat,draft.lng)} pick={pick} select={select}/>
+      <div className="cl-fields">{(["lat","lng"] as const).map((key,i)=><label key={key}>{i?"Longitude":"Latitude"}<input type="number" required step="any" min={i?-180:-85.05} max={i?180:85.05} value={draft[key]} onChange={e=>field(key,e.target.value)}/></label>)}</div>
+      <div className="cl-actions"><button type="submit" className="op-primary">{busy?"Saving…":"Save customer"}</button><button type="button" className="op-secondary" onClick={()=>{setDraft(null);setError("");}}>Cancel</button></div></fieldset></form>:
+      <div className="cl-grid"><div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small></span><ChevronRight size={16}/></button>)}</div>
+      <div className="cl-detail">{current&&<article className="cl-panel"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
+      <p className="cl-address"><MapPin size={15}/>{current.address}, {current.city}</p><h3>Assigned products</h3>
+      <div className="cl-products">{current.products.length?current.products.map(p=><span key={p}>{p==="Sound Box"?<Speaker size={17}/>:<QrCode size={17}/>} {p}</span>):<small>No products assigned</small>}</div></article>}
+      <article className="cl-panel cl-map-card"><h2>Shop locations <span>{city}</span></h2><ShopMap rows={rows} city={city} active={current?.id} editing={false} point={null} pick={pick} select={select}/>
+      {current&&<div className="cl-map-foot"><span><LocateFixed size={15}/> {current.lat.toFixed(6)}, {current.lng.toFixed(6)}</span><a target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${current.lat}&mlon=${current.lng}#map=18/${current.lat}/${current.lng}`}>Open map ↗</a></div>}
+      <small className="cl-muted">Saved shop pins · Demo locations</small></article></div></div>}
+  </section>;
+}

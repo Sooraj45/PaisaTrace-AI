@@ -2511,7 +2511,8 @@ function App() {
           expectedVersion: target.version,
           actor: ops ? actor : undefined,
         };
-        if (accept)
+        if (patch.takeOver) await shared.mutate("PATCH",{...request,action:"takeOver"});
+        else if (accept)
           await shared.mutate("PATCH", { ...request, action: "acceptHandoff" });
         else if (redirectTo || escalateTo)
           await shared.mutate("PATCH", {
@@ -2542,7 +2543,7 @@ function App() {
         return false;
       }
     }
-    const event = accept
+    const event = patch.takeOver ? "Supervisor takeover · "+x.id : accept
       ? "Handoff accepted · " + x.id + " · " + actor
       : redirectTo
         ? "Handoff reassigned · " +
@@ -2572,7 +2573,19 @@ function App() {
       if (!y || y.status !== x.status || y.updatedAt !== x.updatedAt)
         throw Error("Ticket changed. Review the latest status.");
       const handoff = y.handoff;
-      if (actor === "Supervisor" && !redirectTo)
+      if (patch.takeOver) {
+        if (!ops || actor !== "Supervisor" || !open(y) || handoff?.state !== "pending" || handoff.fromAgent !== actor ||
+            y.assignedTo !== handoff.toAgent || Date.now() < (handoff.acceptDueAt ?? handoff.createdAt+(y.demoSla?60000:1800000)) ||
+            !d.messages.some((m:any)=>m.ticketId===y.id && m.id===handoff.id && m.kind==="handoff_redirected"))
+          throw Error("Only an overdue supervisor reassignment can be taken over.");
+        y.updatedAt=Math.max(Date.now(),y.updatedAt+1);
+        y.assignedTo=actor;
+        y.handoff={id:crypto.randomUUID(),fromAgent:handoff.toAgent,toAgent:actor,state:"accepted",takenOver:true,createdAt:y.updatedAt,acceptedAt:y.updatedAt};
+        d.messages.push({id:y.handoff.id,ticketId:y.id,createdAt:y.updatedAt,internal:true,sender:"support",kind:"supervisor_takeover",
+          previousHandoffId:handoff.id,fromAgent:handoff.toAgent,toAgent:actor,text:"Supervisor took over the overdue handoff from "+handoff.toAgent+"."});
+        return;
+      }
+      if (actor === "Supervisor" && !redirectTo && !(handoff?.takenOver && y.assignedTo===actor && status==="Resolved" && !internal && !Object.keys(patch).length))
         throw Error("Choose an agent for this case.");
       if (accept) {
         if (!open(y) || handoff?.state !== "pending")

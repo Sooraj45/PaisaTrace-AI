@@ -5,6 +5,7 @@ import logo from "./logo.png";
 import { Pilot, seedPilot } from "./pilot";
 import OpsOverview from "./OpsOverview";
 import OpsQueue, { type OpsQueueScope } from "./OpsQueue";
+import OpsClients from "./OpsClients";
 import OpsCase from "./OpsCase";
 import OpsRefunds from "./OpsRefunds";
 import OpsTicketAlerts from "./OpsTicketAlerts";
@@ -12,6 +13,7 @@ import OpsMyTickets from "./OpsMyTickets";
 import "./OpsPortal.css";
 
 const sections = [
+  {id:"clients",label:"Client",title:"Client directory",icon:UsersRound},
   {id: "", label: "Overview", title: "Operations overview", icon: LayoutDashboard},
   {id: "my-tickets", label: "My tickets", title: "My tickets", icon: Inbox},
   {id: "queue", label: "Ticket queue", title: "Ticket queue", icon: ClipboardList},
@@ -153,8 +155,10 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
       <div className="ops-brand-unit"><Wordmark/><span>OPERATIONS</span></div>
       <div className="ops-side-content"><div className="ops-side-label">WORKSPACE</div>
         <div role="navigation" aria-label="Operations navigation" className="ops-side-links">
-          {sections.map(({id,label,icon:Icon})=><button key={id} className={id===activeSection?"current":""} aria-current={id===activeSection?"page":undefined} onClick={()=>id==="queue"?openQueue():navigate(id?"ops/"+id:"ops")}><Icon size={18}/><span>{label}</span>{id==="queue"&&<b className="ops-count">{db.tickets.filter(open).length}</b>}</button>)}
+          {sections.filter(s=>s.id!=="clients").map(({id,label,icon:Icon})=><button key={id} className={id===activeSection?"current":""} aria-current={id===activeSection?"page":undefined} onClick={()=>id==="queue"?openQueue():navigate(id?"ops/"+id:"ops")}><Icon size={18}/><span>{label}</span>{id==="queue"&&<b className="ops-count">{db.tickets.filter(open).length}</b>}</button>)}
         </div>
+        <div className="ops-side-label secondary">Customer Details</div>
+        <div className="ops-side-links"><button aria-current={section==="clients"?"page":undefined} className={section==="clients"?"current":""} onClick={()=>navigate("ops/clients")}><UsersRound size={18}/><span>Client</span></button></div>
         <div className="ops-side-label secondary">DEMO TOOLS</div>
         <div className="ops-side-links">
           <button onClick={merchant}><Store size={17}/><span>Merchant app</span><ArrowDownLeft size={14}/></button>
@@ -186,6 +190,7 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
         {isCase ? (selectedTicket ? <OpsCase key={agent+":"+selectedTicket.id} actor={agent} db={db} ticket={selectedTicket} change={changeAsAgent}/> : inboxLoading && (ticketId || section).startsWith("TKT-L-") ? null : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo workspace.</p><button className="op-secondary" onClick={()=>openQueue()}>Open ticket queue</button></div>)
         : section === "queue" || section === "refunds" || section === "my-tickets" ? null
         : section === "pilot" ? <div className="ops-pilot-wrap"><Pilot pilot={db.pilot||seedPilot()} write={write}/>{!judgeMode && <a className="op-secondary ops-tour-link" href="?judge#/paymentmix">Start judge walkthrough <ArrowRight size={16}/></a>}</div>
+        : section === "clients" ? <OpsClients live={liveOps}/>
         : section === "activity" ? <Audit rows={db.audit}/>
         : section === "team" ? <Team db={db} showAgent={(n:string)=>openQueue("all",n)}/>
         : <OpsOverview db={db} openQueue={openQueue} openTicket={openTicket} openPilot={()=>navigate("ops/pilot")}/>}

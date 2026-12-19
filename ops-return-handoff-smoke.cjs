@@ -3,7 +3,7 @@ const {setTimeout:wait} = require("node:timers/promises");
 const runHandoff = require("./ops-handoff-timeout-smoke.cjs");
 
 const [merchantSite, opsSite, choice] = process.argv.slice(2);
-assert.ok(["take","reassign","supervisor","supervisor-reassign"].includes(choice), "Choose take, reassign or supervisor");
+assert.ok(["take","reassign","supervisor","supervisor-reassign","supervisor-takeover"].includes(choice), "Choose take, reassign or supervisor");
 runHandoff(merchantSite, opsSite, async ({
   neha, amit, diya, frame, first, ticketId, opsCaseUrl, merchantCaseUrl, button, bell,
   alertRow, capture, caseRecord, events, mutate, merchant, phone, agentSession,
@@ -67,7 +67,7 @@ runHandoff(merchantSite, opsSite, async ({
     await amit.reload();
     await bell(amit,true);
     await alertRow(amit,"Handoff from Supervisor").click();
-    if(choice==="supervisor-reassign"){
+    if(choice==="supervisor-reassign" || choice==="supervisor-takeover"){
       const firstAssignment=caseRecord(assigned).handoff;
       await Promise.all(clients.map(p=>p.goto("about:blank")));
       assert.ok(Date.now()<firstAssignment.acceptDueAt);
@@ -99,8 +99,33 @@ runHandoff(merchantSite, opsSite, async ({
       assert.equal(await button(amit,"Accept handoff").count(),0);
       await bell(diya,true);
       await alertRow(diya,"Handoff from Supervisor").click();
-      await mutate(diya,"PATCH",()=>button(diya,"Accept handoff").click());
-      operator=diya;
+      if(choice==="supervisor-takeover"){
+        const second=caseRecord(redirected).handoff;
+        assert.equal(await button(supervisor,"Take over ticket").count(),0);
+        await Promise.all(clients.map(p=>p.goto("about:blank")));
+        assert.ok(Date.now()<second.acceptDueAt);
+        console.log("Waiting for Diya's deadline",ticketId);
+        await wait(Math.max(0,second.acceptDueAt+18000-Date.now()));
+        const resumed=Date.now();
+        const [response]=await Promise.all([
+          supervisor.waitForResponse(r=>new URL(r.url()).pathname==="/api/tickets" && r.ok() && r.request().method()==="GET"),supervisor.goto(opsCaseUrl)]);
+        const reminders=events(await response.json(),"supervisor_assignment_overdue").filter(m=>m.handoffId===second.id);
+        assert.equal(reminders.length,1);assert.equal(reminders[0].processedBy,"scheduler");
+        assert.ok(reminders[0].createdAt>=second.acceptDueAt && reminders[0].createdAt<=resumed);
+        await bell(supervisor,true);
+        await alertRow(supervisor,"Handoff overdue · Diya").click();
+        const owned=await mutate(supervisor,"PATCH",()=>button(supervisor,"Take over ticket").click());
+        assert.equal(caseRecord(owned).assignedTo,"Supervisor");
+        assert.equal(events(owned,"supervisor_takeover").length,1);
+        await Promise.all([diya.goto(opsCaseUrl),frame.goto(merchantCaseUrl)]);
+        await diya.getByText("Supervisor took ownership",{exact:true}).waitFor();
+        assert.equal(await button(diya,"Accept handoff").count(),0);
+        await capture(supervisor,"supervisor-takeover");
+        operator=supervisor;
+      } else {
+        await mutate(diya,"PATCH",()=>button(diya,"Accept handoff").click());
+        operator=diya;
+      }
     } else {
       await mutate(amit,"PATCH",()=>button(amit,"Accept handoff").click());
       operator=amit;
