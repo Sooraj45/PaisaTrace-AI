@@ -1,8 +1,40 @@
 const {get,head,put,BlobNotFoundError,BlobPreconditionFailedError}=require("@vercel/blob");
+const {createHash}=require("node:crypto");
 const {readSession}=require("../lib/operations-session");
 const fixtures=require("../client-directory.json");
-const {recordShopActivity}=require("../shopActivity.mjs");
+const {activitySummary,recordShopActivity}=require("../shopActivity.mjs");
 const path="saathi-demo/v1/client-directory.json";
+const photoPrefix="saathi-demo/v1/store-photo-history/";
+
+async function archivePhoto(snapshot) {
+  if(snapshot.kind!=="photo")return snapshot;
+  const bytes=Buffer.from(snapshot.src.slice(snapshot.src.indexOf(",")+1),"base64");
+  const digest=createHash("sha256").update(bytes).digest("hex");
+  const key=photoPrefix+digest+".jpg";
+  try{
+    await put(key,bytes,{access:"private",contentType:"image/jpeg",addRandomSuffix:false,allowOverwrite:false});
+  }catch(error){
+    // A prior change or concurrent save can archive identical bytes first.
+    // Confirm the immutable blob exists before committing its reference.
+    const existing=await head(key);
+    if(existing.size!==bytes.byteLength)throw error;
+  }
+  return {kind:"photo",digest};
+}
+
+async function loadPhoto(snapshot) {
+  if(snapshot.kind!=="photo")return snapshot;
+  if(!/^[a-f0-9]{64}$/.test(snapshot.digest))throw Error("Invalid photo reference.");
+  const file=await get(photoPrefix+snapshot.digest+".jpg",{access:"private",useCache:false});
+  if(!file)throw Error("Archived photo unavailable.");
+  const bytes=await new Response(file.stream).arrayBuffer();
+  return {kind:"photo",src:"data:image/jpeg;base64,"+Buffer.from(bytes).toString("base64")};
+}
+
+async function mapComparison(comparison,fn){
+  const [before,after]=await Promise.all([fn(comparison.before),fn(comparison.after)]);
+  return {before,after};
+}
 
 async function readCustomers(write){
   let etag;
@@ -60,10 +92,20 @@ module.exports=async function(req,res){
   if(readSession(req)!=="operator")return res.status(401).json({error:"Operator sign-in required."});
   try{
     if(req.method==="GET"){
-      const customers=await directoryWithStickers();
-      if(new URL(req.url,"https://localhost").searchParams.get("view")==="activity"){
-        return res.json({events:customers.flatMap(c=>c.activity||[])});
+      const params=new URL(req.url,"https://localhost").searchParams;
+      if(params.get("view")==="activity"){
+        const {customers}=await readCustomers(false);
+        const events=customers.flatMap(c=>c.activity||[]);
+        if(params.has("event")){
+          const event=events.find(e=>e.id===params.get("event"));
+          if(!event)return res.status(404).json({error:"Activity entry was not found."});
+          const detail=activitySummary(event);
+          if(event.comparison)detail.comparison=await mapComparison(event.comparison,loadPhoto);
+          return res.json({event:detail});
+        }
+        return res.json({events:events.map(activitySummary)});
       }
+      const customers=await directoryWithStickers();
       return res.json({customers:customers.map(({activity,...customer})=>customer),supportsStorePhoto:true,supportsProductCapture:true});
     }
     if(req.method!=="PUT")return res.status(405).json({error:"Use GET or PUT."});
@@ -88,7 +130,9 @@ module.exports=async function(req,res){
         if(JSON.stringify(stored)===JSON.stringify(nextRecord))return res.json({customer:stored});
       }
       if((existing?.version??0)!==c.version)return res.status(409).json({error:"Someone changed this customer. Reopen the latest record before saving."});
-      const entry={...nextRecord,activity:recordShopActivity(existing,nextRecord,c.agent)};
+      const activity=recordShopActivity(existing,nextRecord,c.agent);
+      if(activity[0].comparison)activity[0].comparison=await mapComparison(activity[0].comparison,archivePhoto);
+      const entry={...nextRecord,activity};
       const next=existing?customers.map(x=>x.id===record.id?entry:x):[...customers,entry];
       if(await writeCustomers(next,etag))return res.json({customer:nextRecord});
     }
