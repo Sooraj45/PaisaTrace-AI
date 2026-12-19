@@ -32,7 +32,7 @@ import {
   Download,
 } from "lucide-react";
 import clip from "./ai.mp4";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter, useLocation, useNavigate } from "react-router-dom";
 import { create } from "zustand";
@@ -81,6 +81,9 @@ import {
 } from "lucide-react";
 import { seed, date, id } from "./data";
 import { tr, langs } from "./translations";
+import { classifyIntent, type Intent } from "./semantic";
+import { answerLive } from "./liveFacts";
+import { replyLanguage, resolveFollowup } from "./chatQuestion";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-600.css";
 import "@fontsource/inter/latin-700.css";
@@ -88,6 +91,18 @@ import "@fontsource/noto-sans-devanagari/devanagari-400.css";
 import "@fontsource/noto-sans-devanagari/devanagari-700.css";
 import "./style.css";
 const judgeMode = new URLSearchParams(location.search).has("judge");
+const localModelAvailable = location.origin === "http://127.0.0.1:4817";
+const chatLanguages = ["en", "hi", "mr", "mix"];
+const localModelIntents = new Set(["transactions", "methods", "settlements", "bills", "savings", "late", "khata", "tickets", "credit"]);
+const topicIntents: Record<string, Intent> = {
+  "Sales today": "transactions",
+  Settlements: "settlements",
+  "Payment mix": "methods",
+  "Late customers": "late",
+  Bills: "bills",
+  Savings: "savings",
+  Tickets: "tickets",
+};
 const key = judgeMode ? "saathi-judge-v1" : "saathi-v1";
 const store = judgeMode ? sessionStorage : localStorage;
 function read() {
@@ -441,12 +456,12 @@ function App() {
       auto,
     );
   }
-  const voice = (text: string, force = false) => {
+  const voice = (text: string, force = false, language = l) => {
     if (db.mute && !force) return;
     if (!window.speechSynthesis) return say("Voice unavailable");
     speechSynthesis.cancel();
     let a = new SpeechSynthesisUtterance(text);
-    a.lang = (l === "mix" ? "hi" : l) + "-IN";
+    a.lang = (language === "mix" ? "hi" : language) + "-IN";
     a.onerror = (e) => {
       if (e.error !== "interrupted" && e.error !== "canceled")
         say("Voice unavailable");
@@ -901,7 +916,8 @@ function App() {
   const late =
     overdue.map((c: any) => c.name + " · " + money(bal(c))).join("\n") ||
     t("Paid");
-  async function ask(s: string) {
+  // Keep the existing translated topic answers for the other interface languages.
+  async function askLegacyLocale(s: string) {
     if (!s.trim()) return say("Check your details");
     let a = s.toLowerCase(),
       dest = [
@@ -928,7 +944,7 @@ function App() {
       );
     think(true);
     let ai: any = {};
-    if (location.port === "4817" && db.mode !== "Instant")
+    if (localModelAvailable && db.mode !== "Instant")
       try {
         ai = await (
           await fetch("/ask", {
@@ -1080,6 +1096,57 @@ function App() {
     }, 550);
   }
 
+  const inFlight = useRef(false);
+  async function ask(input: string, topic?: Intent) {
+    const s = input.trim();
+    if (!s || inFlight.current) return;
+    if (!chatLanguages.includes(l) && (topic || /[\u0980-\u0d7f]/u.test(s))) {
+      return askLegacyLocale(s);
+    }
+    const lang = topic && ["en", "hi", "mr"].includes(l) ? l : replyLanguage(s, l);
+    const thread = db.activeThread || "original";
+    const previous = historyItems[0];
+    const resolved = resolveFollowup(s, topic || classifyIntent(s), previous);
+    let intent = resolved.intent;
+    let engine = topic ? "records" : "device";
+    inFlight.current = true;
+    think(true);
+    try {
+      if (!topic && localModelAvailable && db.mode !== "Instant") {
+        try {
+          const response = await fetch("/ask", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question: s.slice(0, 350) }),
+            signal: AbortSignal.timeout(20000),
+          });
+          if (response.ok) {
+            const model = await response.json();
+            if (localModelIntents.has(model.intent) && (intent === "unknown" || model.intent === intent)) {
+              intent = model.intent;
+              engine = "qwen";
+            }
+          }
+        } catch {
+          // A local Ollama timeout can still use the on-device result.
+        }
+      }
+      let spoken = "";
+      await write("Saathi", (d) => {
+        const result = answerLive(d, resolved.question, intent, lang);
+        const answer = d.lengthMode === "Short" ? result.text.split("\n")[0] : result.text;
+        d.chat.unshift({
+          thread, s, contextQuestion: resolved.question, intent, answer,
+          language: lang, source: result.source, dest: result.path, engine,
+        });
+        if ((d.activeThread || "original") === thread && !d.mute) spoken = answer;
+      }, true);
+      if (spoken && location.hash === "#/saathi") voice(spoken, false, lang);
+    } finally {
+      inFlight.current = false;
+      think(false);
+    }
+  }
   const [draft, setDraft] = useState("");
   const topics: any[] = personal
     ? [
@@ -1108,7 +1175,7 @@ function App() {
           key={label}
           onClick={() => {
             window.scrollTo(0, 0);
-            label === "Weekly summary" ? go("summary") : ask(t(label));
+            label === "Weekly summary" ? go("summary") : ask(t(label), topicIntents[label]);
           }}
         >
           <span>
@@ -1571,11 +1638,11 @@ function App() {
               ))}
             </select>
           </label>
-          {field("Answer mode", db.mode || "Local AI", ["Local AI", "Instant"])}
+          {localModelAvailable && field("Answer mode", db.mode || "Local AI", ["Local AI", "Instant"])}
           <small>
-            {location.port === "4817"
+            {localModelAvailable
               ? "Qwen 3 · Ollama · 127.0.0.1"
-              : t("Instant")}{" "}
+              : t("On-device AI")}{" "}
             · {t("No cloud")}
           </small>
           {field("Reply length", db.lengthMode || "Detailed", [
@@ -1592,7 +1659,7 @@ function App() {
             d.language = v.locale;
             d.users[0].language = v.locale;
             d.mute = v.Voice === "Off";
-            d.mode = v["Answer mode"];
+            if (localModelAvailable) d.mode = v["Answer mode"];
             d.lengthMode = v["Reply length"];
             d.speed = v.Speed;
           });
@@ -1678,7 +1745,7 @@ function App() {
           onClick={() => {
             if (u.sales) {
               go("saathi");
-              ask(t("Sales today"));
+              ask(t("Sales today"), "transactions");
             } else go("transactions");
           }}
         >
@@ -1840,7 +1907,7 @@ function App() {
           ["Transactions", "Settlements"].includes(m.source)
         ) &&
         !((!u.khata || personal) && m.source === "Khata") &&
-        !(m.source === "Credit" && !u.offers),
+        !(m.source === "Credit" && (personal || !u.offers)),
     );
   const historyItems = visibleMessages.filter(
     (m: any) => m.thread === currentThread,
@@ -1915,7 +1982,7 @@ function App() {
           <h2>
             {t("Hello")}, {u.name.split(" ")[0]}!
           </h2>
-          <p>{t("What would you like to check?")}</p>
+          <p>{chatLanguages.includes(l) ? t("Ask about the demo in English, Hindi or Marathi.") : t("What would you like to check?")}</p>
         </div>
       )}
       {thinking && (
@@ -1926,26 +1993,17 @@ function App() {
           <i />
         </div>
       )}
-      {historyItems
-        .filter(
-          (m: any) =>
-            !(
-              (!u.sales || personal) &&
-              ["Transactions", "Settlements"].includes(m.source)
-            ) &&
-            !((!u.khata || personal) && m.source === "Khata") &&
-            !(m.source === "Credit" && !u.offers),
-        )
-        .map((m: any, i: number) => (
+      {historyItems.map((m: any, i: number) => (
           <div key={i}>
             {m.s && <div className="bubble">{m.s}</div>}
             <section className="answer">
-              {m.answer}
+              <span lang={m.language}>{m.answer}</span>
               <small>
-                {t("Source")} · {t(m.source)} · {m.ai ? "Qwen 3" : "Demo"}
+                {t("Source")} · {t(m.source)} · {m.engine ? t("Demo data") : (m.ai ? "Qwen 3" : "Demo")}
+                {m.engine === "qwen" && " · Qwen 3"}
               </small>
               {m.dest &&
-                btn(names[m.dest.split("/")[0]], () => go(m.dest), "link")}
+                btn(names[m.dest.split("/")[0]] || m.source, () => go(m.dest), "link")}
             </section>
           </div>
         ))}
@@ -1976,6 +2034,7 @@ function App() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (thinking) return;
             if (draft.trim()) {
               window.scrollTo(0, 0);
               ask(draft);
@@ -1987,12 +2046,14 @@ function App() {
           <input
             id="question"
             autoComplete="off"
+            maxLength={350}
             aria-label={t("Tap to type")}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={l === "en" ? "Ask Saathi anything…" : t("Tap to type")}
+            placeholder={t("Ask about your demo data")}
           />
           <button
+            disabled={thinking}
             className={draft.trim() ? "sending" : "speaking"}
             aria-label={draft.trim() ? t("Send") : t("Ask Saathi")}
           >
@@ -3375,7 +3436,7 @@ function App() {
     location.hash = "/paymentmix";
     location.reload();
   }
-  const tourGuide = judgeMode && (
+  const tourGuide = judgeMode && p !== "saathi" && (
     <section className="tourGuide">
       <small>JUDGE WALKTHROUGH · DEMO DATA ONLY</small>
       <h2>
@@ -3417,7 +3478,10 @@ function App() {
             }
           </button>
         ) : (
-          <button onClick={replayTour}>Replay</button>
+          <>
+            <button onClick={() => go("saathi")}>{t("Ask Saathi")}</button>
+            <button onClick={replayTour}>Replay</button>
+          </>
         )}
       </div>
     </section>

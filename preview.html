@@ -162,7 +162,6 @@
       </header>
       <iframe
         title="Saathi by Paytm (Prototype)"
-        src="dist/index.html?preview#/home"
       ></iframe>
       <footer></footer>
     </section>
@@ -178,6 +177,7 @@
     function jump(page) {
       document.querySelector("iframe").src = "dist/index.html?preview#/" + page;
     }
+    jump(new URLSearchParams(location.search).has("chat") ? "saathi" : "home");
     function fit() {
       document.documentElement.style.setProperty(
         "--s",

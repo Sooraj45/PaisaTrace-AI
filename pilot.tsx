@@ -77,8 +77,7 @@ export function pilotEvent(
     m.after.pay += amount;
   }
 }
-export function Pilot({ pilot: p, write }: any) {
-  const [message, setMessage] = useState("");
+export function pilotFigures(p: ReturnType<typeof seedPilot>) {
   const rows: Member[] = p.rows,
     day = pilotDay(p),
     mature = rows.filter((m) => day - m.start + 1 >= 29);
@@ -107,6 +106,11 @@ export function Pilot({ pilot: p, write }: any) {
       ? (100 * (p2.pay / total(p2) - p1.pay / total(p1))).toFixed(1) +
         " percentage points"
       : "Pending";
+  return { rows, day, mature, returned, paired, users, pct, before, after, total, change };
+}
+export function Pilot({ pilot: p, write }: any) {
+  const [message, setMessage] = useState("");
+  const { rows, day, mature, returned, paired, users, pct, before, after, total, change } = pilotFigures(p);
   const enroll = (personal: boolean) =>
     write("Enroll pilot persona", (d: any) => {
       const id = personal ? "active-user" : "active-shop";

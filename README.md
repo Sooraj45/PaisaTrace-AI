@@ -1,14 +1,20 @@
 # Saathi merchant and personal demo
 
-Open [Saathi in the iPhone mockup](https://sooraj45.github.io/PaisaTrace-AI/) or [start the interactive judge walkthrough](https://sooraj45.github.io/PaisaTrace-AI/dist/index.html?judge#/paymentmix). The walkthrough follows a merchant’s payment mix, Asha’s first electricity bill, and the week-four results in Ops. All pilot figures are demo data. Hosted chat uses the built-in demo replies. The local server supports Ollama.
+Open [Saathi in the iPhone mockup](https://sooraj45.github.io/PaisaTrace-AI/) or [start the interactive judge walkthrough](https://sooraj45.github.io/PaisaTrace-AI/dist/index.html?judge#/paymentmix). The walkthrough follows a merchant’s payment mix, Asha’s first electricity bill, and the week-four results in Ops. All pilot figures are demo data. Select **Ask Saathi** on the final Ops screen to ask about that session’s results.
+
+[Ask Saathi about the demo records](https://sooraj45.github.io/PaisaTrace-AI/?chat). Type in English, Hindi or Marathi. For example, try “How much came in by card today?”, “मेरा बिजली का बिल कितना है?” or “माझ्या दुकानात आज किती विक्री झाली?” Use **Demo +₹250** as the merchant and ask about today's sales again to see the total change.
+
+The hosted app runs a compact multilingual intent model in the browser. It matches phrasing to supported questions, then calculates the answer from the session’s records and identifies the source. Chat respects the active persona and consent settings. The browser needs no API key, and typed questions stay on the device. Questions outside the available demo data receive a clarification.
 
 [Watch the three-minute recording with Indian-English narration and subtitles](https://sooraj45.github.io/PaisaTrace-AI/Saathi-judge-Indian-English.mp4) · [Download the English captions](https://sooraj45.github.io/PaisaTrace-AI/Saathi-judge-Indian-English.srt) · [Recording source and instructions](recording/README.md)
 
-Open [the phone preview](http://127.0.0.1:4817/) while the local server is running. Use a current Edge or Chrome browser. The phone frame is an iPhone concept. For the no-server version, open dist/index.html directly. The standalone file embeds the fonts, media, scripts and styles and uses prewritten replies.
+Open [the phone preview](http://127.0.0.1:4817/) while the local server is running. Use a current Edge or Chrome browser. The phone frame is an iPhone concept. The standalone dist/index.html embeds the app, model, fonts and media.
+
+See [how the multilingual model works](semantic-model.md). Run `node chat-smoke.cjs` to check the public chat and judge flow in an isolated Edge session.
 
 ## Run locally
 
-Run `node server.mjs` from this folder using Node 22 or later. The server listens only on 127.0.0.1 port 4817. The local model option needs Ollama running with qwen3:1.7b installed. No cloud model key is needed. The server sends a question and permitted summary data to Ollama on localhost. Qwen selects a topic and phrasing, while templates and code supply the financial facts. Unsupported responses and timeouts use a local rule-based fallback. Open Saathi settings to switch to Instant, select reply length, adjust speed, mute audio or change languages. Browser speech recognition can depend on network access or installed language packs. Use Instant and typed questions for an offline presentation.
+Run `node server.mjs` from this folder using Node 22 or later. The server listens on 127.0.0.1 port 4817. Local AI mode also consults Ollama when qwen3:1.7b is installed. Instant mode uses the bundled on-device model. Both modes calculate financial facts from demo records. Saathi settings control reply length, speech speed, audio and language. Browser speech recognition can depend on network access or installed language packs. Typed questions work offline after the app loads.
 
 For development, run `npm ci --legacy-peer-deps`, then `npm run dev`. Run `npm run build` to replace the production HTML. The local model adapter is available via server.mjs after building. The app uses hash routes such as /app#/home, /app#/saathi and /app#/ops. Desktop buttons around the phone are demo controls. Click inside the app and press D outside text fields for reset, screen selection, sample records, a simulated payment and ticket advancement.
 
