@@ -23,7 +23,7 @@ async function run(base) {
     page.on("request", (r) => {
       if (r.method() === "POST") outgoing.push(r.url());
     });
-    const app = new URL("dist/index.html?preview", base).href;
+    const app = new URL("dist/index.html?workspace", base).href;
     const visit = async (route) => {
       await page.goto(app + "#/" + route, { waitUntil: "domcontentloaded" });
     };
@@ -61,6 +61,13 @@ async function run(base) {
       );
     };
     await page.goto(new URL("?chat", base).href, {
+      waitUntil: "domcontentloaded",
+    });
+    await page.locator("#question").waitFor({ timeout: 90000 });
+    assert.equal(new URL(page.url()).hash,"#/saathi");
+    assert.ok(new URL(page.url()).searchParams.has("workspace"));
+    assert.equal(await page.locator("iframe").count(),0);
+    await page.goto(new URL("?phone&chat", base).href, {
       waitUntil: "domcontentloaded",
     });
     await page

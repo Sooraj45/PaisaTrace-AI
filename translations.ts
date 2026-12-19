@@ -25,6 +25,7 @@ const lines = [
 ];
 const extra = `My data|मेरा डेटा|माझी माहिती
 Customer|ग्राहक|ग्राहक
+Quick actions|ज़रूरी काम|नेहमीची कामे
 Outstanding|कुल बकाया|एकूण थकबाकी
 Status|स्थिति|स्थिती
 Fees on deposits|जमा पर शुल्क|जमेवरील शुल्क
@@ -155,6 +156,13 @@ Send|भेजें|पाठवा
 Talk to a person|प्रतिनिधि से बात करें|प्रतिनिधीशी बोला
 Tap to type|लिखें|लिहा
 Language|भाषा|भाषा
+Saathi AI|साथी एआई|साथी एआय
+Open navigation|मेन्यू खोलें|मेनू उघडा
+Close navigation|मेन्यू बंद करें|मेनू बंद करा
+Navigation|मेन्यू|मेनू
+Skip to content|सीधे मुख्य भाग पर जाएँ|थेट मुख्य भागावर जा
+Judge walkthrough|निर्णायकों के लिए डेमो|परीक्षकांसाठी डेमो
+Phone preview|फ़ोन पर झलक|फोनवरील पूर्वदृश्य
 Search|खोजें|शोधा
 Today|आज|आज
 Yesterday|कल|काल

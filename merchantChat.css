@@ -1,0 +1,209 @@
+.merchant-workspace .mw-canvas > main.saathi {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.merchant-workspace main.saathi::after { content: none; }
+.merchant-workspace main.saathi .chatLogo { gap: 10px; }
+.merchant-workspace main.saathi header .locale,
+.merchant-workspace main.saathi header > button {
+  min-width: 42px;
+  min-height: 42px;
+}
+
+.merchant-workspace .mw-canvas > main.saathi > .page {
+  display: block;
+  padding: clamp(14px, 2.3vw, 30px) var(--mw-pad, 24px) max(20px, env(safe-area-inset-bottom));
+  width: 100%;
+  max-width: none;
+}
+
+.merchant-workspace main.saathi .dialogue {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - 78px - clamp(14px, 2.3vw, 30px) - max(20px, env(safe-area-inset-bottom)));
+  width: 100%;
+  max-width: 64rem;
+  min-width: 0;
+  margin: 0 auto;
+  color: var(--ink);
+}
+
+.merchant-workspace main.saathi .chatRoutes {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.merchant-workspace main.saathi .chatRoutes button {
+  flex: none;
+  gap: 7px;
+  min-height: 40px;
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.merchant-workspace main.saathi .greet {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-content: center;
+  column-gap: 24px;
+  text-align: start;
+  color: #fff;
+  margin: 0 0 15px;
+  padding: clamp(20px, 3.5vw, 44px);
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 100% 85%, #08778a, transparent 56%),
+    linear-gradient(118deg, #092950, #104b78);
+}
+
+.merchant-workspace main.saathi .greet > button {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: clamp(72px, 8vw, 104px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fbfdff 48%, #cae9f7 86%);
+  box-shadow: 0 0 0 6px #b5f4ff20, 0 6px 18px #031e3b33;
+}
+
+.merchant-workspace main.saathi .greet .avatar { width: 73%; animation: none; filter: none; }
+.merchant-workspace main.saathi .greet .avatar::before,
+.merchant-workspace main.saathi .greet .avatar::after { content: none; }
+.merchant-workspace main.saathi .greet h2 {
+  grid-area: 1 / 1;
+  align-self: end;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(22px, 3.1vw, 38px);
+  line-height: 1.22;
+  letter-spacing: -.04em;
+}
+.merchant-workspace main.saathi .greet p {
+  grid-area: 2 / 1;
+  align-self: start;
+  margin: 6px 0 0;
+  color: #def0ff;
+  font-size: clamp(13px, 1.25vw, 16px);
+  line-height: 1.55;
+}
+
+.merchant-workspace main.saathi .topics {
+  grid-template-columns: repeat(auto-fit, minmax(min(185px,100%),1fr));
+  gap: 9px;
+}
+.merchant-workspace main.saathi .topics button {
+  min-width: 0;
+  min-height: 58px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  gap: 9px;
+  box-shadow: none;
+}
+.merchant-workspace main.saathi .topics button > span {
+  width: 31px;
+  aspect-ratio: 1;
+  border-radius: 9px;
+  background: var(--well);
+}
+.merchant-workspace main.saathi .topics button > span svg { width: 17px; }
+.merchant-workspace main.saathi .topics button b { font-size: 14px; line-height: 1.4; }
+.merchant-workspace main.saathi .topics .jump { width: 14px; flex-shrink: 0; }
+.merchant-workspace main.saathi .otherTopics { padding: 0; margin: 16px 0 0; }
+.merchant-workspace main.saathi .otherTopics > summary { min-height: 42px; padding: 10px 14px; }
+.merchant-workspace main.saathi .otherTopics[open] > .topics { padding: 3px 12px 12px; }
+.merchant-workspace main.saathi .helpLine { padding: 4px 0 8px; }
+
+.merchant-workspace main.saathi .exchange { gap: 8px; margin: 14px 0 20px; }
+.merchant-workspace main.saathi .bubble {
+  max-width: min(82%, 40rem);
+  padding: 11px 17px;
+  border-radius: 17px 17px 4px 17px;
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.merchant-workspace main.saathi .answer {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: min(90%, 48rem);
+  min-width: min(26rem, 90%);
+  padding: 17px 19px 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px 18px 18px;
+  text-align: start;
+  box-shadow: 0 3px 12px #08284c08;
+}
+.merchant-workspace main.saathi .answer .orb { width: 25px; top: 17px; left: 15px; }
+.merchant-workspace main.saathi .answerText {
+  margin-left: 35px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.65;
+}
+.merchant-workspace main.saathi .answer small { gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.merchant-workspace main.saathi .answer .link { min-height: 42px; }
+
+.merchant-workspace main.saathi .dock {
+  position: sticky;
+  left: auto;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  width: 100%;
+  margin: auto 0 0;
+  padding-top: 4px;
+  translate: none;
+}
+.merchant-workspace main.saathi .dock form {
+  padding: 7px 8px 7px 15px;
+  gap: 10px;
+  border-radius: 15px;
+  border-color: color-mix(in srgb,var(--line) 74%,var(--accent));
+  box-shadow: 0 4px 18px #123a6520;
+}
+.merchant-workspace main.saathi .dock input { flex: 1 1 0%; min-width: 0; min-height: 42px; font-size: 16px; }
+.merchant-workspace main.saathi .dock button { flex: none; width: 44px; height: 44px; min-height: 44px; }
+.merchant-workspace main.saathi :is(button, summary, select):focus-visible { outline: 3px solid #28a9dd; outline-offset: 2px; }
+
+@media (hover: hover) {
+  .merchant-workspace main.saathi :is(.topics,.chatRoutes) button:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
+@media (max-width: 800px) {
+  .merchant-workspace main.saathi .dialogue { min-height: calc(100svh - 64px - env(safe-area-inset-top, 0px) - clamp(14px, 2.3vw, 30px) - max(20px, env(safe-area-inset-bottom))); }
+  .merchant-workspace .mw-canvas > main.saathi > header { padding-left: max(64px, calc(env(safe-area-inset-left) + 58px)); }
+}
+@media (max-width: 600px) {
+  .merchant-workspace .mw-canvas > main.saathi > .page { padding-inline: 12px; }
+  .merchant-workspace main.saathi .chatRoutes { justify-content: flex-start; gap: 5px; margin-bottom: 10px; }
+  .merchant-workspace main.saathi .chatRoutes button { padding: 7px 9px; font-size: 12px; min-height: 42px; }
+  .merchant-workspace main.saathi .greet { padding: 19px 16px; column-gap: 14px; border-radius: 15px; }
+  .merchant-workspace main.saathi .greet > button { width: 56px; }
+  .merchant-workspace main.saathi .topics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+  .merchant-workspace main.saathi .topics button { padding: 9px; gap: 6px; min-height: 50px; }
+  .merchant-workspace main.saathi .topics button b { font-size: 13px; }
+  .merchant-workspace main.saathi .topics .jump { display: none; }
+  .merchant-workspace main.saathi .answer { max-width: 96%; min-width: min(18rem,96%); padding-inline: 13px; }
+  .merchant-workspace main.saathi .answer .orb { left: 12px; }
+  .merchant-workspace main.saathi .bubble { max-width: 90%; }
+}
+
+@media (max-width: 370px) {
+  .merchant-workspace .mw-canvas > main.saathi > header { gap: 3px; padding-right: 8px; }
+  .merchant-workspace main.saathi header .chatLogo { font-size: 16px; gap: 0; line-height: 1.2; min-width: 0; }
+  .merchant-workspace main.saathi header .chatLogo .orb { display: none; }
+  .merchant-workspace main.saathi header > button:not(.profileButton),
+  .merchant-workspace main.saathi header .locale { min-width: 34px; width: 34px; }
+}

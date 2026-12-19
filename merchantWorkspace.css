@@ -1,0 +1,137 @@
+.merchant-workspace {
+  --mw-side:236px;
+  --mw-pad:clamp(22px,3.5vw,66px);
+  --mw-mobile-bar:0px;
+  --mw-paper:var(--panel,#fff);
+  --mw-canvas:color-mix(in srgb,var(--surface) 65%,var(--well));
+  display:grid;grid-template-columns:var(--mw-side) minmax(0,1fr);
+  min-height:100dvh;isolation:isolate;background:var(--mw-canvas);color:var(--ink)
+}
+.mw-sidebar,.mw-drawer-content {
+  box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;gap:0;
+  color:#e7f2ff;background:
+    radial-gradient(ellipse at 15% 95%,#0b527080,transparent 50%),
+    linear-gradient(155deg,#0b3159 0%,#102a4c 47%,#0d2441 100%)
+}
+.mw-sidebar {position:sticky;top:0;height:100dvh;padding:31px 18px 17px;align-self:start;overflow-y:auto;overscroll-behavior:contain;z-index:15}
+.mw-brandline {display:flex;align-items:center;justify-content:space-between;padding:0 11px 27px;border-bottom:1px solid #b9dcff24;margin-bottom:20px}
+.mw-brandline a {display:inline-flex;align-items:center}
+.mw-mark {width:130px;height:auto;display:block}
+.mw-navigation {display:grid;gap:4px}
+.mw-navigation>a,.mw-secondary>a,.mw-account {display:flex;align-items:center;gap:12px;text-align:start;color:#d6e5f4;text-decoration:none}
+.mw-navigation>a {position:relative;min-height:43px;padding:10px 13px;border-radius:10px;font-size:14px;font-weight:560;line-height:1.4}
+.mw-navigation>a:not(.mw-ai)>svg {color:#afcee6}
+.mw-navigation>a:hover,.mw-secondary>a:hover,.mw-account:hover {background:#f1f8ff12;color:white}
+.mw-navigation>a[aria-current],.mw-account[aria-current] {background:#3e81ab45;color:#fff;box-shadow:inset 0 0 0 1px #8bcbed38}
+.mw-navigation>a[aria-current]:not(.mw-ai):before {position:absolute;content:"";top:12px;bottom:12px;left:0;width:3px;border-radius:0 4px 4px 0;background:#69ddf1}
+.mw-navigation>a[aria-current]>svg {color:#9beaf2}
+.mw-navigation .mw-ai {margin-top:15px;gap:10px;padding:11px;border:1px solid #73d0eb4d;background:linear-gradient(120deg,#175478,#1c3b62);color:#fff;font-weight:650}
+.mw-navigation .mw-ai[aria-current],.mw-navigation .mw-ai:hover {background:linear-gradient(120deg,#1e678b,#264e74)}
+.mw-ai svg:last-child:not(:first-child),.mw-account>svg:last-child {margin-left:auto;color:#a5c7e0}
+.mw-spark,.mw-avatar {display:grid;flex:none;place-items:center;border-radius:9px}
+.mw-spark {height:32px;width:32px;background:#9ae8ff14;color:#8de5ff}
+.mw-secondary {display:grid;gap:1px;padding-top:20px;margin-top:auto}
+.mw-secondary>a {gap:10px;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:550;color:#b6cde1}
+.mw-account {margin-top:13px;padding:14px 6px 2px;border-top:1px solid #b9dcff29;gap:10px}
+.mw-avatar {width:39px;height:39px;background:#9adeff17;color:#b4eaff}
+.mw-account>span:nth-child(2) {min-width:0}
+.mw-account strong,.mw-account small {display:block;line-height:1.4;overflow-wrap:anywhere}
+.mw-account strong {font-size:13px;color:white;font-weight:650;letter-spacing:-.013em}
+.mw-account small {margin:2px 0 0;font-size:11px;color:#a6c3da}
+.mw-sidebar :focus-visible,.mw-drawer :focus-visible {outline:2px solid #86e6ff;outline-offset:2px}
+.mw-canvas {min-width:0;outline:0}
+.mw-canvas>main {margin:0;width:100%;min-width:0;max-width:none;min-height:100dvh;background:transparent;--nav:var(--safe)}
+.mw-canvas>main.rootTab:after,.mw-canvas>main>nav {display:none}
+.mw-canvas>main>header {
+  box-sizing:border-box;min-height:78px;padding:12px var(--mw-pad);border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--panel) 95%,transparent)
+}
+.mw-canvas>main>.page {box-sizing:border-box;width:100%;max-width:1480px;margin-inline:auto;padding:clamp(21px,3vw,40px) var(--mw-pad) max(36px,var(--safe));}
+.mw-canvas>main:not(.home,.saathi,.ops-app)>.page {max-width:1160px}
+.mw-canvas>main>header>h3 {font-size:clamp(19px,2vw,26px);font-weight:660}
+.mw-canvas>main>.page>section,.mw-canvas>main>.page>article {border:1px solid var(--line);border-radius:16px;box-shadow:0 3px 12px #12345104;padding:clamp(17px,2vw,28px);margin-top:0;margin-bottom:16px}
+.mw-canvas>main>.page input:not([type="checkbox"],[type="radio"],[type="range"]),.mw-canvas>main>.page select,.mw-canvas>main>.page textarea {border-radius:10px}
+.mw-canvas .merchant {gap:16px;align-items:stretch}
+.mw-canvas .daily,.mw-canvas .primaryActions button,.mw-canvas .secondaryActions button {min-width:0}
+.mw-canvas .salesArt {border-radius:18px;background-size:cover;box-shadow:0 6px 24px #06336515}
+.mw-canvas .daily {min-height:164px}
+.mw-canvas .daily>b {font-size:clamp(40px,4.5vw,66px);letter-spacing:-.05em}
+.mw-canvas .merchant>:is(.primaryActions,.secondaryActions,.receipts,.overview) {margin:0;border:1px solid var(--line);border-radius:16px;background:var(--mw-paper);box-shadow:0 3px 12px #12345105}
+.mw-canvas .primaryActions,.mw-canvas .secondaryActions {padding:10px;align-content:center}
+.mw-actions-title {grid-column:1/-1;text-align:start;margin:0;padding:5px 8px;color:var(--ink);font-size:14px;line-height:1.4;font-weight:650}
+.mw-canvas .merchant .receipts {padding:clamp(16px,2vw,25px)}
+.mw-canvas .merchant .receiptsTop {margin:0 0 8px}
+.mw-canvas .merchant .receiptsTop b {font-size:18px}
+.mw-canvas .merchant .receiptLine {padding-top:12px;padding-bottom:12px;min-height:65px}
+.mw-canvas .merchant .saathiband {margin-top:12px}
+.mw-canvas .merchant .overview {padding:12px 16px;align-self:start}
+.mw-canvas .merchant .overview .row {min-height:53px}
+.mw-canvas .merchant .primaryActions button,.mw-canvas .merchant .secondaryActions button {border-radius:10px}
+.mw-canvas .merchant .primaryActions button:hover,.mw-canvas .merchant .secondaryActions button:hover {background:var(--well)}
+.mw-canvas .merchant .primaryActions i,.mw-canvas .merchant .secondaryActions i {border-radius:12px}
+.mw-canvas>.home .profileButton>b,.mw-canvas .profileButton b {font-size:clamp(17px,1.5vw,23px)}
+.mw-canvas .profileButton small {font-size:12px}
+.mw-canvas>main>.veil {padding-left:var(--mw-side)}
+.merchant-workspace:has(.veil) .mw-sidebar {z-index:0;pointer-events:none}
+.mw-canvas:has(.veil) {position:relative;z-index:20}
+.mw-canvas>main>:is(aside,.paymentToast,.demo) {left:calc(50% + var(--mw-side)/2);max-width:calc(100vw - var(--mw-side) - 32px)}
+.mw-canvas>main>.veil article {box-sizing:border-box;max-width:min(520px,calc(100vw - var(--mw-side) - 40px))}
+.mw-canvas>main>.veil.ticketSheet article {max-width:min(640px,calc(100vw - var(--mw-side) - 40px))}
+.mw-mobile-bar,.mw-drawer {display:none}
+.mw-skip {position:fixed;left:10px;top:10px;transform:translateY(-180%);padding:9px 13px;background:var(--panel);border-radius:8px;color:var(--ink);z-index:99}
+.mw-skip:focus {transform:none}
+
+@media (prefers-reduced-motion:no-preference) {
+  .mw-navigation>a,.mw-secondary>a,.mw-account,.mw-canvas .merchant button,.mw-canvas .topics button {
+    transition:background-color 160ms ease,color 160ms ease,border-color 160ms ease,box-shadow 160ms ease;
+  }
+  .mw-drawer[open] .mw-drawer-content {animation:mw-open-drawer 180ms cubic-bezier(.2,.75,.2,1)}
+  .mw-drawer[open]::backdrop {animation:mw-show-backdrop 160ms ease}
+  @keyframes mw-open-drawer {from {opacity:.6;transform:translateX(-16px)} to {opacity:1;transform:translateX(0)}}
+  @keyframes mw-show-backdrop {from {opacity:0} to {opacity:1}}
+}
+
+@media (min-width:1000px) {
+  .mw-canvas .merchant {
+    grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);
+    grid-template-areas:"sales shortcuts" "receipts overview" "receipts tools";
+    grid-template-rows:auto auto 1fr;gap:18px
+  }
+  .mw-canvas .merchant>.salesArt {grid-area:sales}
+  .mw-canvas .merchant .daily {min-height:198px;height:100%;padding:23px 28px}
+  .mw-canvas .merchant>.primaryActions {grid-area:shortcuts;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;align-content:stretch;padding:10px}
+  .mw-canvas .primaryActions button {justify-content:center}
+  .mw-canvas .merchant>.receipts {grid-area:receipts;align-self:start}
+  .mw-canvas .merchant>.overview {grid-area:overview}
+  .mw-canvas .merchant>.secondaryActions {grid-area:tools;align-self:start}
+  .mw-canvas .merchant:not(:has(>.overview)) {grid-template-areas:"sales shortcuts" "receipts tools";grid-template-rows:auto 1fr}
+  .mw-canvas .homeLang {display:flex;align-items:center;gap:6px;width:auto;min-width:108px;padding:0 9px;border:1px solid var(--line);border-radius:9px;box-shadow:none}
+  .mw-canvas .homeLang svg {width:16px;height:16px}
+  .mw-canvas .homeLang select {position:static;opacity:1;inset:auto;height:34px;min-height:34px;max-width:100px;width:auto;border:0;background:transparent;box-shadow:none;padding:0 3px;font-size:13px}
+}
+@media (max-width:800px) {
+  .merchant-workspace {--mw-side:0px;--mw-pad:clamp(14px,3.5vw,24px);display:block}
+  .mw-sidebar {display:none}
+  .mw-mobile-bar {display:block;position:sticky;height:0;top:0;z-index:11}
+  .mw-canvas:has(.veil) .mw-mobile-bar {visibility:hidden}
+  .mw-menu,.mw-close {display:grid;place-content:center;width:40px;height:40px;border-radius:9px}
+  .mw-menu {position:absolute;left:var(--mw-pad);top:calc(12px + env(safe-area-inset-top,0px));color:var(--ink);border:1px solid var(--line);background:var(--panel)}
+  .mw-close {color:white;background:#c6e8ff12}
+  .mw-drawer[open] {display:block;position:fixed;inset:0 auto 0 0;margin:0;border:0;padding:0;max-width:none;width:min(288px,86vw);height:100dvh;max-height:none;background:#102a4c;color:white}
+  .mw-drawer::backdrop {background:#07172b80}
+  .mw-drawer-content {min-height:100%;padding:24px 16px calc(16px + var(--safe))}
+  body:has(.mw-drawer[open]) {overflow:hidden}
+  .mw-canvas>main>header {min-height:calc(64px + env(safe-area-inset-top,0px));padding:calc(10px + env(safe-area-inset-top,0px)) var(--mw-pad) 10px calc(var(--mw-pad) + 49px);gap:6px}
+  .mw-canvas>main>.page {padding-top:16px}
+  .mw-canvas>main>.veil {padding-left:0}
+  .mw-canvas>main>.veil article,.mw-canvas>main>.veil.ticketSheet article {max-width:min(100%,540px)}
+  .mw-canvas .salesArt,.mw-canvas .merchant>:is(.primaryActions,.secondaryActions,.receipts,.overview) {border-radius:14px}
+  .mw-canvas .merchant {gap:12px}
+}
+@media (max-width:430px){
+  .mw-canvas .home .profileButton {gap:6px}
+  .mw-canvas .home .profileButton .storefront {display:none}
+  .mw-canvas>main>header>button:not(.profileButton),.mw-canvas>main>header>.locale {width:34px;min-width:34px;min-height:36px}
+  .mw-canvas .merchant>.primaryActions,.mw-canvas .merchant>.secondaryActions {padding:6px}
+  .mw-canvas .merchant .receiptLine {min-height:55px}
+}

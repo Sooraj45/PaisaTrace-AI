@@ -11,12 +11,26 @@
         ? "https://saathi-operations.netlify.app/"
         : "dist/index.html?preview#/ops";
     const previewParams = new URLSearchParams(location.search);
-    const merchantOpsHash = location.hostname === "paisatrace-ai.vercel.app" &&
-      /^#\/ops(?:\/|$)/.test(location.hash) && !previewParams.has("judge");
-    if (previewParams.has("ops") || merchantOpsHash) {
-      const destination = new URL(opsURL, location.href);
-      if (merchantOpsHash) destination.hash = location.hash;
-      location.replace(destination.href);
+    const opsHash = /^#\/ops(?:[/?]|$)/.test(location.hash);
+    const phonePreview = previewParams.has("phone") || previewParams.has("preview") ||
+      location.pathname.endsWith("/preview.html");
+    let entry = null;
+    if (previewParams.has("ops") || (opsHash && !previewParams.has("judge"))) {
+      entry = new URL(opsURL, location.href);
+      if (opsHash) entry.hash = location.hash;
+    } else if (previewParams.has("judge") || !phonePreview) {
+      entry = new URL("dist/index.html", location.href);
+      entry.search = location.search;
+      if (previewParams.has("judge")) {
+        entry.hash = location.hash || "/paymentmix";
+      } else {
+        entry.searchParams.set("workspace", "");
+        entry.hash = location.hash || (previewParams.has("chat") ? "/saathi" : "/home");
+      }
+    }
+    if (entry) {
+      document.documentElement.hidden = true;
+      location.replace(entry.href);
     }
   </script>
   <style>
@@ -357,9 +371,11 @@
   <script>
     const phone = document.querySelector("iframe");
     document.getElementById("operations-link").href = opsURL;
-    phone.src =
-      "dist/index.html?preview#/" +
-      (previewParams.has("chat") ? "saathi" : "intro");
+    if (!entry) {
+      const phonePage = new URL("dist/index.html?preview", location.href);
+      phonePage.hash = location.hash || (previewParams.has("chat") ? "/saathi" : "/intro");
+      phone.src = phonePage.href;
+    }
     const controls = document.querySelector("aside details");
     const narrow = matchMedia("(max-width: 890px)");
     controls.open = !narrow.matches;
