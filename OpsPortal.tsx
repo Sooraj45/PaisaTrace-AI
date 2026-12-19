@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, MessagesSquare, ReceiptIndianRupee, Search, Store, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
+import { Activity, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Search, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
 import logo from "./saathi-logo.png";
 import { Pilot, seedPilot } from "./pilot";
 import OpsOverview from "./OpsOverview";
@@ -36,7 +36,16 @@ const initials = (name: string) => name.trim().split(/\s+/).slice(0,2).map(p => 
 const fmtDate = (n: number) => new Date(n).toLocaleDateString("en-IN", {day:"numeric", month:"short", year:"numeric", timeZone:"Asia/Kolkata"});
 
 function Wordmark() {
-  return <span className="ops-wordmark"><img src={logo} alt="Saathi" /></span>;
+  const filterId = React.useId();
+  return <svg className="ops-saathi-mark" viewBox="0 0 581 171" role="img" aria-label="Saathi">
+    <defs><filter id={filterId} colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse" x="0" y="0" width="581" height="171">
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -2 -2 -2 1 4.88" result="cutout"/>
+      <feFlood x="192" y="30" width="219" height="132" floodColor="#f3f8ff"/>
+      <feComposite in2="cutout" operator="in"/>
+      <feMerge><feMergeNode in="cutout"/><feMergeNode/></feMerge>
+    </filter></defs>
+    <image href={logo} width="581" height="171" filter={`url(#${filterId})`}/>
+  </svg>;
 }
 
 function OpsLogin({db, onLogin, onMerchant}: any) {
@@ -159,11 +168,6 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
         </div>
         <div className="ops-side-label secondary">Customer Details</div>
         <div className="ops-side-links"><button aria-current={section==="clients"?"page":undefined} className={section==="clients"?"current":""} onClick={()=>navigate("ops/clients")}><UsersRound size={18}/><span>Client</span></button></div>
-        <div className="ops-side-label secondary">DEMO TOOLS</div>
-        <div className="ops-side-links">
-          <button onClick={merchant}><Store size={17}/><span>Merchant app</span><ArrowDownLeft size={14}/></button>
-          <button onClick={()=>navigate("saathi")}><MessagesSquare size={17}/><span>Saathi AI</span><ArrowDownLeft size={14}/></button>
-        </div>
       </div>
       <div className="ops-identity"><span className="ops-staff-icon"><Headphones size={18}/></span><div><b>Demo operator</b><small>ops@demo</small></div><button aria-label="Log out" title="Log out" onClick={()=>{setMenu(false);onLogout();}}><LogOut size={17}/></button></div>
     </div>

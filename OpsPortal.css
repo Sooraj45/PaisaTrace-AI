@@ -12,8 +12,7 @@ main.ops-app {
 .ops-sidebar { position:sticky; top:0; z-index:12; display:flex; flex-direction:column; align-self:start; height:100dvh; padding:28px 15px 14px; color:#eff7ff;
   background:radial-gradient(ellipse at 10% 115%,#075e9a 0,transparent 53%),linear-gradient(155deg,#073979 0%,#06265a 54%,#051d40 100%); }
 .ops-brand-unit { display:flex; flex-direction:column; align-items:flex-start; padding:0 14px 30px; gap:10px; }
-.ops-wordmark {display:inline-block;padding:6px 11px;border-radius:12px;background:#fff;width:132px}
-.ops-wordmark img {display:block;width:100%;height:auto}
+.ops-saathi-mark {display:block;width:128px;height:auto;flex:none;background:transparent}
 .ops-brand-unit>span:last-child { font-size:9px; font-weight:700; letter-spacing:.24em; color:#abd3e5; padding-left:2px; }
 .ops-side-content { flex:1; min-height:0; overflow:auto; }
 .ops-side-label { padding:14px 13px 10px; color:#9bb5cd; font-size:9px; font-weight:700; letter-spacing:.15em; }
