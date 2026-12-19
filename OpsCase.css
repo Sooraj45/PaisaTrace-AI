@@ -55,6 +55,15 @@
 .oc-root .oc-muted, .oc-evidence p, .oc-actionform p { margin:12px 0 0; font-size:13px; color:var(--oc-muted); line-height:1.55; }
 .oc-actions, .oc-actionlist { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 0; }
 .oc-root .oc-refunded { display:flex; align-items:center; gap:7px; margin:12px 0 0; font-size:13px; color:#13766c; }
+.oc-templates { margin-top:10px; }
+.oc-templates summary { display:flex; align-items:center; gap:7px; width:fit-content; min-height:36px; color:#14658e; font-size:13px; font-weight:600; list-style:none; cursor:pointer; }
+.oc-templates summary::-webkit-details-marker { display:none; }
+.oc-templates[open] summary svg:last-child { transform:rotate(180deg); }
+.oc-template-panel { padding:12px; background:#f5f9fc; border:1px solid #dbe6ee; border-radius:9px; }
+.oc-template-fields { display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 3fr); gap:10px; }
+.oc-root .oc-template-fields label { margin:0; min-width:0; }
+.oc-template-panel p { margin:10px 0; color:#385168; font-size:13px; line-height:1.55; }
+.oc-template-preview { overflow-wrap:anywhere; }
 @media (max-width:800px) { .oc-grid { grid-template-columns:minmax(0,1fr); } }
 @media (max-width:620px) {
   .oc-facts { grid-template-columns:repeat(2,minmax(0,1fr)); row-gap:13px; }
@@ -62,3 +71,4 @@
   .oc-grid, .oc-stack, .oc-root { gap:12px; }
   .oc-switch button { min-height:36px; }
 }
+@media (max-width:460px) { .oc-template-fields { grid-template-columns:minmax(0,1fr); } }

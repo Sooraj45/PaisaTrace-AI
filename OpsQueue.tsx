@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowDownUp, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, ListFilter, Search, Ticket, UserRound, X } from "lucide-react";
+import { ArrowDownUp, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, ListFilter, Pencil, Search, Ticket, Trash2, UserRound, X } from "lucide-react";
 import "./OpsQueue.css";
 
 export type OpsQueueScope = "all" | "open" | "overdue" | "resolved-today";
@@ -61,11 +61,119 @@ function deadlineText(ticket: TicketRow, now: number) {
   return delta < 0 ? span + " overdue" : minutes ? "In " + span : "Due now";
 }
 const emptyFacets = { status: "", priority: "", category: "", city: "", assignedTo: "" };
+type QueueCriteria = { scope: OpsQueueScope; query: string; facets: typeof emptyFacets; sort: Sort };
+type SavedView = QueueCriteria & { id: string; name: string };
+const viewsKey = "saathi-ops-queue-views-v1";
+const maxViews = 12;
+const maxName = 40;
+const facetKeys = Object.keys(filterLabels) as Facet[];
+
+function readViews(): SavedView[] {
+  const raw = localStorage.getItem(viewsKey);
+  if (!raw) return [];
+  const entries: unknown = JSON.parse(raw);
+  if (!Array.isArray(entries)) throw Error("Saved views could not be read.");
+  return entries.filter((v): v is SavedView =>
+    v && typeof v.id === "string" && typeof v.name === "string" && typeof v.query === "string" &&
+    Object.hasOwn(scopeNames, v.scope) && Object.hasOwn(sortNames, v.sort) && v.facets &&
+    facetKeys.every(key => typeof v.facets[key] === "string"));
+}
+
+function SavedViews({ criteria, apply, close }: {
+  criteria: QueueCriteria; apply: (view: QueueCriteria) => void; close: () => void;
+}) {
+  const [views, setViews] = useState<SavedView[]>([]);
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState<SavedView | null>(null);
+  const [removing, setRemoving] = useState<SavedView | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const read = () => {
+      try { setViews(readViews()); }
+      catch { setError("Saved views could not be read from this browser."); }
+    };
+    const sync = (e: StorageEvent) => { if (e.key === viewsKey || e.key === null) read(); };
+    read();
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  function resetEditor() {
+    setEditing(null); setRemoving(null); setDraft(""); setError(""); setNotice("");
+  }
+  async function persist(action: "save" | "delete") {
+    if (busy) return;
+    setBusy(true); setError(""); setNotice("");
+    const update = () => {
+      const current = readViews();
+      const target = action === "delete" ? removing : editing;
+      if (target && !current.some(v => v.id === target.id && v.name === target.name)) {
+        setViews(current);
+        throw Error("This view changed in another tab. Cancel and choose it again.");
+      }
+      const name = draft.trim();
+      let next: SavedView[];
+      if (action === "delete") {
+        if (!target) return;
+        next = current.filter(v => v.id !== target.id);
+      } else {
+        if (!name || name.length > maxName) throw Error("Enter a name of 1 to 40 characters.");
+        if (current.some(v => v.id !== target?.id && v.name.toLowerCase() === name.toLowerCase())) {
+          throw Error("A view already uses that name.");
+        }
+        if (target) next = current.map(v => v.id === target.id ? { ...v, name } : v);
+        else {
+          if (current.length >= maxViews) throw Error("You have 12 views. Delete one to save another.");
+          next = [...current, { ...criteria, id: crypto.randomUUID(), name }];
+        }
+      }
+      localStorage.setItem(viewsKey, JSON.stringify(next));
+      setViews(next); resetEditor();
+      setNotice(action === "delete" ? "View deleted." : target ? "View renamed." : "View saved.");
+    };
+    try {
+      if (navigator.locks) await navigator.locks.request(viewsKey, update);
+      else update();
+    } catch (reason) {
+      setError(reason instanceof Error && reason.name === "Error" ? reason.message : "Could not save the change in this browser.");
+    } finally { setBusy(false); }
+  }
+  return <section id="ops-saved-views" className="oq-views" aria-label="Manage saved views"
+    onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); close(); } }}>
+    <div className="oq-views-heading"><h2>Saved views</h2><small>On this browser · {views.length}/{maxViews}</small></div>
+    {!!views.length && <ul>{views.map(v => <li key={v.id}>
+      <button className="oq-apply" type="button" aria-label={"Apply " + v.name} onClick={() => apply(v)}>
+        <Bookmark size={15}/><span><strong>{v.name}</strong><small>{[scopeNames[v.scope], v.query, ...facetKeys.map(k => v.facets[k]), sortNames[v.sort]].filter(Boolean).join(" · ")}</small></span>
+      </button>
+      <button className="oq-view-icon" type="button" aria-label={"Rename " + v.name} title={"Rename " + v.name}
+        onClick={() => { resetEditor(); setEditing(v); setDraft(v.name); input.current?.focus(); }}>
+        <Pencil size={15}/></button>
+      <button className="oq-view-icon" type="button" aria-label={"Delete " + v.name} title={"Delete " + v.name}
+        onClick={() => { resetEditor(); setRemoving(v); }}>
+        <Trash2 size={15}/></button>
+    </li>)}</ul>}
+    {removing ? <div className="oq-view-editor" role="group" aria-label="Delete saved view">
+      <b>Delete “{removing.name}”?</b><button type="button" className="oq-danger" disabled={busy} onClick={() => void persist("delete")}>Confirm delete</button>
+      <button type="button" onClick={resetEditor}>Cancel</button>
+    </div> : <form className="oq-view-editor" onSubmit={e => { e.preventDefault(); void persist("save"); }}>
+      <input ref={input} type="text" aria-label="View name" placeholder="Name this view" value={draft} maxLength={maxName}
+        onChange={e => { setDraft(e.target.value); setError(""); setNotice(""); }}/>
+      <button type="submit" className="oq-save" disabled={busy}>{editing ? "Save name" : "Save current view"}</button>
+      {editing && <button type="button" onClick={resetEditor}>Cancel</button>}
+    </form>}
+    {error && <p className="oq-view-error" role="alert">{error}</p>}
+    {notice && <p className="oq-view-notice" role="status">{notice}</p>}
+  </section>;
+}
 
 export default function OpsQueue({ db, write, change, openTicket, scope, onScope, initialAgent = "" }: QueueProps) {
   const [query, setQuery] = useState("");
   const [facets, setFacets] = useState({ ...emptyFacets, assignedTo: initialAgent });
   const [expanded, setExpanded] = useState(false);
+  const [viewsOpen, setViewsOpen] = useState(false);
+  const viewsToggle = useRef<HTMLButtonElement>(null);
   const [sort, setSort] = useState<Sort>("sla");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Record<string, TicketRow>>({});
@@ -76,7 +184,6 @@ export default function OpsQueue({ db, write, change, openTicket, scope, onScope
   const master = useRef<HTMLInputElement>(null);
   const day = dayInIndia.format(now);
   const search = query.trim().toLocaleLowerCase("en-IN");
-  const facetKeys = Object.keys(filterLabels) as Facet[];
   const activeFacets = facetKeys.filter((key) => facets[key]);
   const matching = db.tickets.filter((ticket) =>
     inScope(ticket, scope, now, day) &&
@@ -114,6 +221,14 @@ export default function OpsQueue({ db, write, change, openTicket, scope, onScope
     setFacets(emptyFacets);
     onScope("all");
     resetSelection();
+  }
+  function closeViews() {
+    setViewsOpen(false);
+    viewsToggle.current?.focus();
+  }
+  function applyView(view: QueueCriteria) {
+    setQuery(view.query); setFacets({ ...view.facets }); setSort(view.sort); onScope(view.scope);
+    resetSelection(); closeViews();
   }
   function toggleRows(tickets: TicketRow[], mark: boolean) {
     setIssue("");
@@ -180,7 +295,9 @@ export default function OpsQueue({ db, write, change, openTicket, scope, onScope
           <Search size={16} aria-hidden="true" />
           <input aria-label="Search tickets" type="search" placeholder="Search ticket, merchant or agent" value={query} onChange={e => { setQuery(e.target.value); resetSelection(); }} />
         </div>
-        <button className="oq-filter-toggle" type="button" aria-expanded={expanded} aria-controls="ops-queue-filters" onClick={() => setExpanded(v => !v)}>
+        <button ref={viewsToggle} className="oq-filter-toggle oq-views-toggle" type="button" aria-expanded={viewsOpen} aria-controls="ops-saved-views"
+          onClick={() => { setViewsOpen(v => !v); setExpanded(false); }}><Bookmark size={16}/> Saved views</button>
+        <button className="oq-filter-toggle" type="button" aria-expanded={expanded} aria-controls="ops-queue-filters" onClick={() => { setExpanded(v => !v); setViewsOpen(false); }}>
           <ListFilter size={16} /> Filters {activeFacets.length > 0 && <b>{activeFacets.length}</b>}
         </button>
         <label className="oq-sort">
@@ -191,10 +308,11 @@ export default function OpsQueue({ db, write, change, openTicket, scope, onScope
           <ChevronDown size={13} />
         </label>
       </div>
+      {viewsOpen && <SavedViews criteria={{query,facets,sort,scope}} apply={applyView} close={closeViews}/>}
       {expanded && <div className="oq-facets" id="ops-queue-filters">
         {facetKeys.map(key => {
-          const values = Array.from(new Set(key === "assignedTo" ? ["Unassigned", ...db.agents.map(a => a.name), ...db.tickets.map(t => facetValue(t, key))]
-            : db.tickets.map(t => facetValue(t, key)).filter(Boolean))).sort();
+          const values = Array.from(new Set([facets[key], ...db.tickets.map(t => facetValue(t, key)),
+            ...(key === "assignedTo" ? ["Unassigned", ...db.agents.map(a => a.name)] : [])].filter(Boolean))).sort();
           return <label key={key}>{filterLabels[key]}
             <select aria-label={"Filter by " + filterLabels[key].toLowerCase()} value={facets[key]} onChange={e => { setFacets({ ...facets, [key]: e.target.value }); resetSelection(); }}>
               <option value="">All</option>

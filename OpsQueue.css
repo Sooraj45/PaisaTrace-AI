@@ -68,6 +68,27 @@
 .opsQueue .oq-facets label { display: block; margin: 0; font-size: 11px; font-weight: 600; color: var(--oq-muted); }
 .opsQueue .oq-facets select, .opsQueue .oq-bulk select { display: block; height: 35px; border: 1px solid #cad8e4; background: white; font-size: 12px; font-weight: 500; color: var(--oq-ink); padding: 2px 8px; }
 .opsQueue .oq-facets select { margin: 4px 0 0; width: 100%; }
+.opsQueue .oq-views { display: block; padding: 14px 20px 16px; margin: 0; border: 0; border-block: 1px solid var(--oq-line); border-radius: 0; background: #f7fafc; box-shadow: none; }
+.opsQueue .oq-views-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.opsQueue .oq-views-heading h2 { margin: 0; color: var(--oq-ink); font-size: 15px; }
+.opsQueue .oq-views small { display: block; margin: 0; font-size: 11px; color: var(--oq-muted); }
+.opsQueue .oq-views ul { list-style: none; margin: 10px 0 0; padding: 0; max-height: 230px; overflow-y: auto; }
+.opsQueue .oq-views li { display: flex; align-items: center; gap: 4px; padding: 3px 0; border-bottom: 1px solid var(--oq-line); }
+.opsQueue .oq-views .oq-apply { flex: 1; min-width: 0; text-align: left; justify-content: flex-start; padding: 7px 6px; gap: 9px; }
+.opsQueue .oq-apply span { display: block; min-width: 0; }
+.opsQueue .oq-apply strong, .opsQueue .oq-apply small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opsQueue .oq-apply small { margin-top: 2px; font-weight: 400; }
+.opsQueue .oq-view-icon { height: 36px; width: 36px; padding: 0; color: var(--oq-muted); }
+.opsQueue .oq-view-editor { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 12px 0 0; padding: 0; }
+.opsQueue .oq-view-editor input { flex: 1 1 150px; min-width: 0; max-width: 340px; height: 38px; padding: 0 10px; margin: 0; border: 1px solid #c6d5df; background: white; color: var(--oq-ink); font-size: 13px; }
+.opsQueue .oq-view-editor b { overflow-wrap: anywhere; margin-right: auto; font-size: 13px; }
+.opsQueue .oq-view-editor button { min-height: 38px; padding: 0 12px; }
+.opsQueue .oq-view-editor .oq-save { color: white; background: var(--oq-blue); }
+.opsQueue .oq-view-editor .oq-save:hover { background: #064584; }
+.opsQueue .oq-view-editor .oq-danger { background: #fff0ea; color: #933b29; }
+.opsQueue .oq-views p { margin: 7px 0 0; font-size: 12px; }
+.opsQueue .oq-views .oq-view-error { color: #923622; }
+.opsQueue .oq-view-notice { color: #196449; }
 .opsQueue .oq-filter-summary, .opsQueue .oq-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 20px; }
 .opsQueue .oq-filter-summary { font-size: 12px; color: var(--oq-muted); }
 .opsQueue .oq-filter-summary button { min-height: 26px; padding: 3px 7px; background: #eff5fa; font-size: 11px; }
@@ -148,4 +169,7 @@
   .opsQueue .oq-scope button { font-size: 12px; }
   .opsQueue .oq-scope button span { font-size: 9px; padding: 1px 4px; }
   .opsQueue .oq-bulk, .opsQueue .oq-filter-summary { padding-inline: 13px; }
+  .opsQueue .oq-views { padding-inline: 14px; }
+  .opsQueue .oq-toolbar { gap: 6px; }
+  .opsQueue .oq-toolbar .oq-filter-toggle { padding-inline: 8px; font-size: 12px; }
 }

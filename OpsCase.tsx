@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Banknote, Check, Clock3, Flag, Landmark, LockKeyhole, MessageCircle, ReceiptText, Send, Store, UserRound } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Banknote, Check, ChevronDown, Clock3, Flag, Landmark, LockKeyhole, MessageCircle, MessageSquareText, ReceiptText, Send, Store, UserRound } from "lucide-react";
 import "./OpsCase.css";
 
 type Ticket = {
@@ -24,6 +24,55 @@ const currency = new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR
 const timestamp = new Intl.DateTimeFormat("en-IN", {timeZone:"Asia/Kolkata", day:"numeric", month:"short", hour:"numeric", minute:"2-digit", hour12:true});
 const at = (value: number) => Number.isFinite(value) ? timestamp.format(value) + " IST" : "Unavailable";
 const isInternal = (m: Conversation) => m.internal || m.visibility === "internal" || m.sender === "internal";
+const replyLimit = 1200;
+const replyTemplates = {
+  received: {
+    label: "Acknowledge ticket",
+    en: "We’ve received your message. We’ll check the details and reply here.",
+    hi: "आपका संदेश मिल गया है। हम जानकारी जाँचकर इसी टिकट पर जवाब देंगे।",
+    mr: "तुमचा संदेश मिळाला आहे. आम्ही तपशील तपासून याच तिकिटावर उत्तर देऊ."
+  },
+  payment: {
+    label: "Request payment details",
+    en: "Please share the payment date and amount so we can find the transaction.",
+    hi: "कृपया भुगतान की तारीख और रकम बताएँ, ताकि हम लेनदेन ढूँढ सकें।",
+    mr: "कृपया पैशांचा व्यवहार कोणत्या दिवशी झाला आणि रक्कम किती होती ते कळवा. त्यावरून आम्हाला व्यवहार शोधता येईल."
+  },
+  settlement: {
+    label: "Check a deposit",
+    en: "Please open your settlement details and tell us the amount you expected and the amount you received.",
+    hi: "कृपया सेटलमेंट का विवरण खोलकर बताएँ कि कितनी रकम मिलनी थी और कितनी मिली।",
+    mr: "कृपया सेटलमेंटचे तपशील उघडून किती रक्कम मिळणे अपेक्षित होते आणि प्रत्यक्षात किती मिळाली ते कळवा."
+  }
+};
+
+function ReplyTemplates({draft, disabled, onInsert}: {draft:string; disabled:boolean; onInsert:(draft:string)=>void}) {
+  const [language, setLanguage] = useState<"en" | "hi" | "mr">("en");
+  const [purpose, setPurpose] = useState<keyof typeof replyTemplates>("received");
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const example = replyTemplates[purpose][language];
+  const combined = draft.trim() ? draft + "\n\n" + example : example;
+  const tooLong = combined.length > replyLimit;
+  return <details className="oc-templates" ref={disclosure}>
+    <summary><MessageSquareText size={15} aria-hidden="true"/> Reply templates <ChevronDown size={14} aria-hidden="true"/></summary>
+    <div className="oc-template-panel">
+      <div className="oc-template-fields">
+        <label>Template language<select value={language} disabled={disabled} onChange={e=>setLanguage(e.target.value as typeof language)}>
+          <option value="en" lang="en">English</option><option value="hi" lang="hi">हिन्दी</option><option value="mr" lang="mr">मराठी</option>
+        </select></label>
+        <label>Reply purpose<select value={purpose} disabled={disabled} onChange={e=>setPurpose(e.target.value as typeof purpose)}>
+          {Object.entries(replyTemplates).map(([id, template])=><option key={id} value={id}>{template.label}</option>)}
+        </select></label>
+      </div>
+      <p className="oc-template-preview" lang={language}>{example}</p>
+      {tooLong && <p role="status">Shorten your draft to fit this template within {replyLimit.toLocaleString("en-IN")} characters.</p>}
+      <button type="button" className="oc-soft" disabled={disabled || tooLong} onClick={()=>{
+        if (disclosure.current) disclosure.current.open = false;
+        onInsert(combined);
+      }}>{draft.trim() ? "Append to reply" : "Insert template"}</button>
+    </div>
+  </details>;
+}
 
 export default function OpsCase({db, ticket, change}:Props) {
   if (!ticket) return <div className="oc-root"><section className="oc-card"><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo records.</p></section></div>;
@@ -34,6 +83,7 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
   const [owner, setOwner] = useState(ticket.assignedTo || "");
   const [messageMode, setMessageMode] = useState<"reply"|"note">("reply");
   const [drafts, setDrafts] = useState({reply:"", note:""});
+  const composer = useRef<HTMLTextAreaElement>(null);
   const [task, setTask] = useState<{type:CaseAction; snapshot:Ticket} | null>(null);
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
@@ -109,8 +159,12 @@ function CaseDetail({db, ticket, change}: Props & {ticket:Ticket}) {
             e.preventDefault(); const body = drafts[messageMode].trim(); if (!body) return;
             if (await update(ticket,ticket.status,body,{},messageMode === "note",true)) setDrafts(prev=>({...prev,[messageMode]:""}));
           }}>
-            <div className="oc-switch"><button type="button" aria-pressed={messageMode === "reply"} onClick={()=>setMessageMode("reply")}><MessageCircle size={14}/>Reply</button><button type="button" aria-pressed={messageMode === "note"} onClick={()=>setMessageMode("note")}><LockKeyhole size={14}/>Internal note</button></div>
-            <label>{messageMode === "note" ? "Note to team" : "Message to merchant"}<textarea required rows={3} maxLength={1200} value={drafts[messageMode]} onChange={e=>setDrafts({...drafts,[messageMode]:e.target.value})}/></label>
+            <div className="oc-switch"><button type="button" disabled={pending} aria-pressed={messageMode === "reply"} onClick={()=>setMessageMode("reply")}><MessageCircle size={14}/>Reply</button><button type="button" disabled={pending} aria-pressed={messageMode === "note"} onClick={()=>setMessageMode("note")}><LockKeyhole size={14}/>Internal note</button></div>
+            {messageMode === "reply" && <ReplyTemplates draft={drafts.reply} disabled={pending} onInsert={reply=>{
+              setDrafts(prev=>({...prev, reply}));
+              composer.current?.focus();
+            }}/>}
+            <label>{messageMode === "note" ? "Note to team" : "Message to merchant"}<textarea required ref={composer} readOnly={pending} rows={3} maxLength={replyLimit} value={drafts[messageMode]} onChange={e=>setDrafts({...drafts,[messageMode]:e.target.value})}/></label>
             <button className="oc-primary" disabled={pending || !drafts[messageMode].trim()}><Send size={14}/>{messageMode === "note" ? "Add note" : "Send reply"}</button>
           </form>}
         </section>
