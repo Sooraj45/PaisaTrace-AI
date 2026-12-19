@@ -48,7 +48,7 @@ const statusText=()=>joined?'Phone joined':'Waiting for phone'
 const closeButton=()=>btn('Done','modal.close()','primary full')
 window.pairing={
  active:!!token,
- android:navigator.userAgent.includes('PaisaTraceMerchant/'),
+ android:supportsApk&&navigator.userAgent.includes('PaisaTraceMerchant/'),
  join(){
   pop('Pair with Operations','<p>On the laptop, choose Pair phone and start a session. Scan its QR with your camera, or paste the private merchant link here.</p><form id="joinForm"><label>Merchant link<input type="url" required autocomplete="off" id="merchantLink"></label><p id="joinError" class="danger"></p><button class="primary full">Join session</button></form>')
   document.getElementById('joinForm').onsubmit=e=>{
@@ -64,12 +64,13 @@ window.pairing={
  status:()=>ops?'<span data-pair-status>'+statusText()+'</span>':'Live session',
  async open(){
   if(!ops){
-   const link=!pairing.android&&/Android/i.test(navigator.userAgent)?'<label>Merchant link for the Android app<input readonly onclick="this.select()" value="'+location.origin+'/merchant#pair='+token+'"></label><br>':''
+   const link=supportsApk&&!pairing.android&&/Android/i.test(navigator.userAgent)?'<label>Merchant link for the Android app<input readonly onclick="this.select()" value="'+location.origin+'/merchant#pair='+token+'"></label><br>':''
    pop('Live session','<p>Case updates sync with Operations until '+time()+'. Use demo data only.</p>'+link+closeButton()+btn('Leave session','pairing.disconnect()','link full'))
    return
   }
   if(!token){
-   pop('Pair your phone','<p>Start a fresh, one-hour demo with Operations on this laptop and Merchant on your phone. Your existing browser cases stay separate.</p><p>Use simulated data only.</p><p><a href="/PaisaTrace.apk" download>Download Android APK</a></p>'+btn('Start session','pairing.start(this)','primary full'))
+   const instructions=supportsApk?'<a href="/PaisaTrace.apk" download>Download Android APK</a>':'Scan the QR code with your phone camera and open the link in your browser.'
+   pop('Pair your phone','<p>Start a fresh, one-hour demo with Operations on this laptop and Merchant on your phone. Your existing browser cases stay separate.</p><p>Use simulated data only.</p><p>'+instructions+'</p>'+btn('Start session','pairing.start(this)','primary full'))
    return
   }
   pop('Pair your phone','<p id="loadingInvite">Preparing QR code…</p>')
@@ -81,7 +82,7 @@ window.pairing={
    pop('Pair your phone',
     '<div style="text-align:center">'+pill('<i class=dot></i>'+pairing.status())+
     '<img style="display:block;margin:auto;width:min(100%,280px)" alt="Scan to open Merchant" src="'+result.qr+'">'+
-    'Scan with your Android camera or Google Lens to open PaisaTrace or Chrome.'+
+    (supportsApk?'Scan with your Android camera or Google Lens to open PaisaTrace or Chrome.':'Scan with your phone camera to open Merchant in your browser.')+
     '<p><small>Keep this QR private. Demo expires at '+time()+'.</small></p></div>'+
     '<label hidden id="manualInvite">Merchant link<input readonly value="'+esc(result.url)+'"></label>'+
     btn('Copy merchant link','pairing.copy(this)','blue full')+'<br><br>'+closeButton()+
