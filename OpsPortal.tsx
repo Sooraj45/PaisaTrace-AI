@@ -1,16 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, LayoutDashboard, LogOut, Menu, MessagesSquare, Search, Store, TicketCheck, UsersRound, X } from "lucide-react";
+import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, LayoutDashboard, LogOut, Menu, MessagesSquare, ReceiptIndianRupee, Search, Store, TicketCheck, UsersRound, X } from "lucide-react";
 import logo from "./logo.png";
 import { Pilot, seedPilot } from "./pilot";
 import OpsOverview from "./OpsOverview";
 import OpsQueue, { type OpsQueueScope } from "./OpsQueue";
 import OpsCase from "./OpsCase";
+import OpsRefunds from "./OpsRefunds";
 import "./OpsPortal.css";
 
 const sections = [
   {id: "", label: "Overview", title: "Operations overview", icon: LayoutDashboard},
   {id: "queue", label: "Ticket queue", title: "Ticket queue", icon: ClipboardList},
+  {id: "refunds", label: "Refund register", title: "Refund register", icon: ReceiptIndianRupee},
   {id: "pilot", label: "Pilot results", title: "Pilot results", icon: ChartNoAxesCombined},
   {id: "team", label: "Team", title: "Team workload", icon: UsersRound},
   {id: "activity", label: "Activity log", title: "Activity log", icon: Activity},
@@ -115,9 +117,9 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
   const sectionInfo = sections.find(x=>x.id===section);
   const selectedTicket = db.tickets.find((x:any)=>x.id===(ticketId||section));
   const isCase = !sectionInfo || Boolean(ticketId);
-  const activeSection = isCase ? "queue" : section;
   const title = isCase ? "Ticket details" : sectionInfo?.title;
   const previousView = sections.find(v => location.state?.from === (v.id ? "/ops/"+v.id : "/ops"));
+  const activeSection = isCase ? (previousView?.id === "refunds" ? "refunds" : "queue") : section;
   const navigate = (view:string) => {setMenu(false);go(view);};
   const openQueue = (next:OpsQueueScope="all",agent="")=>{setAgentFilter(agent);setScope(next);navigate("ops/queue");};
   const openTicket = (id:string)=>navigate("ops/"+id);
@@ -151,9 +153,10 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
         </div>
         {judgeMode && tourGuide}
         {syncNotice}
-        {(section==="queue" || isCase) && <div hidden={isCase}><OpsQueue key={agentFilter} db={db} write={write} change={change} scope={scope} onScope={setScope} openTicket={openTicket} initialAgent={agentFilter}/></div>}
+        {activeSection==="queue" && <div hidden={isCase}><OpsQueue key={agentFilter} db={db} write={write} change={change} scope={scope} onScope={setScope} openTicket={openTicket} initialAgent={agentFilter}/></div>}
+        {activeSection==="refunds" && <div hidden={isCase}><OpsRefunds db={db} openTicket={openTicket} loading={inboxLoading}/></div>}
         {isCase ? (selectedTicket ? <OpsCase key={selectedTicket.id} db={db} ticket={selectedTicket} change={change}/> : inboxLoading && (ticketId || section).startsWith("TKT-L-") ? null : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo workspace.</p><button className="op-secondary" onClick={()=>openQueue()}>Open ticket queue</button></div>)
-        : section === "queue" ? null
+        : section === "queue" || section === "refunds" ? null
         : section === "pilot" ? <div className="ops-pilot-wrap"><Pilot pilot={db.pilot||seedPilot()} write={write}/>{!judgeMode && <a className="op-secondary ops-tour-link" href="?judge#/paymentmix">Start judge walkthrough <ArrowRight size={16}/></a>}</div>
         : section === "activity" ? <Audit rows={db.audit}/>
         : section === "team" ? <Team db={db} showAgent={(n:string)=>openQueue("all",n)}/>

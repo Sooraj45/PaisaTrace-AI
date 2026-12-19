@@ -3389,7 +3389,7 @@ function App() {
       {p === "ops" ? (
         <OpsPortal db={db} path={path} go={go} auth={auth} onLogin={() => login(true)}
           onLogout={() => {login(false); go("ops");}} write={write} change={change}
-          judgeMode={judgeMode} tourGuide={tourGuide} syncNotice={syncNotice} inboxLoading={!!role && !shared.ready} />
+          judgeMode={judgeMode} tourGuide={tourGuide} syncNotice={syncNotice} inboxLoading={!!role && !shared.ready && !shared.error} />
       ) : (
         <div key={path} className="page">{tourGuide}{(p === "tickets" || (p === "settlements" && shared.error)) && syncNotice}{pages[p] || home}</div>
       )}
