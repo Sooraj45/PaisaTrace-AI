@@ -1,3 +1,4 @@
+import roster from "./ops-team.json" with {type:"json"};
 export const date = (d = 0) =>
   new Date(Date.now() + 19800000 + d * 86400000).toISOString().slice(0, 10);
 export const id = () => Date.now().toString(36);
@@ -108,11 +109,8 @@ export function seed(): any {
         userId: "M0",
       },
     ],
-    agents: ["Neha", "Amit", "Diya"].map((name, i) => ({
-      id: "A" + i,
-      name,
-      team: "Payments",
-    })),
+    teamRosterVersion: 1,
+    agents: roster.map((member,i)=>({id:"A"+i,...member})),
     tickets: list(25, (i: number) => ({
       id: "TKT-" + (24816 - i),
       merchantId: i < 3 ? "M0" : "M" + i,

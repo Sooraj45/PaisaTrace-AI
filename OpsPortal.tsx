@@ -1,6 +1,9 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Activity, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Search, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
+import roster from "./ops-team.json" with {type:"json"};
+import teamPhotos from "./team-portraits.jpg";
+import {ComparisonPhoto,type PhotoSnapshot} from "./PhotoSnapshot";
 import logo from "./saathi-logo.png";
 import { Pilot, seedPilot } from "./pilot";
 import OpsOverview from "./OpsOverview";
@@ -13,7 +16,7 @@ import "./OpsPortal.css";
 import {activitySummary,demoDirectoryStore,directoryKey} from "./shopActivity.mjs";
 
 const OpsClients = lazy(() => import("./OpsClients"));
-const StorePhoto = lazy(() => import("./StorePhoto"));
+
 
 const sections = [
   {id:"clients",label:"Client",title:"Client directory",icon:UsersRound},
@@ -26,7 +29,7 @@ const sections = [
   {id: "activity", label: "Activity log", title: "Activity log", icon: Activity},
 ];
 const open = (t: any) => t.status === "Received" || t.status === "Checking";
-const demoAgents = ["Neha", "Amit", "Diya", "Supervisor"];
+const demoAgents = [...roster.map(member=>member.name), "Supervisor"];
 const demoAgentKey = "saathi-ops-demo-agent";
 function sessionAgent() {
   try {
@@ -88,35 +91,20 @@ function OpsLogin({db, onLogin, onMerchant}: any) {
 function Team({db, showAgent}: any) {
   const names: string[] = [...new Set<string>([...db.agents.map((a:any)=>a.name), ...db.tickets.map((v:any)=>v.assignedTo || "Unassigned")])];
   return <div className="ops-team-list">{names.map((name,i)=>{
+    const portrait = roster.findIndex(member=>member.name===name);
     const assigned = db.tickets.filter((x:any)=>(x.assignedTo || "Unassigned")===name);
     const active = assigned.filter(open);
     const late = active.filter((x:any)=>x.slaDueAt<Date.now());
     return <div className="ops-team-card" key={name}>
-      <div className="ops-team-title"><span className={"op-avatar tone-"+i%3}>{initials(name)}</span><div><h2>{name}</h2><small>{db.agents.find((x:any)=>x.name===name)?.team || "Ticket queue"}</small></div></div>
+      <div className="ops-team-title">{portrait>=0 ? <span role="img" aria-label={name+" demo portrait"} className="ops-agent-photo" style={{backgroundImage:"url("+teamPhotos+")",backgroundPosition:(portrait%3*50)+"% "+Math.floor(portrait/3)*100+"%"}}/> : <span className={"op-avatar tone-"+i%3}>{initials(name)}</span>}<div><h2>{name}</h2><small>{db.agents.find((x:any)=>x.name===name)?.team || "Ticket queue"}</small></div></div>
       <div className="ops-team-nums"><div><b>{active.length}</b><small>Open tickets</small></div><div><b>{late.length}</b><small>Overdue</small></div></div>
       <button className="op-textlink" onClick={()=>showAgent(name)}>View assigned tickets <ArrowRight size={14}/></button>
     </div>;
   })}</div>;
 }
 
-type PhotoSnapshot =
-  | {kind:"photo";src:string}
-  | {kind:"demo";shop:string;products:string[]}
-  | {kind:"none"};
 type PhotoComparison = {before:PhotoSnapshot;after:PhotoSnapshot};
 type PhotoEvent = {id:string;action:string;user:string;shop:string;city:string;time:string;source:string;hasComparison:boolean};
-
-function ComparisonPhoto({side,snapshot}:{side:"before"|"after";snapshot:PhotoSnapshot}) {
-  const before=side==="before";
-  return <div data-side={side} className="ops-comparison-side">
-    <h3>{before?"Before":"After"}</h3>
-    {snapshot.kind==="photo" && <figure><img src={snapshot.src} alt={before?"Previous store photo":"New store photo"}/><figcaption>Store photo</figcaption></figure>}
-    {snapshot.kind==="demo" && <Suspense fallback={<p role="status">Loading demo photo…</p>}>
-      <StorePhoto shop={snapshot.shop} products={snapshot.products}/>
-    </Suspense>}
-    {snapshot.kind==="none" && <p className="ops-photo-missing">{before?"No previous photo":"No photo saved"}</p>}
-  </div>;
-}
 
 function PhotoEventRow({event,live}:{event:PhotoEvent;live:boolean}) {
   const [open,setOpen]=useState(false);

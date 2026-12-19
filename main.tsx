@@ -175,6 +175,13 @@ function read() {
       !saved.credit.length
     )
       throw Error("Incomplete save");
+    if (!saved.teamRosterVersion) {
+      const existing = new Set(saved.agents.map((a:any)=>a.name));
+      for (const member of fresh.agents.slice(3)) {
+        if (!existing.has(member.name)) saved.agents.push({...member,id:"ops-"+member.name.toLowerCase()});
+      }
+      saved.teamRosterVersion = fresh.teamRosterVersion;
+    }
     return { ...fresh, ...saved };
   } catch {
     store.setItem(key + "-recovery", raw);

@@ -157,3 +157,4 @@ main.ops-app {
   .ops-mine-meta {max-width:95px;text-align:right}.ops-mine-row>svg{display:none}
 }
 @media(max-width:380px){.ops-top .ops-crumb {display:none}}
+.ops-team-title .ops-agent-photo {display:block;flex:none;width:54px;height:54px;background-size:300% 200%;background-repeat:no-repeat;border-radius:50%;box-shadow:0 0 0 1px #dce7ef}

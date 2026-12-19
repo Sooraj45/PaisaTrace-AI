@@ -4,12 +4,13 @@ import "leaflet/dist/leaflet.css";
 import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Store,LocateFixed,UsersRound,QrCode,Speaker,Camera,UserRound} from "lucide-react";
 import directory from "./client-directory.json";
 import portraits from "./client-portraits.jpg";
+import ShopPhotoHistory from "./ShopPhotoHistory";
 import StorePhoto from "./StorePhoto";
 import "./OpsClients.css";
 import ShopProducts,{Scanner,type Equipment} from "./ShopProducts";
 import {demoDirectoryStore,directoryKey as localKey,recordShopActivity} from "./shopActivity.mjs";
 
-type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;storePhoto?:string;activity?:ReturnType<typeof recordShopActivity>;version:number} & Equipment;
+type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;storePhoto?:string;storePhotoDemo?:{kind:"demo";shop:string;products:string[]};activity?:ReturnType<typeof recordShopActivity>;version:number} & Equipment;
 type Draft=Omit<Client,"lat"|"lng"> & {lat:string;lng:string};
 const centres=directory.cities as Record<string,number[]>;
 const directoryStore = demoDirectoryStore();
@@ -157,7 +158,7 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
       if(live){if((record.upiSticker || record.soundBoxPhoto) && !supportsProductCapture)throw Error("Equipment storage is unavailable. Refresh the directory and retry with this form open.");
         const r=await fetch("/api/clients",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...record,agent})});
         const result=await r.json();if(!r.ok){if(r.status===409)refresh(v=>v+1);throw Error(result.error||"Could not save this record.");}record=result.customer;}
-      else{const all=localClients(),old=all.find(c=>c.id===record.id);if((old?.version??0)!==record.version)throw Error("This record changed. Reopen it to continue.");record.version++;record.activity=recordShopActivity(old,record,agent);directoryStore.setItem(localKey,JSON.stringify([...all.filter(c=>c.id!==record.id),record]));}
+      else{const all=localClients(),old=all.find(c=>c.id===record.id);if((old?.version??0)!==record.version)throw Error("This record changed. Reopen it to continue.");record.version++;if(record.storePhoto)delete record.storePhotoDemo;record.activity=recordShopActivity(old,record,agent);directoryStore.setItem(localKey,JSON.stringify([...all.filter(c=>c.id!==record.id),record]));}
       setClients(all=>[...all.filter(c=>c.id!==record.id),record]);setCity(record.city);select(record.id);setDraft(null);setSaved("Customer saved");refresh(v=>v+1);
     }catch(e){setError(e instanceof Error?e.message:"Could not save the customer.");}finally{setBusy(false);}}
   return <section className="cl-page" aria-label="Customer directory">
@@ -193,7 +194,7 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
       <div className="cl-fields"><label>Upload store photo<input type="file" accept="image/*" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setBusy(true);
         try{field("storePhoto",await readPhoto(file,true));setError("");}catch(error){setError(error instanceof Error?error.message:"Could not read the store photo.");}finally{setBusy(false);}}}/></label></div>
       {draft.storePhoto&&<figure className="cl-store-preview"><img src={draft.storePhoto} alt="Selected store photo"/><figcaption>Store photo <button type="button" className="op-secondary" onClick={()=>field("storePhoto","")}>Remove store photo</button></figcaption></figure>}
-      {!draft.storePhoto&&<StorePhoto shop={draft.shop} products={draft.products}/>}
+      {!draft.storePhoto&&<StorePhoto shop={draft.storePhotoDemo?.shop ?? draft.shop} products={draft.storePhotoDemo?.products ?? draft.products}/>}
       </section>
       <section className="cl-panel cl-form-section cl-form-products" aria-labelledby="cl-products-heading">
       <h3 id="cl-products-heading"><QrCode size={18} aria-hidden="true"/>Assigned products</h3><div className="cl-checks">{directory.products.map(p=><label key={p}><input type="checkbox" disabled={p==="UPI Sticker"} checked={draft.products.includes(p)} onChange={e=>{
@@ -229,8 +230,9 @@ export default function OpsClients({live,agent}:{live:boolean;agent?:string}){
       <div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
       <div className="cl-detail">{current&&<article className="cl-panel cl-shop-card"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
       <p className="cl-address"><MapPin size={15}/> {current.address}, {current.city}</p>
-      <div className="cl-main-photo"><StorePhoto shop={current.shop} photo={current.storePhoto} products={current.products}/>
+      <div className="cl-main-photo"><StorePhoto shop={(current.storePhoto ? current.shop : current.storePhotoDemo?.shop) ?? current.shop} photo={current.storePhoto} products={current.storePhotoDemo?.products ?? current.products}/>
       <button type="button" className="op-secondary" onClick={()=>{start(current);setEquipmentCamera("store");}}><Camera size={15}/>{current.storePhoto?"Retake main photo":"Replace demo photo"}</button></div>
+      <ShopPhotoHistory key={current.id} customer={current} live={live} agent={agent||"Operations"} onRestored={updated=>{setClients(all=>all.map(c=>c.id===updated.id?updated:c));refresh(v=>v+1);}} onRefresh={()=>refresh(v=>v+1)}/>
       <ShopProducts key={current.id} upiSticker={current.upiSticker} soundBoxPhoto={current.soundBoxPhoto}/>
       </article>}
       <article className="cl-panel cl-map-card"><h2>Shop locations <span>{city}</span></h2><ShopMap rows={rows} city={city} active={current?.id} editing={false} point={null} pick={pick} select={select}/>
