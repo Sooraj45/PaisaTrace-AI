@@ -4,18 +4,17 @@ Paytm Build for India, Mumbai. Payments track. Independent merchant settlement p
 ## Start
 Use Node 22 or newer, npm and curl. From this directory run npm ci, then node setup.mjs, then node server.mjs. On Windows double-click Start.cmd. Setup downloads the pinned quantized Xenova/paraphrase-multilingual-MiniLM-L12-v2 model from Hugging Face (about 136 MB). Once installed it runs locally without a cloud API key.
 
-- Live demo http://127.0.0.1:4189/
-- Merchant portal http://127.0.0.1:4189/merchant
+- Merchant portal http://127.0.0.1:4189/ or http://127.0.0.1:4189/merchant
 - Operations portal http://127.0.0.1:4189/operations
 
 ## Demo
-Use Live demo to see both views together, or open Merchant and Operations in separate windows on one laptop. Ask “Mere ₹600 kaha gaye?” and open Money journey. Report the ₹250 gap. In Operations open the case and use Draft with AI. Save as in review. In Overview choose Match challenge and try duplicate credits. Review the case and check the bank evidence. Keep in review. Switch the challenge to the first scenario, review and confirm the unique match. Check Cases on the merchant portal and return Home. ₹350 remains scheduled. Reset from Operations between demos.
+Open Merchant and Operations in separate tabs or windows on one laptop. Ask “Mere ₹600 kaha gaye?” and open Money journey. Report the ₹250 gap. In Operations open the case and use Draft with AI. Save as in review. In Overview choose Match challenge and try duplicate credits. Review the case and check the bank evidence. Keep in review. Switch the challenge to the first scenario, review and confirm the unique match. Check Cases on the merchant portal and return Home. ₹350 remains scheduled. Reset from Operations between demos.
 
 ### Check the AI answer after resolution
 Before resetting the demo, open Ask PaisaTrace AI again. The suggested question and input hint should now show ₹350. Try the suggestion, then type “Mere ₹600 kaha gaye?” again. Both answers should explain that ₹250 was credited and ₹350 is scheduled for 21 Dec. “Show proof P105” should return UTR 682104. After a demo reset, the suggested amount should return to ₹600.
 
 ## Hosted demo on Vercel
-Open [Live demo](https://paisatrace-ai.vercel.app/) for both panels, or use [Merchant](https://paisatrace-ai.vercel.app/merchant) and [Operations](https://paisatrace-ai.vercel.app/operations) in two tabs in the same browser profile. Case updates and resets use local storage for that browser and site. Separate browsers, devices and the local Node app have separate ledgers. Questions and notes submitted for AI drafting go to the hosted MiniLM function. Use synthetic data only.
+The [homepage](https://paisatrace-ai.vercel.app/) opens the merchant portal. Open [Merchant](https://paisatrace-ai.vercel.app/merchant) and [Operations](https://paisatrace-ai.vercel.app/operations) in two tabs in the same browser profile. Case updates and resets use local storage for that browser and site. Separate browsers, devices and the local Node app have separate ledgers. Questions and notes submitted for AI drafting go to the hosted MiniLM function. Use synthetic data only.
 
 Run `vercel --prod` from this directory with the Vercel CLI linked to the paisatrace-ai project. The build downloads the pinned model for the function and generates the hosted client in dist/. The local state file and local HTTP server stay off Vercel.
 
