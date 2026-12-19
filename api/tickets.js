@@ -59,6 +59,27 @@ function snapshot(ledger, role, owner) {
 function addMessage(ledger, ticket, sender, text, internal = false) {
   ledger.messages.push({ id: randomUUID(), ticketId: ticket.id, createdAt: ticket.updatedAt, sender, internal, text });
 }
+function backupIsDue(ticket, now) {
+  const handoff = ticket.handoff;
+  return active(ticket.status) && handoff?.state === "pending" && ticket.assignedTo === handoff.toAgent &&
+    agents.includes(handoff.backupAgent) && handoff.backupAgent !== handoff.toAgent &&
+    handoff.backupAgent !== handoff.fromAgent && now >= acceptanceDeadline(ticket, handoff);
+}
+function activateBackup(ledger, ticket, processedBy, now) {
+  const previous = ticket.handoff;
+  ticket.assignedTo = previous.backupAgent;
+  ticket.updatedAt = Math.max(now, ticket.updatedAt + 1);
+  ticket.version++;
+  // A backup transfer is single-use. The new recipient gets a full window
+  // from the committed transfer, including when a scheduled check was late.
+  ticket.handoff = { id: randomUUID(), state: "pending", fromAgent: previous.fromAgent,
+    toAgent: ticket.assignedTo, createdAt: ticket.updatedAt, acceptDueAt: ticket.updatedAt + acceptanceWindow(ticket) };
+  ledger.messages.push({id: ticket.handoff.id, ticketId: ticket.id, createdAt: ticket.updatedAt,
+    internal: true, sender: "system", kind: "handoff_backup_activated", processedBy,
+    fromAgent: previous.fromAgent, previousHandoffId: previous.id, previousAgent: previous.toAgent,
+    toAgent: ticket.assignedTo, text: previous.toAgent + " missed the acceptance deadline. The ticket went automatically to " +
+      ticket.assignedTo + ", the backup selected by " + previous.fromAgent + "."});
+}
 function createTicket(ledger, body, owner) {
   check(body.demoSla === undefined || typeof body.demoSla === "boolean", "Check the demo deadline.");
   const merchant = string(body.merchant, "store name", 150);
@@ -91,12 +112,13 @@ function createTicket(ledger, body, owner) {
   addMessage(ledger, ticket, "system", "Received");
   return ticket.id;
 }
-function updateTicket(ledger, body, role, owner) {
+function updateTicket(ledger, body, role, owner, handoffId) {
   const ticket = ledger.tickets.find(t => t.id === body.ticketId && (role === "ops" || t.owner === owner));
   check(ticket, "Ticket unavailable.", 404);
   check(Number.isSafeInteger(body.expectedVersion) && body.expectedVersion > 0, "Check the ticket version.");
   if (body.expectedVersion > ticket.version) throw new RequestError(409, "Waiting for the latest ticket version.", "read_behind");
   const handoff = ticket.handoff;
+  if (backupIsDue(ticket, Date.now())) throw new RequestError(409, "The acceptance deadline has passed.", "backup_due");
   if (body.action === "acceptHandoff") {
     check(role === "ops", "This action requires the Operations portal.", 403);
     check(body.expectedVersion === ticket.version, "This ticket changed. Review the latest details and try again.", 409);
@@ -132,15 +154,19 @@ function updateTicket(ledger, body, role, owner) {
     }
     const next = body.assignedTo;
     check(agents.includes(next) && next !== ticket.assignedTo && next !== body.actor, "Choose a different receiving agent.");
+    const backup = body.backupAgent;
+    if (backup !== undefined) check(!redirect && agents.includes(backup) && backup !== next && backup !== body.actor,
+      "Choose a backup agent different from the sender and recipient.");
     const reason = string(body.reason, "handoff reason", 400);
     ticket.assignedTo = next;
     ticket.priority = "High";
     ticket.version++;
     ticket.updatedAt = Math.max(Date.now(), ticket.updatedAt + 1);
-    ticket.handoff = {id: randomUUID(), state: "pending", fromAgent: body.actor, toAgent: next, createdAt: ticket.updatedAt,
-      acceptDueAt: ticket.updatedAt + acceptanceWindow(ticket)};
+    ticket.handoff = {id: handoffId, state: "pending", fromAgent: body.actor, toAgent: next, createdAt: ticket.updatedAt,
+      acceptDueAt: ticket.updatedAt + acceptanceWindow(ticket), ...(backup ? {backupAgent:backup} : {})};
     ledger.messages.push({id: ticket.handoff.id, ticketId: ticket.id, createdAt: ticket.updatedAt,
       internal: true, sender: "support", kind: redirect ? "handoff_redirected" : "escalation", fromAgent: body.actor, toAgent: next, reason,
+      ...(backup ? {backupAgent:backup} : {}),
       ...(redirect ? {previousHandoffId: handoff.id, previousAgent: handoff.toAgent} : {}),
       text: redirect ? body.actor + " reassigned the unaccepted handoff from " + handoff.toAgent + " to " + next + ". " + reason
         : "Overdue escalation · " + body.actor + " → " + next + " · " + reason});
@@ -197,6 +223,20 @@ function updateTicket(ledger, body, role, owner) {
   return ticket.id;
 }
 
+async function commitLedger(ledger, etag) {
+  const content = JSON.stringify(ledger);
+  check(Buffer.byteLength(content) <= 3500000, "The shared demo store has reached its workspace limit.", 507);
+  try {
+    await put(ledgerPath, content, { access: "private", contentType: "application/json",
+      addRandomSuffix: false, allowOverwrite: !!etag, ...(etag ? { ifMatch: etag } : {}) });
+    return true;
+  } catch (error) {
+    // Both first creation and subsequent replacements can race with a peer.
+    if (error instanceof BlobPreconditionFailedError || (!etag && /already exists|allowOverwrite|overwrite existing/i.test(error.message))) return false;
+    throw error;
+  }
+}
+
 async function serve(req) {
   const method = req.method;
   check(["GET","POST","PATCH"].includes(method), "Unsupported method.", 405);
@@ -216,31 +256,43 @@ async function serve(req) {
   if (method === "POST") check(role === "merchant" && body.action === "create", "Only merchants can raise tickets.", 403);
   if (method !== "GET") check(typeof body.requestId === "string" && uuidPattern.test(body.requestId), "Request identifier required.");
   if (role === "ops" && body.actor !== undefined) check(agents.includes(body.actor), "Choose a current demo agent.");
+  const handoffId = body.action === "escalate" || body.action === "redirectHandoff" ? randomUUID() : undefined;
   for (let attempt = 0; attempt < 6; attempt++) {
     if (attempt) await new Promise(resolve => setTimeout(resolve, 80 * 2 ** (attempt - 1) + Math.random() * 50));
-    const {ledger, etag} = await readLedger(method !== "GET");
+    let {ledger, etag} = await readLedger(method !== "GET");
+    // Reads leave time for the queue worker, then catch up after missed delivery.
+    // A mutation always uses the actual deadline before checking its version.
+    const grace = method === "GET" ? 30000 : 0;
+    if (method === "GET" && ledger.tickets.some(ticket => backupIsDue(ticket, Date.now() - grace))) {
+      ({ledger, etag} = await readLedger(true));
+    }
+    const now = Date.now();
+    const due = method !== "GET" || etag ? ledger.tickets.filter(ticket => backupIsDue(ticket, now - grace)) : [];
+    if (due.length) {
+      for (const ticket of due) activateBackup(ledger, ticket, "request", now);
+      if (!await commitLedger(ledger, etag)) continue;
+      // The transition must persist even when a stale mutation is subsequently
+      // rejected. Re-read its new revision before applying a user change.
+      if (method !== "GET") continue;
+    }
     if (method === "GET") return snapshot(ledger, role, owner);
     const receiptKey = (role === "merchant" ? owner : body.actor ? "ops:" + body.actor : "ops") + ":" + body.requestId;
     if (ledger.receipts[receiptKey]) return { ...snapshot(ledger, role, owner), ticketId: ledger.receipts[receiptKey] };
     let ticketId;
     try {
-      ticketId = method === "POST" ? createTicket(ledger, body, owner) : updateTicket(ledger, body, role, owner);
+      ticketId = method === "POST" ? createTicket(ledger, body, owner) : updateTicket(ledger, body, role, owner, handoffId);
     } catch (error) {
-      if (error.code === "read_behind" && attempt < 5) continue;
+      if ((error.code === "read_behind" || error.code === "backup_due") && attempt < 5) continue;
       throw error;
     }
     ledger.receipts[receiptKey] = ticketId;
-    const content = JSON.stringify(ledger);
-    check(Buffer.byteLength(content) <= 3500000, "The shared demo store has reached its workspace limit.", 507);
-    try {
-      await put(ledgerPath, content, { access: "private", contentType: "application/json",
-        addRandomSuffix: false, allowOverwrite: !!etag, ...(etag ? { ifMatch: etag } : {}) });
-      return { ...snapshot(ledger, role, owner), ticketId };
-    } catch (error) {
-      // Two first writers can race to create the ledger, just as two later
-      // writers can race to replace it. Re-read before retrying either case.
-      if (!(error instanceof BlobPreconditionFailedError) && !(!etag && /already exists|allowOverwrite|overwrite existing/i.test(error.message))) throw error;
+    if (body.action === "escalate" && body.backupAgent) {
+      const handoff = ledger.tickets.find(ticket => ticket.id === ticketId).handoff;
+      // Schedule before persisting: never confirm a handoff with no deadline
+      // job. An orphaned delivery is harmless because the worker matches IDs.
+      await require("../backup-queue.cjs").scheduleBackup(ticketId, handoff);
     }
+    if (await commitLedger(ledger, etag)) return { ...snapshot(ledger, role, owner), ticketId };
   }
   throw new RequestError(409, "The queue changed. Refresh and try again.", "queue_changed");
 }
@@ -255,4 +307,19 @@ module.exports = async function handler(req, res) {
     console.error("Saathi private ticket store unavailable", error.name);
     return res.status(503).json({ error: "The shared ticket service is unavailable. Please try again." });
   }
+};
+
+// Called by the queue consumer even when all demo sessions are closed.
+module.exports.processBackupDeadline = async function processBackupDeadline(ticketId, handoffId) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const {ledger, etag} = await readLedger(true);
+    const ticket = ledger.tickets.find(t => t.id === ticketId);
+    if (!ticket || !active(ticket.status) || ticket.handoff?.id !== handoffId ||
+        ticket.handoff.state !== "pending" || !ticket.handoff.backupAgent) return;
+    const now = Date.now();
+    if (!backupIsDue(ticket, now)) throw new Error("Backup handoff is not due");
+    activateBackup(ledger, ticket, "scheduler", now);
+    if (await commitLedger(ledger, etag)) return;
+  }
+  throw new Error("Shared ticket changed during backup processing");
 };
