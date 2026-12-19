@@ -25,3 +25,11 @@
 .cl-scanner header button {display:grid;place-items:center;width:38px;height:38px;border:0;border-radius:9px;background:#edf3f7;color:#183950}
 .cl-scanner video:not([hidden]) {display:block;width:100%;max-height:40vh;object-fit:contain;border-radius:10px;background:#102235}
 .cl-scanner p {font-size:14px;overflow-wrap:anywhere}
+.cl-registration-equipment {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px;margin:12px 0 20px}
+.cl-registration-equipment>div {display:grid;align-content:start;justify-items:start;gap:8px;border:1px solid #dce6ee;border-radius:12px;padding:12px}
+.cl-registration-equipment img,.cl-capture-preview {display:block;max-width:100%;max-height:200px;object-fit:contain;border-radius:8px}
+.cl-registration-equipment img {height:72px}
+.cl-payee {overflow-wrap:anywhere;font-size:13px;color:#175473}
+.cl-registration-equipment .cl-clear {background:transparent;border:0;padding:4px 0;color:#526d7f;text-decoration:underline}
+.cl-scanner .op-primary {margin:0 8px 6px 0}
+.cl-product-square img[alt="Registered sound box"],.cl-product-square img[alt="Scanned UPI sticker"] {object-fit:contain}

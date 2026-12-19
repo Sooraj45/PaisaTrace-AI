@@ -6,9 +6,9 @@ import directory from "./client-directory.json";
 import portraits from "./client-portraits.jpg";
 import storefronts from "./demo-storefronts.json";
 import "./OpsClients.css";
-import ShopProducts from "./ShopProducts";
+import ShopProducts,{Scanner,type Equipment} from "./ShopProducts";
 
-type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;storePhoto?:string;version:number};
+type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;storePhoto?:string;version:number} & Equipment;
 type Draft=Omit<Client,"lat"|"lng"> & {lat:string;lng:string};
 const centres=directory.cities as Record<string,number[]>;
 const localKey="saathi-demo-client-directory-v1";
@@ -108,6 +108,8 @@ async function readPhoto(file:File,storefront=false){
 export default function OpsClients({live}:{live:boolean}){
   const [clients,setClients]=useState<Client[]>([]),[city,setCity]=useState("Mumbai"),[selected,select]=useState("");
   const [supportsStorePhoto,setSupportsStorePhoto]=useState(!live);
+  const [supportsProductCapture,setSupportsProductCapture]=useState(!live);
+  const [equipmentCamera,setEquipmentCamera]=useState<"sticker"|"box"|null>(null);
   const requestId=useRef(0);
   const [locating,setLocating]=useState(false),[locationMessage,setLocationMessage]=useState("");
   const [gpsFix,setGpsFix]=useState(0),[gpsCity,setGpsCity]=useState("");
@@ -118,7 +120,7 @@ export default function OpsClients({live}:{live:boolean}){
   useEffect(()=>{
     let active=true;const ctrl=new AbortController();
     async function load(){try{let records:Client[];
-      if(live){const r=await fetch("/api/clients",{signal:ctrl.signal,cache:"no-store"});if(!r.ok)throw Error();const data=await r.json();records=data.customers;if(active)setSupportsStorePhoto(data.supportsStorePhoto===true);}
+      if(live){const r=await fetch("/api/clients",{signal:ctrl.signal,cache:"no-store"});if(!r.ok)throw Error();const data=await r.json();records=data.customers;if(active){setSupportsStorePhoto(data.supportsStorePhoto===true);setSupportsProductCapture(data.supportsProductCapture===true);}}
       else records=localClients();
       if(active){setClients(records);setLoading(false);}
     }catch{if(active){setError("Could not load the customer directory.");setLoading(false);}}}
@@ -157,7 +159,8 @@ export default function OpsClients({live}:{live:boolean}){
   function confirmCity(value:string){setGpsCity(value);if(value)field("city",value);}
   async function save(e:React.FormEvent){e.preventDefault();if(!draft||busy||locating)return;if(live && draft.storePhoto && !supportsStorePhoto){setError("This service is awaiting the store photo update. Your form is still open.");return;}if(gpsFix && !gpsCity){setError("Confirm the registered city for this pin.");return;}const p=coords(draft.lat,draft.lng);if(!p){setError("Select a shop pin or enter valid coordinates.");return;}
     setBusy(true);setError("");try{let record:Client={...draft,lat:p[0],lng:p[1],name:draft.name.trim(),shop:draft.shop.trim(),address:draft.address.trim()};
-      if(live){const r=await fetch("/api/clients",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
+      if(live){if((record.upiSticker || record.soundBoxPhoto) && !supportsProductCapture)throw Error("Equipment storage is unavailable. Refresh the directory and retry with this form open.");
+        const r=await fetch("/api/clients",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
         const result=await r.json();if(!r.ok){if(r.status===409)refresh(v=>v+1);throw Error(result.error||"Could not save this record.");}record=result.customer;}
       else{const all=localClients(),old=all.find(c=>c.id===record.id);if((old?.version??0)!==record.version)throw Error("This record changed. Reopen it to continue.");record.version++;directoryStore.setItem(localKey,JSON.stringify([...all.filter(c=>c.id!==record.id),record]));}
       setClients(all=>[...all.filter(c=>c.id!==record.id),record]);setCity(record.city);select(record.id);setDraft(null);setSaved("Customer saved");refresh(v=>v+1);
@@ -176,7 +179,24 @@ export default function OpsClients({live}:{live:boolean}){
       {draft.storePhoto&&<figure className="cl-store-preview"><img src={draft.storePhoto} alt="Selected store photo"/><figcaption>Store photo <button type="button" className="op-secondary" onClick={()=>field("storePhoto","")}>Remove store photo</button></figcaption></figure>}
       {!draft.storePhoto&&<StorePhoto shop={draft.shop}/>}
       {draft.photo&&<img className="cl-preview" src={draft.photo} alt="Selected customer photo"/>}
-      <h3>Assigned products</h3><div className="cl-checks">{directory.products.map(p=><label key={p}><input type="checkbox" disabled={p==="UPI Sticker"} checked={draft.products.includes(p)} onChange={e=>field("products",e.target.checked?[...draft.products,p]:draft.products.filter(v=>v!==p))}/>{p}</label>)}</div>
+      <h3>Assigned products</h3><div className="cl-checks">{directory.products.map(p=><label key={p}><input type="checkbox" disabled={p==="UPI Sticker"} checked={draft.products.includes(p)} onChange={e=>{
+        const checked=e.target.checked;
+        setDraft(d=>d?{...d,products:checked?[...d.products,p]:d.products.filter(v=>v!==p),...(!checked && p==="Sound Box"?{soundBoxPhoto:""}:{})}:null);
+      }}/>{p}</label>)}</div>
+      <div className="cl-registration-equipment">
+        <div><strong>UPI sticker</strong>
+          {draft.upiSticker && <><img src={draft.upiSticker.photo} alt="Attached UPI sticker"/><span className="cl-payee">{draft.upiSticker.payee}</span></>}
+          <button type="button" className="op-secondary" onClick={()=>setEquipmentCamera("sticker")}>{draft.upiSticker?"Rescan UPI sticker":"Scan UPI sticker"}</button>
+          {draft.upiSticker && <button type="button" className="cl-clear" onClick={()=>field("upiSticker",null)}>Remove sticker scan</button>}
+        </div>
+        {draft.products.includes("Sound Box") && <div><strong>Sound box</strong>
+          {draft.soundBoxPhoto && <img src={draft.soundBoxPhoto} alt="Attached sound box"/>}
+          <button type="button" className="op-secondary" onClick={()=>setEquipmentCamera("box")}>{draft.soundBoxPhoto?"Retake sound box photo":"Take sound box photo"}</button>
+          {draft.soundBoxPhoto && <button type="button" className="cl-clear" onClick={()=>field("soundBoxPhoto","")}>Remove sound box photo</button>}
+        </div>}
+      </div>
+      {equipmentCamera==="sticker" && <Scanner mode="sticker" id={draft.id} shop={draft.shop} close={()=>setEquipmentCamera(null)} attach={value=>{field("upiSticker",value);setEquipmentCamera(null);}}/>}
+      {equipmentCamera==="box" && <Scanner mode="box" id={draft.id} shop={draft.shop} close={()=>setEquipmentCamera(null)} attach={photo=>{field("soundBoxPhoto",photo);setEquipmentCamera(null);}}/>}
       <h3>Shop location</h3><div className="cl-capture"><button type="button" className="op-secondary" disabled={locating} onClick={captureLocation}><LocateFixed size={16}/>{locating?"Locating…":"Use current location"}</button>
       <span className="cl-muted">At the shop, capture your location. Drag the pin, tap the map or edit the coordinates to adjust it.</span></div>
       {locationMessage&&<p role="status" className="cl-location-note">{locationMessage}</p>}
@@ -187,7 +207,7 @@ export default function OpsClients({live}:{live:boolean}){
       <div className="cl-grid"><div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
       <div className="cl-detail">{current&&<article className="cl-panel"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
       <StorePhoto shop={current.shop} photo={current.storePhoto}/>
-      <ShopProducts key={current.id} id={current.id} shop={current.shop} products={current.products}/>
+      <ShopProducts key={current.id} id={current.id} shop={current.shop} products={current.products} upiSticker={current.upiSticker} soundBoxPhoto={current.soundBoxPhoto}/>
       <p className="cl-address"><MapPin size={15}/> {current.address}, {current.city}</p></article>}
       <article className="cl-panel cl-map-card"><h2>Shop locations <span>{city}</span></h2><ShopMap rows={rows} city={city} active={current?.id} editing={false} point={null} pick={pick} select={select}/>
       {current&&<div className="cl-map-foot"><span><LocateFixed size={15}/> {current.lat.toFixed(6)}, {current.lng.toFixed(6)}</span><a target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${current.lat}&mlon=${current.lng}#map=18/${current.lat}/${current.lng}`}>Open map ↗</a></div>}
