@@ -6,3 +6,11 @@ state.tmp
 
 dist/
 .vercel/
+.env*
+android/.gradle/
+android/.idea/
+android/local.properties
+android/**/build/
+*.jks
+*.p12
+*.keystore

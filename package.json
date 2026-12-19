@@ -10,7 +10,9 @@
   "author": "",
   "type": "commonjs",
   "dependencies": {
-    "@huggingface/transformers": "^3.8.1"
+    "@huggingface/transformers": "^3.8.1",
+    "@vercel/blob": "3.0.0",
+    "qrcode": "1.5.4"
   },
   "private": true
 }

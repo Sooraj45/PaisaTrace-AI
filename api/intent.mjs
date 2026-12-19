@@ -1,4 +1,4 @@
-// Only text classification is exposed. The hosted ledger stays in the browser.
+// Text classification is independent of the demo session.
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store')
  if(req.method!=='POST')return res.status(405).end()

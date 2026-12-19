@@ -1,0 +1,15 @@
+plugins {
+    id 'com.android.application' version '8.13.0'
+}
+
+android {
+    namespace 'app.vercel.paisatrace_ai.merchant'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'app.vercel.paisatrace_ai.merchant'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+}

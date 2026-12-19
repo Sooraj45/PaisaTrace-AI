@@ -13,10 +13,19 @@ Open Merchant and Operations in separate tabs or windows on one laptop. Ask “M
 ### Check the AI answer after resolution
 Before resetting the demo, open Ask PaisaTrace AI again. The suggested question and input hint should now show ₹350. Try the suggestion, then type “Mere ₹600 kaha gaye?” again. Both answers should explain that ₹250 was credited and ₹350 is scheduled for 21 Dec. “Show proof P105” should return UTR 682104. After a demo reset, the suggested amount should return to ₹600.
 
-## Hosted demo on Vercel
-The [homepage](https://paisatrace-ai.vercel.app/) opens the merchant portal. Open [Merchant](https://paisatrace-ai.vercel.app/merchant) and [Operations](https://paisatrace-ai.vercel.app/operations) in two tabs in the same browser profile. Case updates and resets use local storage for that browser and site. Separate browsers, devices and the local Node app have separate ledgers. Questions and notes submitted for AI drafting go to the hosted MiniLM function. Use synthetic data only.
+## Android Merchant
+[Download the signed demo APK](https://paisatrace-ai.vercel.app/PaisaTrace.apk) for Android 8 or newer. It uses Android System WebView and requires internet. Start a session in Operations, then scan the pairing QR. If Chrome opens instead, tap Live and copy the merchant link. Launch PaisaTrace, tap Pair, paste the link and join.
 
-Run `vercel --prod` from this directory with the Vercel CLI linked to the paisatrace-ai project. The build downloads the pinned model for the function and generates the hosted client in dist/. The local state file and local HTTP server stay off Vercel.
+The android directory is a standalone Android Studio project. The hosted APK and public certificate association are in hosted/. Keep signing keys outside the repository. For upgrades, increase the version code and use the same signing key. Update the assetlinks fingerprint if changing keys.
+
+## Hosted demo on Vercel
+For a two-device demo, open [Operations](https://paisatrace-ai.vercel.app/operations) on the laptop. Choose **Pair phone** and **Start session**. Scan the private QR code with the Android camera or Google Lens and open the link in PaisaTrace or Chrome. The **Live** badge under Sharma Stores confirms that Merchant joined. Keep the laptop tab open. Use **Live session** to show the code again or end the demo.
+
+Each session starts with fresh simulated records. Anyone with the link can use the merchant view for that session. Only use synthetic data. Visible tabs check for changes every 1.8 seconds and refresh on return. Access expires after one hour. End session deletes the shared record. Otherwise private Vercel Blob storage has a one-day expiry from the last write. A tab keeps its role on reload using session storage.
+
+Without pairing, [Merchant](https://paisatrace-ai.vercel.app/merchant) and Operations share only the current browser profile’s local storage. The local Node demo is separate. Questions and notes submitted for AI drafting go to the hosted MiniLM function.
+
+Link a private Vercel Blob store with BLOB_READ_WRITE_TOKEN for production to enable pairing. Run `vercel --prod` from this directory with the Vercel CLI linked to the paisatrace-ai project. The build downloads the pinned model for the function and generates the hosted client in dist/. The local state file and local HTTP server stay off Vercel.
 
 ## Architecture and limits
 index.html contains the responsive client and synthetic ledger. server.mjs serves both routes, runs multilingual MiniLM sentence embeddings against intent examples and persists versioned case updates in state.json. Language support covers settlement Q&A in English, Hinglish, Hindi and Marathi. The interface and operations drafts use English. Responses use templates. Simulated evidence checks and operator confirmation determine outcomes. The server permits the P105 match only in the verified demo scenario. No live bank or Paytm integration, funds, authentication or role enforcement. Keep server.mjs on localhost. Use only simulated records in either version.
