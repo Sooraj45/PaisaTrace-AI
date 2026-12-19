@@ -4,7 +4,7 @@
   "customers":[
     {"id":"M0","name":"Ramesh Sharma","shop":"Sharma General Store","city":"Mumbai","address":"Ranade Road, Dadar West","lat":19.019527,"lng":72.839214,"portrait":0,"products":["Sound Box","UPI Sticker"],"version":0},
     {"id":"CL-102","name":"Meera Patil","shop":"Meera Fabric House","city":"Mumbai","address":"Tilak Road, Dadar East","lat":19.015812,"lng":72.849275,"portrait":1,"products":["UPI Sticker"],"version":0},
-    {"id":"CL-103","name":"Sunanda Joshi","shop":"Joshi Masale","city":"Pune","address":"Laxmi Road, Sadashiv Peth","lat":18.514527,"lng":73.852246,"portrait":2,"products":["Sound Box"],"version":0},
+    {"id":"CL-103","name":"Sunanda Joshi","shop":"Joshi Masale","city":"Pune","address":"Laxmi Road, Sadashiv Peth","lat":18.514527,"lng":73.852246,"portrait":2,"products":["Sound Box","UPI Sticker"],"version":0},
     {"id":"CL-104","name":"Imran Khan","shop":"Khan Stationery","city":"Delhi","address":"Chandni Chowk, Old Delhi","lat":28.655781,"lng":77.230406,"portrait":3,"products":["Sound Box","UPI Sticker"],"version":0},
     {"id":"CL-105","name":"Lakshmi Rao","shop":"Lakshmi Handlooms","city":"Hyderabad","address":"Sultan Bazaar, Koti","lat":17.383774,"lng":78.484351,"portrait":4,"products":["UPI Sticker"],"version":0},
     {"id":"CL-106","name":"Tejas Kulkarni","shop":"Tejas Mobile Care","city":"Pune","address":"Bajirao Road, Budhwar Peth","lat":18.516834,"lng":73.856582,"portrait":5,"products":["Sound Box","UPI Sticker"],"version":0}

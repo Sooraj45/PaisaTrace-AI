@@ -3,3 +3,5 @@
 .cl-location>span{white-space:nowrap;flex:none}.cl-toolbar .cl-location{width:auto;max-width:100%;display:inline-flex;flex-direction:row;align-items:center}
 
 .cl-list .cl-list-products{color:#26718a;font-size:11px;margin-top:3px}
+
+.cl-capture,.cl-city-review{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}.cl-capture button{flex:none}.cl-capture .cl-muted{flex:1;min-width:170px}.cl-city-review label{display:grid;gap:5px;font-size:13px;font-weight:600}.cl-city-review select{padding:8px;border:1px solid #bfced8;border-radius:7px;background:white}.cl-city-review{align-items:end}.cl-location-note{font-size:13px;color:#245570}

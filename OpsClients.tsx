@@ -14,13 +14,20 @@ const coords=(lat:string,lng:string):L.LatLngTuple|null=>{
   const a=Number(lat),b=Number(lng);
   return lat.trim() && lng.trim() && Number.isFinite(a) && Math.abs(a)<=85.05 && Number.isFinite(b) && Math.abs(b)<=180 ? [a,b] : null;
 };
+function nearbyCity(point:L.LatLngTuple|null){
+  if(!point)return "";
+  // The four service centres suggest a city. The agent confirms the registration city.
+  const ranked=Object.entries(centres).map(([city,centre])=>({city,metres:L.latLng(point).distanceTo(centre as L.LatLngTuple)}))
+    .sort((a,b)=>a.metres-b.metres);
+  return ranked[0]?.metres<=25000?ranked[0].city:"";
+}
 function Portrait({client}:{client:Client}){
   const n=client.portrait;
   const style=client.photo?{backgroundImage:"url("+client.photo+")",backgroundSize:"cover",backgroundPosition:"center"}:
     n!==null?{backgroundImage:"url("+portraits+")",backgroundSize:"300% 200%",backgroundPosition:(n%3*50)+"% "+Math.floor(n/3)*100+"%"}:{};
   return <span className="cl-avatar" role="img" aria-label={client.name+" profile photo"} style={style}>{!client.photo&&n===null?client.name.slice(0,1):""}</span>;
 }
-function ShopMap({rows,city,active,select,editing,point,pick}:{rows:Client[];city:string;active?:string;select:(id:string)=>void;editing:boolean;point:L.LatLngTuple|null;pick:(p:L.LatLngTuple)=>void}){
+function ShopMap({rows,city,active,select,editing,point,pick,fix}:{rows:Client[];city:string;active?:string;select:(id:string)=>void;editing:boolean;point:L.LatLngTuple|null;pick:(p:L.LatLngTuple)=>void;fix?:number}){
   const node=useRef<HTMLDivElement>(null), map=useRef<L.Map|null>(null);
   const actions=useRef({select,pick,editing});actions.current={select,pick,editing};
   const [tileError,setTileError]=useState(false);
@@ -34,12 +41,14 @@ function ShopMap({rows,city,active,select,editing,point,pick}:{rows:Client[];cit
     return ()=>{ro.disconnect();map.current=null;m.stop();m.remove()};
   },[]);
   const lat=point?.[0],lng=point?.[1];
+  useEffect(()=>{if(editing && point && fix)map.current?.setView(point,17,{animate:false});},[fix]);
   const pins=JSON.stringify(rows.map(c=>[c.id,c.lat,c.lng,c.name,c.shop]));
   useEffect(()=>{
     const m=map.current;if(!m)return;
     const group=L.layerGroup().addTo(m);
     const pin=(p:L.LatLngTuple,label:string,isActive:boolean,onClick?:()=>void)=>{
-      const marker=L.marker(p,{title:label,alt:label,icon:L.divIcon({className:"cl-marker"+(isActive?" chosen":""),html:"<i></i>",iconSize:[26,34],iconAnchor:[13,32]})}).addTo(group);
+      const marker=L.marker(p,{title:label,alt:label,draggable:editing,icon:L.divIcon({className:"cl-marker"+(isActive?" chosen":""),html:"<i></i>",iconSize:[26,34],iconAnchor:[13,32]})}).addTo(group);
+      if(editing)marker.on("dragend",()=>{const p=marker.getLatLng();actions.current.pick([p.lat,p.lng]);});
       if(onClick)marker.on("click",onClick);
     };
     if(editing){if(lat!==undefined&&lng!==undefined)pin([lat,lng],"Selected shop location",true);}
@@ -59,7 +68,12 @@ function ShopMap({rows,city,active,select,editing,point,pick}:{rows:Client[];cit
   },[active,pins,editing]);
   return <div className="cl-map-wrap"><div className="cl-map" ref={node} aria-label={city+" shop map"}/>{tileError&&<small role="status">Street tiles are unavailable. Saved pins and coordinates are still shown.</small>}</div>;
 }
-function localClients():Client[]{return JSON.parse(localStorage.getItem(localKey)||"null")||directory.customers}
+function localClients():Client[]{
+  const records:Client[]=JSON.parse(localStorage.getItem(localKey)||"null")||directory.customers;
+  if(records.every(c=>c.products.includes("UPI Sticker")))return records;
+  const updated=records.map(c=>c.products.includes("UPI Sticker")?c:{...c,products:[...c.products,"UPI Sticker"],version:c.version+1});
+  localStorage.setItem(localKey,JSON.stringify(updated));return updated;
+}
 async function readPhoto(file:File){
   if(!file.type.startsWith("image/")||file.size>10_000_000)throw Error("Choose an image smaller than 10 MB.");
   const url=URL.createObjectURL(file);
@@ -69,6 +83,12 @@ async function readPhoto(file:File){
 }
 export default function OpsClients({live}:{live:boolean}){
   const [clients,setClients]=useState<Client[]>([]),[city,setCity]=useState("Mumbai"),[selected,select]=useState("");
+  const requestId=useRef(0);
+  const [locating,setLocating]=useState(false),[locationMessage,setLocationMessage]=useState("");
+  const [gpsFix,setGpsFix]=useState(0),[gpsCity,setGpsCity]=useState("");
+  useEffect(()=>()=>{requestId.current++},[]);
+  function stopCapture(){requestId.current++;setLocating(false);}
+  function resetCapture(){stopCapture();setGpsFix(0);setGpsCity("");setLocationMessage("");}
   const [draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loading,setLoading]=useState(true),[saved,setSaved]=useState(""),[revision,refresh]=useState(0);
   useEffect(()=>{
     let active=true;const ctrl=new AbortController();
@@ -81,11 +101,36 @@ export default function OpsClients({live}:{live:boolean}){
     return ()=>{active=false;ctrl.abort();clearInterval(timer)};
   },[live,revision]);
   const rows=clients.filter(c=>c.city===city),current=rows.find(c=>c.id===selected)||rows[0];
-  function start(c?:Client){setError("");setSaved("");setDraft(c?{...c,lat:String(c.lat),lng:String(c.lng)}:
-    {id:"CL-"+crypto.randomUUID(),name:"",shop:"",address:"",city,lat:"",lng:"",portrait:null,products:[],version:0});}
+  function start(c?:Client){resetCapture();setError("");setSaved("");setDraft(c?{...c,lat:String(c.lat),lng:String(c.lng)}:
+    {id:"CL-"+crypto.randomUUID(),name:"",shop:"",address:"",city,lat:"",lng:"",portrait:null,products:["UPI Sticker"],version:0});}
   function field<K extends keyof Draft>(key:K,value:Draft[K]){setDraft(d=>d?{...d,[key]:value}:null);}
-  function pick([lat,lng]:L.LatLngTuple){setDraft(d=>d?{...d,lat:lat.toFixed(6),lng:lng.toFixed(6)}:null);}
-  async function save(e:React.FormEvent){e.preventDefault();if(!draft||busy)return;const p=coords(draft.lat,draft.lng);if(!p){setError("Select a shop pin or enter valid coordinates.");return;}
+  function manualAdjustment(){stopCapture();if(gpsFix){setGpsCity("");setLocationMessage("Pin adjusted. Confirm the registered city for this location.");}else setLocationMessage("");}
+  function pick([lat,lng]:L.LatLngTuple){manualAdjustment();setDraft(d=>d?{...d,lat:lat.toFixed(6),lng:lng.toFixed(6)}:null);}
+  function captureLocation(){
+    if(!draft || busy || locating)return;
+    if(!window.isSecureContext || !navigator.geolocation){
+      setLocationMessage("Device location is unavailable here. Place the pin on the map or enter coordinates.");return;
+    }
+    const token=++requestId.current;
+    setLocating(true);setLocationMessage("Waiting for device location…");
+    navigator.geolocation.getCurrentPosition(({coords:position})=>{
+      if(requestId.current!==token)return;
+      setLocating(false);
+      const {latitude,longitude,accuracy}=position;
+      if(!coords(String(latitude),String(longitude))){setLocationMessage("This position cannot be mapped. Place the pin manually.");return;}
+      setDraft(d=>d?{...d,lat:latitude.toFixed(6),lng:longitude.toFixed(6)}:null);
+      setGpsFix(token);setGpsCity("");
+      setLocationMessage("Location captured"+(Number.isFinite(accuracy)?" · Estimated accuracy ±"+Math.ceil(accuracy)+" m":"")+". Check the shop entrance and confirm its city.");
+    },failure=>{
+      if(requestId.current!==token)return;
+      setLocating(false);
+      const reason=failure.code===1?"Location permission was denied.":failure.code===3?"Location request timed out.":"Your device could not determine its location.";
+      setLocationMessage(reason+" You can retry, place a pin or enter coordinates.");
+    },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  }
+  const suggestion=draft && gpsFix ? nearbyCity(coords(draft.lat,draft.lng)) : "";
+  function confirmCity(value:string){setGpsCity(value);if(value)field("city",value);}
+  async function save(e:React.FormEvent){e.preventDefault();if(!draft||busy||locating)return;if(gpsFix && !gpsCity){setError("Confirm the registered city for this pin.");return;}const p=coords(draft.lat,draft.lng);if(!p){setError("Select a shop pin or enter valid coordinates.");return;}
     setBusy(true);setError("");try{let record:Client={...draft,lat:p[0],lng:p[1],name:draft.name.trim(),shop:draft.shop.trim(),address:draft.address.trim()};
       if(live){const r=await fetch("/api/clients",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(record)});
         const result=await r.json();if(!r.ok){if(r.status===409)refresh(v=>v+1);throw Error(result.error||"Could not save this record.");}record=result.customer;}
@@ -99,14 +144,17 @@ export default function OpsClients({live}:{live:boolean}){
     {draft?<form className="cl-panel cl-form" onSubmit={save}><h2>{clients.some(c=>c.id===draft.id)?"Edit customer":"Add customer"}</h2>
       <p className="cl-muted">Shared demo directory. Use sample customer details.</p>
       <fieldset disabled={busy}><div className="cl-fields">{(["name","shop","address"] as const).map((key,i)=><label key={key}>{["Customer name","Shop name","Street address"][i]}<input required maxLength={160} value={draft[key]} onChange={e=>field(key,e.target.value)}/></label>)}
-      <label>Registered city<select value={draft.city} onChange={e=>setDraft({...draft,city:e.target.value,lat:"",lng:""})}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>
+      {gpsFix===0&&<label>Registered city<select value={draft.city} onChange={e=>{resetCapture();setDraft({...draft,city:e.target.value,lat:"",lng:""})}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>}
       <label>Customer photo<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(f){setBusy(true);try{field("photo",await readPhoto(f))}catch(err){setError(String(err))}finally{setBusy(false)}}}}/></label></div>
       {draft.photo&&<img className="cl-preview" src={draft.photo} alt="Selected customer photo"/>}
-      <h3>Assigned products</h3><div className="cl-checks">{directory.products.map(p=><label key={p}><input type="checkbox" checked={draft.products.includes(p)} onChange={e=>field("products",e.target.checked?[...draft.products,p]:draft.products.filter(v=>v!==p))}/>{p}</label>)}</div>
-      <h3>Shop location</h3><p className="cl-muted">Click the map to place the shop pin, or enter its coordinates below.</p>
-      <ShopMap city={draft.city} rows={[]} editing point={coords(draft.lat,draft.lng)} pick={pick} select={select}/>
-      <div className="cl-fields">{(["lat","lng"] as const).map((key,i)=><label key={key}>{i?"Longitude":"Latitude"}<input type="number" required step="any" min={i?-180:-85.05} max={i?180:85.05} value={draft[key]} onChange={e=>field(key,e.target.value)}/></label>)}</div>
-      <div className="cl-actions"><button type="submit" className="op-primary">{busy?"Saving…":"Save customer"}</button><button type="button" className="op-secondary" onClick={()=>{setDraft(null);setError("");}}>Cancel</button></div></fieldset></form>:
+      <h3>Assigned products</h3><div className="cl-checks">{directory.products.map(p=><label key={p}><input type="checkbox" disabled={p==="UPI Sticker"} checked={draft.products.includes(p)} onChange={e=>field("products",e.target.checked?[...draft.products,p]:draft.products.filter(v=>v!==p))}/>{p}</label>)}</div>
+      <h3>Shop location</h3><div className="cl-capture"><button type="button" className="op-secondary" disabled={locating} onClick={captureLocation}><LocateFixed size={16}/>{locating?"Locating…":"Use current location"}</button>
+      <span className="cl-muted">At the shop, capture your location. Drag the pin, tap the map or edit the coordinates to adjust it.</span></div>
+      {locationMessage&&<p role="status" className="cl-location-note">{locationMessage}</p>}
+      <ShopMap city={draft.city} rows={[]} editing fix={gpsFix} point={coords(draft.lat,draft.lng)} pick={pick} select={select}/>
+      <div className="cl-fields">{(["lat","lng"] as const).map((key,i)=><label key={key}>{i?"Longitude":"Latitude"}<input type="number" required step="any" min={i?-180:-85.05} max={i?180:85.05} value={draft[key]} onChange={e=>{manualAdjustment();field(key,e.target.value)}}/></label>)}</div>
+      {gpsFix>0&&<div className="cl-city-review"><label>Confirm registered city<select required value={gpsCity} onChange={e=>confirmCity(e.target.value)}><option value="">Choose the shop’s city</option>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>{suggestion && !gpsCity&&<button type="button" className="op-secondary" onClick={()=>confirmCity(suggestion)}>Use {suggestion}</button>}</div>}
+      <div className="cl-actions"><button type="submit" className="op-primary" disabled={locating}>{busy?"Saving…":gpsCity?"Save customer in "+gpsCity:"Save customer"}</button><button type="button" className="op-secondary" onClick={()=>{resetCapture();setDraft(null);setError("");}}>Cancel</button></div></fieldset></form>:
       <div className="cl-grid"><div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
       <div className="cl-detail">{current&&<article className="cl-panel"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
       <p className="cl-address"><MapPin size={15}/>{current.address}, {current.city}</p><h3>Assigned products</h3>
