@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import {MapPin,Plus,ChevronDown,ChevronRight,Pencil,Speaker,QrCode,Store,LocateFixed} from "lucide-react";
 import directory from "./client-directory.json";
 import portraits from "./client-portraits.jpg";
+import storefronts from "./demo-storefronts.json";
 import "./OpsClients.css";
 
 type Client={id:string;name:string;shop:string;address:string;city:string;lat:number;lng:number;products:string[];portrait:number|null;photo?:string;storePhoto?:string;version:number};
@@ -20,6 +21,18 @@ function nearbyCity(point:L.LatLngTuple|null){
   const ranked=Object.entries(centres).map(([city,centre])=>({city,metres:L.latLng(point).distanceTo(centre as L.LatLngTuple)}))
     .sort((a,b)=>a.metres-b.metres);
   return ranked[0]?.metres<=25000?ranked[0].city:"";
+}
+function StorePhoto({shop,photo}:{shop:string;photo?:string}){
+  let sample=storefronts.general;
+  if(/handloom|sari|saree/i.test(shop))sample=storefronts.handloom;
+  else if(/fabric|textile|cloth/i.test(shop))sample=storefronts.fabric;
+  else if(/masal|spice/i.test(shop))sample=storefronts.spice;
+  else if(/stationery|book/i.test(shop))sample=storefronts.stationery;
+  else if(/mobile|phone|electronic/i.test(shop))sample=storefronts.mobile;
+  return <figure className="cl-store-photo">
+    <img src={photo||sample} alt={photo?"Storefront of "+shop:"Illustrative shopfront for "+(shop||"this customer")}/>
+    <figcaption>{photo?"Store photo":"Demo store photo"}</figcaption>
+  </figure>;
 }
 function Portrait({client}:{client:Client}){
   const n=client.portrait;
@@ -153,11 +166,12 @@ export default function OpsClients({live}:{live:boolean}){
     {draft?<form className="cl-panel cl-form" onSubmit={save}><h2>{clients.some(c=>c.id===draft.id)?"Edit customer":"Add customer"}</h2>
       <p className="cl-muted">Shared demo directory. Use sample customer details.</p>
       <fieldset disabled={busy}><div className="cl-fields">{(["name","shop","address"] as const).map((key,i)=><label key={key}>{["Customer name","Shop name","Street address"][i]}<input required maxLength={160} value={draft[key]} onChange={e=>field(key,e.target.value)}/></label>)}
-      {gpsFix===0&&<label>Registered city<select value={draft.city} onChange={e=>{resetCapture();setDraft({...draft,city:e.target.value,lat:"",lng:""})}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>}
+      {gpsFix===0&&<label>Registered city<select aria-label="Registered city" value={draft.city} onChange={e=>{resetCapture();setDraft({...draft,city:e.target.value,lat:"",lng:""})}}>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>}
       <label>Customer photo<input type="file" accept="image/*" onChange={async e=>{const f=e.target.files?.[0];if(f){setBusy(true);try{field("photo",await readPhoto(f))}catch(err){setError(String(err))}finally{setBusy(false)}}}}/></label></div>
       <div className="cl-fields"><label>Store photo<input type="file" accept="image/*" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;setBusy(true);
         try{field("storePhoto",await readPhoto(file,true));setError("");}catch(error){setError(error instanceof Error?error.message:"Could not read the store photo.");}finally{setBusy(false);}}}/></label></div>
       {draft.storePhoto&&<figure className="cl-store-preview"><img src={draft.storePhoto} alt="Selected store photo"/><figcaption>Store photo <button type="button" className="op-secondary" onClick={()=>field("storePhoto","")}>Remove store photo</button></figcaption></figure>}
+      {!draft.storePhoto&&<StorePhoto shop={draft.shop}/>}
       {draft.photo&&<img className="cl-preview" src={draft.photo} alt="Selected customer photo"/>}
       <h3>Assigned products</h3><div className="cl-checks">{directory.products.map(p=><label key={p}><input type="checkbox" disabled={p==="UPI Sticker"} checked={draft.products.includes(p)} onChange={e=>field("products",e.target.checked?[...draft.products,p]:draft.products.filter(v=>v!==p))}/>{p}</label>)}</div>
       <h3>Shop location</h3><div className="cl-capture"><button type="button" className="op-secondary" disabled={locating} onClick={captureLocation}><LocateFixed size={16}/>{locating?"Locating…":"Use current location"}</button>
@@ -165,11 +179,11 @@ export default function OpsClients({live}:{live:boolean}){
       {locationMessage&&<p role="status" className="cl-location-note">{locationMessage}</p>}
       <ShopMap city={draft.city} rows={[]} editing fix={gpsFix} point={coords(draft.lat,draft.lng)} pick={pick} select={select}/>
       <div className="cl-fields">{(["lat","lng"] as const).map((key,i)=><label key={key}>{i?"Longitude":"Latitude"}<input type="number" required step="any" min={i?-180:-85.05} max={i?180:85.05} value={draft[key]} onChange={e=>{manualAdjustment();field(key,e.target.value)}}/></label>)}</div>
-      {gpsFix>0&&<div className="cl-city-review"><label>Confirm registered city<select required value={gpsCity} onChange={e=>confirmCity(e.target.value)}><option value="">Choose the shop’s city</option>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>{suggestion && !gpsCity&&<button type="button" className="op-secondary" onClick={()=>confirmCity(suggestion)}>Use {suggestion}</button>}</div>}
+      {gpsFix>0&&<div className="cl-city-review"><label>Confirm registered city<select aria-label="Confirm registered city" required value={gpsCity} onChange={e=>confirmCity(e.target.value)}><option value="">Choose the shop’s city</option>{Object.keys(centres).map(c=><option key={c}>{c}</option>)}</select></label>{suggestion && !gpsCity&&<button type="button" className="op-secondary" onClick={()=>confirmCity(suggestion)}>Use {suggestion}</button>}</div>}
       <div className="cl-actions"><button type="submit" className="op-primary" disabled={locating}>{busy?"Saving…":gpsCity?"Save customer in "+gpsCity:"Save customer"}</button><button type="button" className="op-secondary" onClick={()=>{resetCapture();setDraft(null);setError("");}}>Cancel</button></div></fieldset></form>:
       <div className="cl-grid"><div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
       <div className="cl-detail">{current&&<article className="cl-panel"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
-      {current.storePhoto&&<figure className="cl-store-photo"><img src={current.storePhoto} alt={"Storefront of "+current.shop}/><figcaption>Store photo</figcaption></figure>}
+      <StorePhoto shop={current.shop} photo={current.storePhoto}/>
       <p className="cl-address"><MapPin size={15}/>{current.address}, {current.city}</p><h3>Assigned products</h3>
       <div className="cl-products">{current.products.length?current.products.map(p=><span key={p}>{p==="Sound Box"?<Speaker size={17}/>:<QrCode size={17}/>} {p}</span>):<small>No products assigned</small>}</div></article>}
       <article className="cl-panel cl-map-card"><h2>Shop locations <span>{city}</span></h2><ShopMap rows={rows} city={city} active={current?.id} editing={false} point={null} pick={pick} select={select}/>
