@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Saathi login</title>
+<link rel="icon" type="image/png" href="/saathi-icon.png">
 <meta name="claude:search" content="Interactive 3D login page for Saathi, a merchant payment support hackathon prototype. A toy-like Indian bazaar with shops, an auto rickshaw, a soundbox and a giant phone: tap a shop to send a payment, break a payment and watch it get fixed. Signing in flies the camera into the phone and opens a simulated workspace. Deep flowing blue, works on phones.">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -121,9 +122,19 @@ function note(name,amt,fixed){game.total+=amt;game.count++;if(fixed)game.fixed++
 const err=m=>{$('err').textContent=m||'';pw.setAttribute('aria-invalid',!!m);if(m){const f=pw.parentNode;f.classList.remove('shake');f.getBoundingClientRect();f.classList.add('shake');pw.focus()}};
 $('show').onclick=()=>{const s=pw.type=='password';pw.type=s?'text':'password';$('show').textContent=s?'Hide':'Show';$('show').setAttribute('aria-label',(s?'Hide':'Show')+' password')};
 let len=0;pw.oninput=()=>{err('');if(pw.value.length>len)world?.spark();len=pw.value.length};
+const demoLabel=$('demo').firstChild;
+function resetPending(){
+  form.classList.remove('busy');
+  $('demo').disabled=false;
+  demoLabel.textContent='Open demo workspace ';
+}
+window.addEventListener('pageshow',event=>{if(event.persisted)resetPending()});
 async function enter(isDemo){if(form.classList.contains('busy'))return;err('');form.classList.add('busy');let r;
+  if(isDemo){$('demo').disabled=true;demoLabel.textContent='Opening demo workspace… '}
   try{r=await signIn($('email').value,pw.value,isDemo)}catch{r='Could not sign in. Try again.'}
-  form.classList.remove('busy');if(r!==true)return err(r);pw.value='';len=0;scrollTo({top:0});shell.classList.add('gone');
+  if(r!==true){resetPending();return err(r)}
+  if(isDemo){open();return}
+  resetPending();pw.value='';len=0;scrollTo({top:0});shell.classList.add('gone');
   if(world&&!still)world.dive(open);else open()}
 function open(){window.location.assign(AFTER_LOGIN + (location.hash.startsWith("#/ops") ? location.hash : "#/ops"))}
 form.onsubmit=e=>{e.preventDefault();pw.value?enter(false):err('Enter the demo password to sign in.')};

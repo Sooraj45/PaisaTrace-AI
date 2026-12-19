@@ -95,6 +95,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
   if (req.url === "/favicon.ico") return send(204, "");
+  if (pathname === "/saathi-icon.png") return send(200, fs.readFileSync("public/saathi-icon.png"), "image/png");
   const path = {
     "/": "preview.html",
     "/preview.html": "preview.html",

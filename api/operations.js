@@ -31,7 +31,7 @@ module.exports = async function operations(req, res) {
     try {
       const html = await readFile(dashboard, "utf8");
       const mode = (process.env.VERCEL || process.env.SAATHI_NETLIFY) && role === "operator" ? "live-operator" : role;
-      const page = html.replace("<head>", `<head><meta name="saathi-operations-session" content="${mode}">`);
+      const page = html.replace("<head>", `<head><link rel="icon" type="image/png" href="/saathi-icon.png"><meta name="saathi-operations-session" content="${mode}">`);
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" });
       return res.end(req.method === "HEAD" ? undefined : page);
     } catch {
