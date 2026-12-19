@@ -7,7 +7,7 @@ const { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } = requi
 const ledgerPath = "saathi-demo/v1/shared-tickets.json";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const active = status => status === "Received" || status === "Checking";
-const agents = ["Neha", "Amit", "Diya"];
+const agents = require("../ops-team.json").map(member=>member.name);
 const supervisor = "Supervisor";
 const acceptanceWindow = ticket => ticket.demoSla ? 60000 : 1800000;
 const acceptanceDeadline = (ticket, handoff) => handoff.acceptDueAt ?? handoff.createdAt + acceptanceWindow(ticket);

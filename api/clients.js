@@ -2,7 +2,7 @@ const {get,head,put,BlobNotFoundError,BlobPreconditionFailedError}=require("@ver
 const {createHash}=require("node:crypto");
 const {readSession}=require("../lib/operations-session");
 const fixtures=require("../client-directory.json");
-const {activitySummary,recordShopActivity}=require("../shopActivity.mjs");
+const {activitySummary,isOpsAgent,recordShopActivity,restoreShopPhoto}=require("../shopActivity.mjs");
 const path="saathi-demo/v1/client-directory.json";
 const photoPrefix="saathi-demo/v1/store-photo-history/";
 
@@ -55,6 +55,43 @@ async function writeCustomers(customers,etag){
     throw error;
   }
 }
+function publicCustomer({activity,...customer}){return customer;}
+
+async function restorePhoto(input,res){
+  const {shopId,eventId,side,version,agent}=input || {};
+  if(typeof shopId!=="string" || typeof eventId!=="string" || !["before","after"].includes(side) ||
+      !isOpsAgent(agent) ||
+      !Number.isSafeInteger(version) || version<0){
+    return res.status(400).json({error:"Choose a shop, a saved photo and the current shop version."});
+  }
+  for(let attempt=0;attempt<5;attempt++){
+    const {customers,etag}=await readCustomers(true);
+    const shop=customers.find(c=>c.id===shopId);
+    const event=shop?.activity?.find(e=>e.id===eventId);
+    if(!event)return res.status(404).json({error:"This photo change was not found for the selected shop."});
+    const snapshot=event.comparison?.[side];
+    if(!snapshot || !["photo","demo"].includes(snapshot.kind)){
+      return res.status(400).json({error:"No photo was saved for that side of the change."});
+    }
+    if(shop.version!==version){
+      const latest=shop.activity[0];
+      if(shop.version===version+1 && latest.id===shop.id+"-"+shop.version &&
+          latest.sourceEventId===eventId && latest.sourceSide===side && latest.user===agent){
+        return res.json({customer:publicCustomer(shop)});
+      }
+      return res.status(409).json({error:"This shop changed. Reopen its photo history before restoring."});
+    }
+    const source={...event,comparison:{[side]:await loadPhoto(snapshot)}};
+    const next=restoreShopPhoto(shop,source,side,agent);
+    if(next===shop)return res.json({customer:publicCustomer(shop)});
+    const change=next.activity[0];
+    change.comparison={before:await archivePhoto(change.comparison.before),after:snapshot};
+    if(await writeCustomers(customers.map(c=>c.id===shop.id?next:c),etag)){
+      return res.json({customer:publicCustomer(next)});
+    }
+  }
+  return res.status(409).json({error:"The directory is busy. Please retry."});
+}
 async function directoryWithStickers(){
   const first=await readCustomers(false);
   if(first.customers.every(customer=>customer.products.includes(sticker)))return first.customers;
@@ -91,11 +128,14 @@ module.exports=async function(req,res){
   if(process.env.SAATHI_APP!=="ops")return res.status(403).json({error:"Open the Operations demo."});
   if(readSession(req)!=="operator")return res.status(401).json({error:"Operator sign-in required."});
   try{
+    const params=new URL(req.url,"https://localhost").searchParams;
     if(req.method==="GET"){
-      const params=new URL(req.url,"https://localhost").searchParams;
       if(params.get("view")==="activity"){
         const {customers}=await readCustomers(false);
-        const events=customers.flatMap(c=>c.activity||[]);
+        const scoped=params.has("shopId");
+        const shops=scoped?customers.filter(c=>c.id===params.get("shopId")):customers;
+        if(scoped && !shops.length)return res.status(404).json({error:"Shop was not found."});
+        const events=shops.flatMap(c=>(c.activity||[]).map(e=>({...e,shopId:c.id})));
         if(params.has("event")){
           const event=events.find(e=>e.id===params.get("event"));
           if(!event)return res.status(404).json({error:"Activity entry was not found."});
@@ -103,15 +143,18 @@ module.exports=async function(req,res){
           if(event.comparison)detail.comparison=await mapComparison(event.comparison,loadPhoto);
           return res.json({event:detail});
         }
-        return res.json({events:events.map(activitySummary)});
+        const summaries=events.map(activitySummary);
+        return res.json({events:scoped?summaries.filter(e=>e.photoChange).sort((a,b)=>b.createdAt-a.createdAt):summaries});
       }
       const customers=await directoryWithStickers();
       return res.json({customers:customers.map(({activity,...customer})=>customer),supportsStorePhoto:true,supportsProductCapture:true});
     }
-    if(req.method!=="PUT")return res.status(405).json({error:"Use GET or PUT."});
+    const restore=req.method==="POST" && params.get("view")==="restore-photo";
+    if(req.method!=="PUT" && !restore)return res.status(405).json({error:"Unsupported directory action."});
     if(req.headers.origin!==`https://${req.headers.host}`)return res.status(403).json({error:"Use the Operations portal to update customers."});
     if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return res.status(415).json({error:"Send a JSON record."});
     const c=req.body;
+    if(restore)return await restorePhoto(c,res);
     if(!valid(c))return res.status(400).json({error:"Check the customer details, photo and map coordinates."});
     const record={id:c.id,name:c.name.trim(),shop:c.shop.trim(),address:c.address.trim(),city:c.city,lat:c.lat,lng:c.lng,
       portrait:c.portrait,photo:c.photo||"",products:[...new Set([...c.products,sticker])],version:c.version+1};
@@ -121,6 +164,7 @@ module.exports=async function(req,res){
       // Preserve the storefront on writes from older forms that omit the field.
       const storefront=c.storePhoto===undefined?existing?.storePhoto:c.storePhoto;
       const nextRecord=storefront?{...record,storePhoto:storefront}:record;
+      if(!storefront && !existing?.storePhoto && existing?.storePhotoDemo)nextRecord.storePhotoDemo=existing.storePhotoDemo;
       const upi=c.upiSticker===undefined?existing?.upiSticker:c.upiSticker;
       if(upi)nextRecord.upiSticker={payee:upi.payee,photo:upi.photo};
       const box=c.soundBoxPhoto===undefined?existing?.soundBoxPhoto:c.soundBoxPhoto;
