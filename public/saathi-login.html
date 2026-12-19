@@ -99,6 +99,7 @@ form .note{font-size:13px;text-align:center;margin:12px 0 0}
 </div>
 <script>
 const AFTER_LOGIN = "/operations";
+const DEMO_TRANSITION_MS = 650;
 async function signIn(email,password,isDemo){
   const response = await fetch("/api/operations", {
     method: "POST",
@@ -133,7 +134,13 @@ async function enter(isDemo){if(form.classList.contains('busy'))return;err('');f
   if(isDemo){$('demo').disabled=true;demoLabel.textContent='Opening demo workspace… '}
   try{r=await signIn($('email').value,pw.value,isDemo)}catch{r='Could not sign in. Try again.'}
   if(r!==true){resetPending();return err(r)}
-  if(isDemo){open();return}
+  if(isDemo){
+    if(!world||still){open();return}
+    // Navigate on wall-clock time even if the WebGL render loop stalls.
+    window.setTimeout(open,DEMO_TRANSITION_MS);
+    world.demoZoom(DEMO_TRANSITION_MS/1000);
+    return
+  }
   resetPending();pw.value='';len=0;scrollTo({top:0});shell.classList.add('gone');
   if(world&&!still)world.dive(open);else open()}
 function open(){window.location.assign(AFTER_LOGIN + (location.hash.startsWith("#/ops") ? location.hash : "#/ops"))}
@@ -336,6 +343,7 @@ if(still){const d=draw;for(let i=0;i<2;i++)d(.01);setInterval(()=>{if(tws.length
 else{intro();let pt=0;requestAnimationFrame(function f(t){requestAnimationFrame(f);const dt=Math.min(.05,(t-pt)/1000||0);pt=t;if(!document.hidden&&$('done').hidden)draw(dt)})}
 cv.classList.add('on');
 return{stats:()=>R.info.render,spark(){const s=shops[nexts++*5%6];if(s.state!='ok'||still)return;hop(s);last=now;fly(mid(s),C0,()=>puff(C0,6,party,4),false,.6,.8)},
+  demoZoom(seconds){tw(seconds,k=>dk=.18*Math.sin(Math.PI*k)**2,lin,0,()=>dk=0)},
   dive(cb){dived=true;goal=0;rot%=6.283;show('ok','Welcome to Saathi',game.total);puff(new T.Vector3(0,5,1),120,party,9);boom();tw(1.5,k=>dk=k,t=>t*t*t*t,.35,cb)},
   surface(){dk=0;dived=false;last=now;if(!still){zoom=.35;tw(1.2,k=>zoom=.35+.65*k)}scr={mode:'ready',k:1};paint()}}
 }
