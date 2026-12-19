@@ -99,7 +99,8 @@ form .note{font-size:13px;text-align:center;margin:12px 0 0}
 </div>
 <script>
 const AFTER_LOGIN = "/operations";
-const DEMO_TRANSITION_MS = 650;
+const DIVE_SECONDS = 1.5;
+const DIVE_DELAY_SECONDS = .35;
 async function signIn(email,password,isDemo){
   const response = await fetch("/api/operations", {
     method: "POST",
@@ -129,21 +130,35 @@ function resetPending(){
   $('demo').disabled=false;
   demoLabel.textContent='Open demo workspace ';
 }
-window.addEventListener('pageshow',event=>{if(event.persisted)resetPending()});
+let redirecting=false,demoTimeout;
+window.addEventListener('pageshow',event=>{
+  if(!event.persisted)return;
+  window.clearTimeout(demoTimeout);
+  redirecting=false;
+  resetPending();
+  if(shell.classList.contains('gone')){shell.classList.remove('gone');world?.surface()}
+});
 async function enter(isDemo){if(form.classList.contains('busy'))return;err('');form.classList.add('busy');let r;
   if(isDemo){$('demo').disabled=true;demoLabel.textContent='Opening demo workspace… '}
   try{r=await signIn($('email').value,pw.value,isDemo)}catch{r='Could not sign in. Try again.'}
   if(r!==true){resetPending();return err(r)}
   if(isDemo){
     if(!world||still){open();return}
+    scrollTo({top:0});
+    shell.classList.add('gone');
     // Navigate on wall-clock time even if the WebGL render loop stalls.
-    window.setTimeout(open,DEMO_TRANSITION_MS);
-    world.demoZoom(DEMO_TRANSITION_MS/1000);
+    demoTimeout=window.setTimeout(open,(DIVE_SECONDS+DIVE_DELAY_SECONDS)*1000+100);
+    world.dive(open,true);
     return
   }
   resetPending();pw.value='';len=0;scrollTo({top:0});shell.classList.add('gone');
   if(world&&!still)world.dive(open);else open()}
-function open(){window.location.assign(AFTER_LOGIN + (location.hash.startsWith("#/ops") ? location.hash : "#/ops"))}
+function open(){
+  if(redirecting)return;
+  redirecting=true;
+  window.clearTimeout(demoTimeout);
+  window.location.assign(AFTER_LOGIN + (location.hash.startsWith("#/ops") ? location.hash : "#/ops"))
+}
 form.onsubmit=e=>{e.preventDefault();pw.value?enter(false):err('Enter the demo password to sign in.')};
 $('demo').onclick=()=>enter(true);
 $('back').onclick=()=>{$('done').hidden=true;shell.classList.remove('gone');world?.surface();$('email').focus({preventScroll:true})}}
@@ -231,7 +246,7 @@ function paint(){const g=st.g,w=384,h=792;g.clearRect(0,0,w,h);g.save();g.beginP
   if(ok){g.beginPath();g.moveTo(-36,2);g.lineTo(-10,28);g.lineTo(38,-26);g.stroke()}else{g.font='800 100px '+FONT;g.fillText(bad?'!':'₹',0,36)}g.restore();
   g.fillStyle='#0c2447';g.textAlign='center';g.font='700 34px '+FONT;g.fillText(scr.txt||'Tap a shop to pay',0,152);if(ok||bad){g.font='800 84px '+FONT;g.fillText(rs(scr.amt*(ok?Math.min(1,scr.k):1)),0,246)}
   g.restore();st.needsUpdate=true}
-function show(mode,txt,amt){scr={mode,txt,amt,k:0};tw(.7,k=>{scr.k=k;paint()},t=>1-(1-t)**3)}
+function show(mode,txt,amt){if(dived)return;scr={mode,txt,amt,k:0};tw(.7,k=>{scr.k=k;paint()},t=>1-(1-t)**3)}
 
 /* soundbox */
 const sb=new T.Group();sb.position.set(-2.25,0,2.5);sb.rotation.y=.2;W.add(sb);
@@ -343,8 +358,13 @@ if(still){const d=draw;for(let i=0;i<2;i++)d(.01);setInterval(()=>{if(tws.length
 else{intro();let pt=0;requestAnimationFrame(function f(t){requestAnimationFrame(f);const dt=Math.min(.05,(t-pt)/1000||0);pt=t;if(!document.hidden&&$('done').hidden)draw(dt)})}
 cv.classList.add('on');
 return{stats:()=>R.info.render,spark(){const s=shops[nexts++*5%6];if(s.state!='ok'||still)return;hop(s);last=now;fly(mid(s),C0,()=>puff(C0,6,party,4),false,.6,.8)},
-  demoZoom(seconds){tw(seconds,k=>dk=.18*Math.sin(Math.PI*k)**2,lin,0,()=>dk=0)},
-  dive(cb){dived=true;goal=0;rot%=6.283;show('ok','Welcome to Saathi',game.total);puff(new T.Vector3(0,5,1),120,party,9);boom();tw(1.5,k=>dk=k,t=>t*t*t*t,.35,cb)},
+  dive(cb,isDemo=false){
+    if(isDemo){scr={mode:'ready',txt:'Welcome to Saathi',k:1};paint()}
+    else show('ok','Welcome to Saathi',game.total);
+    dived=true;goal=0;rot%=6.283;
+    puff(new T.Vector3(0,5,1),120,party,9);boom();
+    tw(DIVE_SECONDS,k=>dk=k,t=>t*t*t*t,DIVE_DELAY_SECONDS,cb)
+  },
   surface(){dk=0;dived=false;last=now;if(!still){zoom=.35;tw(1.2,k=>zoom=.35+.65*k)}scr={mode:'ready',k:1};paint()}}
 }
 </script>
