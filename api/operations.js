@@ -2,7 +2,7 @@ const { readFile } = require("node:fs/promises");
 const { resolve } = require("node:path");
 const { matchesOperator, readSession, sessionCookie, sessionKey } = require("../lib/operations-session");
 
-const dashboard = resolve(__dirname, "../dist/index.html");
+const dashboard = process.env.LAMBDA_TASK_ROOT && !process.env.VERCEL ? resolve(process.env.LAMBDA_TASK_ROOT, "dist/index.html") : resolve(__dirname, "../dist/index.html");
 
 async function readJSON(req) {
   if (req.body !== undefined && typeof req.body === "object" && !Buffer.isBuffer(req.body)) return req.body;
@@ -20,7 +20,7 @@ module.exports = async function operations(req, res) {
     res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
     res.end(JSON.stringify(error ? { error } : { ok: true }));
   };
-  if (process.env.VERCEL && process.env.SAATHI_APP !== "ops") return reply(404, "Open the separate Operations portal.");
+  if ((process.env.VERCEL || process.env.SAATHI_NETLIFY) && process.env.SAATHI_APP !== "ops") return reply(404, "Open the separate Operations portal.");
 
   if (req.method === "GET" || req.method === "HEAD") {
     const role = readSession(req);
@@ -30,7 +30,7 @@ module.exports = async function operations(req, res) {
     }
     try {
       const html = await readFile(dashboard, "utf8");
-      const mode = process.env.VERCEL && role === "operator" ? "live-operator" : role;
+      const mode = (process.env.VERCEL || process.env.SAATHI_NETLIFY) && role === "operator" ? "live-operator" : role;
       const page = html.replace("<head>", `<head><meta name="saathi-operations-session" content="${mode}">`);
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" });
       return res.end(req.method === "HEAD" ? undefined : page);
@@ -43,7 +43,7 @@ module.exports = async function operations(req, res) {
     res.setHeader("Allow", "GET, HEAD, POST");
     return reply(405, "Unsupported method.");
   }
-  const scheme = process.env.VERCEL ? "https" : "http";
+  const scheme = (process.env.VERCEL || process.env.SAATHI_NETLIFY) ? "https" : "http";
   if (req.headers.origin !== `${scheme}://${req.headers.host}`) return reply(403, "Open the login page on this site.");
   if (!/^application\/json(?:;|$)/i.test(req.headers["content-type"] || "")) return reply(415, "Send JSON.");
   if (Number(req.headers["content-length"]) > 4096) return reply(413, "Request too large.");

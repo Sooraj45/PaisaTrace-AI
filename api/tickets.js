@@ -363,3 +363,9 @@ module.exports.processBackupDeadline = async function processBackupDeadline(tick
   }
   throw new Error("Shared ticket changed during backup processing");
 };
+
+module.exports.processDueHandoffs = async function processDueHandoffs() {
+  const {ledger} = await readLedger(false);
+  const due = ledger.tickets.filter(ticket => backupIsDue(ticket, Date.now()));
+  for (const ticket of due) await module.exports.processBackupDeadline(ticket.id, ticket.handoff.id);
+};
