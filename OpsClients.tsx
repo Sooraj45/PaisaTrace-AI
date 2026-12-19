@@ -52,6 +52,11 @@ function ShopMap({rows,city,active,select,editing,point,pick}:{rows:Client[];cit
     else m.setView((editing?point:rows[0]?[rows[0].lat,rows[0].lng]:null) as L.LatLngTuple || centres[city] as L.LatLngTuple,editing&&point?16:14);
   },[city,editing,pins]);
   useEffect(()=>{if(editing && point && !map.current?.getBounds().contains(point))map.current?.panTo(point);},[lat,lng]);
+  useEffect(()=>{
+    const m=map.current, selected=rows.find(c=>c.id===active);
+    if(!editing && m && selected && !m.getBounds().contains([selected.lat,selected.lng]))
+      m.panTo([selected.lat,selected.lng],{animate:false});
+  },[active,pins,editing]);
   return <div className="cl-map-wrap"><div className="cl-map" ref={node} aria-label={city+" shop map"}/>{tileError&&<small role="status">Street tiles are unavailable. Saved pins and coordinates are still shown.</small>}</div>;
 }
 function localClients():Client[]{return JSON.parse(localStorage.getItem(localKey)||"null")||directory.customers}
@@ -102,7 +107,7 @@ export default function OpsClients({live}:{live:boolean}){
       <ShopMap city={draft.city} rows={[]} editing point={coords(draft.lat,draft.lng)} pick={pick} select={select}/>
       <div className="cl-fields">{(["lat","lng"] as const).map((key,i)=><label key={key}>{i?"Longitude":"Latitude"}<input type="number" required step="any" min={i?-180:-85.05} max={i?180:85.05} value={draft[key]} onChange={e=>field(key,e.target.value)}/></label>)}</div>
       <div className="cl-actions"><button type="submit" className="op-primary">{busy?"Saving…":"Save customer"}</button><button type="button" className="op-secondary" onClick={()=>{setDraft(null);setError("");}}>Cancel</button></div></fieldset></form>:
-      <div className="cl-grid"><div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small></span><ChevronRight size={16}/></button>)}</div>
+      <div className="cl-grid"><div className="cl-panel cl-list"><h2>Customers <span>{rows.length}</span></h2>{loading?<p>Loading customers…</p>:rows.length===0?<p>No registered customers in {city}.</p>:rows.map(c=><button key={c.id} className={current?.id===c.id?"active":""} onClick={()=>select(c.id)} aria-pressed={current?.id===c.id}><Portrait client={c}/><span><strong>{c.name}</strong><small>{c.shop}</small><small className="cl-list-products">{c.products.length?c.products.join(" · "):"No products assigned"}</small></span><ChevronRight size={16}/></button>)}</div>
       <div className="cl-detail">{current&&<article className="cl-panel"><div className="cl-profile"><Portrait client={current}/><div><h2>{current.name}</h2><p><Store size={14}/>{current.shop}</p></div><button className="op-secondary" onClick={()=>start(current)}><Pencil size={14}/>Edit</button></div>
       <p className="cl-address"><MapPin size={15}/>{current.address}, {current.city}</p><h3>Assigned products</h3>
       <div className="cl-products">{current.products.length?current.products.map(p=><span key={p}>{p==="Sound Box"?<Speaker size={17}/>:<QrCode size={17}/>} {p}</span>):<small>No products assigned</small>}</div></article>}
