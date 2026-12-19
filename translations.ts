@@ -118,6 +118,15 @@ Deduction unclear|कटौती समझ नहीं आई|कपात स
 Other|अन्य|इतर
 Note|नोट|नोंद
 Raise ticket|शिकायत करें|तक्रार करा
+Shared demo tickets|साझा डेमो शिकायतें|सामायिक डेमो तक्रारी
+Refresh|फिर से देखें|पुन्हा पाहा
+Loading shared tickets…|साझा शिकायतें लोड हो रही हैं…|सामायिक तक्रारी लोड होत आहेत…
+Live updates paused|लाइव अपडेट रुके हैं|लाइव्ह अपडेट थांबले आहेत
+Raising this ticket shares the shop, city, amount and note with the public demo portal. Use sample details only.|शिकायत भेजने पर दुकान, शहर, राशि और नोट सार्वजनिक डेमो पोर्टल पर दिखेंगे। केवल उदाहरण की जानकारी लिखें।|तक्रार पाठवल्यावर दुकान, शहर, रक्कम आणि नोंद सार्वजनिक डेमो पोर्टलवर दिसतील. फक्त नमुन्याची माहिती लिहा.
+Credited to demo settlement|डेमो सेटलमेंट में जमा|डेमो सेटलमेंटमध्ये जमा
+Refund approved|रिफंड मंज़ूर|परतावा मंजूर
+Reset this device|इस डिवाइस को रीसेट करें|हे डिव्हाइस रीसेट करा
+Shared demo tickets remain in Operations.|साझा डेमो शिकायतें ऑपरेशंस में रहेंगी।|सामायिक डेमो तक्रारी ऑपरेशन्समध्ये राहतील.
 Checking|जाँच जारी|तपास सुरू
 Resolved|हल हुआ|निकाली
 Closed|बंद|बंद

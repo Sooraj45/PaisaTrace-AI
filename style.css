@@ -2619,3 +2619,30 @@ nav button:hover {
 .methodRow p{display:flex;justify-content:space-between;align-items:center;margin-bottom:0}.methodRow progress{margin:5px 0;height:7px}.methodRow{padding:5px 0}.paymentmix .page>section{padding:16px}
 .judgeTitle{display:flex;align-items:center;justify-content:space-between;gap:8px}.judgeTitle strong{color:#754600;background:#fff0cf;border:1px solid #edcf88;border-radius:20px;padding:5px 10px;font-size:11px;letter-spacing:.05em}.judgeResults{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}.judgeResults section{margin:0}.shareLine{margin:12px 0}.shareLine>div:first-child{display:flex;justify-content:space-between}.shareTrack{height:12px;background:#edf2f7;border-radius:8px;overflow:hidden}.shareTrack i{display:block;height:100%;background:#66819e}.shareLine:nth-of-type(2) i{background:#0079bf}.shareDelta{color:#003980}.judgeMetric{display:flex;flex-direction:column;justify-content:center}.judgeMetric>strong{font-size:clamp(24px,4vw,44px);color:#003b80}.judgeMetric p{font-size:14px;margin:0}.pilotFold{margin-top:12px;background:white;border-radius:14px;padding:0 14px}.pilotFold>summary{cursor:pointer;padding:14px 0;font-weight:600}.pilotFold p{padding-bottom:8px}@media(max-width:680px){.judgeResults{grid-template-columns:1fr 1fr;gap:8px}.shareChart{grid-column:1/-1}.judgeResults section{padding:13px}.judgeMetric h3{font-size:15px}.judgeMetric p{font-size:12px}}
 .tourGuide{margin:8px 12px 12px!important;padding:14px 16px;background:linear-gradient(125deg,#002970,#00478c);color:white}.tourGuide h2,.tourGuide small{color:white}.tourGuide small{font-size:11px;letter-spacing:.06em}.tourGuide h2{font-size:19px;margin:5px 0}.tourGuide p{font-size:14px;margin:6px 0 10px}.tourGuide div{display:flex;align-items:center;justify-content:space-between;gap:8px}.tourGuide button,.tourEntry{display:inline-grid;place-items:center;background:white;color:#002970;border-radius:12px;padding:7px 12px;font-size:14px}.tourGuide button:disabled{opacity:.55}.tourEntry{margin:8px 0;border:1px solid #badaef;min-height:48px}
+.ticket-sync {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin: 0 0 .65rem;
+  padding: .4rem .65rem;
+  border: 1px solid #d8e5ed;
+  border-radius: .6rem;
+  background: #f4f9fc;
+  color: #345469;
+  font-size: .78rem;
+}
+.ticket-sync button {
+  min-height: 32px;
+  border: 0;
+  padding: .2rem .45rem;
+  color: #075993;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+[data-form-error]:empty { display: none; }
+[data-form-error]:not(:empty) { color: #a22b29; }
+.ticket-disclosure { padding: .65rem .8rem; border-radius: .6rem; background: #eff6fc; color: #284861; }
+.ticket-disclosure small { display: block; margin-top: .25rem; }

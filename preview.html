@@ -5,7 +5,10 @@
     content="width=device-width,initial-scale=1"
   /><title>Saathi • iPhone 18 Pro concept</title>
   <script>
-    if (new URLSearchParams(location.search).has("ops")) location.replace("dist/index.html?preview#/ops");
+    const opsURL = location.hostname === "paisatrace-ai.vercel.app"
+      ? "https://saathi-operations.vercel.app/"
+      : "dist/index.html?preview#/ops";
+    if (new URLSearchParams(location.search).has("ops")) location.replace(opsURL);
   </script>
   <style>
     * {
@@ -174,9 +177,10 @@
     <button onclick="jump('home')">Home</button
     ><button onclick="jump('splash')">Onboarding</button
     ><button onclick="jump('saathi')">Saathi AI</button
-    ><a href="?ops" target="_blank" rel="noopener">Operations ↗</a>
+    ><a id="operations-link" href="?ops" target="_blank" rel="noopener">Operations ↗</a>
   </aside>
   <script>
+    document.getElementById("operations-link").href = opsURL;
     function jump(page) {
       document.querySelector("iframe").src = "dist/index.html?preview#/" + page;
     }
