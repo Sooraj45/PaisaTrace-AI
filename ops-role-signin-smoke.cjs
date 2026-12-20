@@ -159,10 +159,11 @@ async function run() {
     console.log('PASS mobile market and sign-in in the initial 320×568 and 390×844 viewports, simulated payment and repair, and compact sign-in.');
     const signedAgent=await signIn(page,'farah@demo');
     assert.equal(signedAgent.status(),200);
-    await page.getByRole('heading',{level:1,name:'My tickets'}).waitFor();
+    await page.getByRole('heading',{level:1,name:'Support dashboard'}).waitFor();
     await page.setViewportSize({width:1366,height:900});
     await assertIdentity(page,'farah@demo','Farah','agent');
     assert.equal(await nav.getByRole('button',{name:/Ticket queue|Team|Pilot results|Refund register|Activity log/}).count(),0);
+    await nav.getByRole('button',{name:'My tickets',exact:true}).click();
     await page.getByRole('heading',{name:'Assigned to Farah',exact:true}).waitFor();
     await page.getByRole('button',{name:'Open ticket '+ticket,exact:true}).click();
     const reply='Farah reviewed this demo case in her own workspace.';
@@ -174,7 +175,7 @@ async function run() {
     console.log('PASS Farah sees the newly assigned ticket after signing in on the same tab, replies, and reloads the saved conversation.');
 
     await page.goto(base+'/operations#/ops/team',{waitUntil:'domcontentloaded'});
-    await page.getByRole('heading',{level:1,name:'My tickets'}).waitFor();
+    await page.getByRole('heading',{level:1,name:'Support dashboard'}).waitFor();
     await page.setViewportSize({width:390,height:844});
     await noHorizontalOverflow(page,'mobile inbox');
     await page.getByRole('button',{name:'Open navigation'}).click();
@@ -195,7 +196,7 @@ async function run() {
     await page.locator('input[autocomplete=username]').waitFor();
     await page.goto(base+'/operations',{waitUntil:'domcontentloaded'});
     await page.locator('input[autocomplete=username]').waitFor();
-    console.log('PASS restricted team link returns to My tickets, mobile navigation and Saathi AI open for Farah, an answer links to her inbox, and logout ends the session.');
+    console.log('PASS restricted team link returns to the support dashboard, mobile navigation and Saathi AI open for Farah, an answer links to her inbox, and logout ends the session.');
     assert.deepEqual(attemptedSharedWrites,[],'Public demo attempted shared writes');
     assert.deepEqual(errors,[],'Browser errors');
     console.log('Verified '+base+' with public demo credentials. Shared writes: 0.');

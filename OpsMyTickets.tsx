@@ -3,31 +3,22 @@ import { ArrowUpRight, Inbox } from "lucide-react";
 import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
 import "./OpsInbox.css";
 
-type Ticket = {
-  id: string; assignedTo?: string; merchant: string; reason: string; status: string;
-  priority?: string; updatedAt: number; slaDueAt?: number;
-  demoSla?: boolean;
-  handoff?: { state: string; fromAgent: string; toAgent: string; backupAgent?:string; returnTo?:string; returnedFrom?:string; supervisorReview?:boolean; createdAt:number; acceptDueAt?:number };
-};
-const filters = ["Open", "Awaiting acceptance", "Needs follow-up", "Completed"] as const;
-type Filter = typeof filters[number];
-const isOpen = (ticket:Ticket) => ticket.status === "Received" || ticket.status === "Checking";
-const isPending = (ticket:Ticket) => isOpen(ticket) && ticket.handoff?.state === "pending";
+import { supportFilters as filters, supportGroups, supportOpen as isOpen, supportPending as isPending, type SupportFilter as Filter, type SupportTicket as Ticket } from "./supportDashboard";
 
-export default function OpsMyTickets({agent,tickets,loading,openTicket}:{
+export default function OpsMyTickets({agent,tickets,loading,openTicket,filter="Open",onFilter}:{
   agent: string; tickets: Ticket[]; loading: boolean; openTicket: (id:string)=>void;
+  filter?: Filter; onFilter: (filter:Filter)=>void;
 }) {
-  const [filter,setFilter] = useState<Filter>("Open");
   const [limit,setLimit] = useState(20);
-  const mine = tickets.filter(ticket => ticket.assignedTo === agent);
-  const active = mine.filter(isOpen);
-  const sent = tickets.filter(t => isPending(t) && t.handoff?.fromAgent === agent && !t.handoff.backupAgent && !t.handoff.returnTo && !t.handoff.returnedFrom && !t.handoff.supervisorReview && t.assignedTo === t.handoff.toAgent);
-  const now = useHandoffClock(sent.map(handoffDueAt));
-  const followUp = sent.filter(t => {const due = handoffDueAt(t); return due > 0 && due <= now;});
-  const groups = {Open: active, "Awaiting acceptance": active.filter(isPending), "Needs follow-up":followUp, Completed: mine.filter(t => !isOpen(t))};
+  const midnight = (Math.floor((Date.now()+19_800_000)/86_400_000)+1)*86_400_000-19_800_000;
+  const watched = tickets.filter(ticket=>ticket.assignedTo===agent || ticket.handoff?.fromAgent===agent);
+  const now = useHandoffClock([midnight,...watched.flatMap(ticket=>[ticket.slaDueAt||0,handoffDueAt(ticket)])]);
+  const groups = supportGroups(tickets,agent,now);
+  const active = groups.Open;
+  const followUp = groups["Needs follow-up"];
   const outgoing = filter === "Needs follow-up";
   const rows = groups[filter].sort((a,b) => Number(isPending(b)) - Number(isPending(a)) ||
-    (outgoing ? handoffDueAt(a) - handoffDueAt(b) : filter === "Completed" ? 0 : (a.slaDueAt || Infinity) - (b.slaDueAt || Infinity)) ||
+    (outgoing ? handoffDueAt(a) - handoffDueAt(b) : filter.startsWith("Completed") ? 0 : (a.slaDueAt || Infinity) - (b.slaDueAt || Infinity)) ||
     b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
   return <section className="op-panel ops-mine" aria-label={"My tickets for "+agent}>
     <div className="ops-mine-head"><div className="ops-mine-avatar"><Inbox size={20}/></div>
@@ -36,7 +27,7 @@ export default function OpsMyTickets({agent,tickets,loading,openTicket}:{
         : active.length+" open · "+groups["Awaiting acceptance"].length+" awaiting acceptance"}</p></div>
     </div>
     <div className="ops-mine-filters" role="group" aria-label="Filter my tickets">
-      {filters.map(f=><button type="button" key={f} aria-pressed={filter===f} onClick={()=>{setFilter(f);setLimit(20);}}>{f}{f==="Needs follow-up" && followUp.length>0 && <b className="ops-follow-up-count" aria-hidden="true">{followUp.length}</b>}</button>)}
+      {filters.map(f=><button type="button" key={f} aria-pressed={filter===f} onClick={()=>{onFilter(f);setLimit(20);}}>{f}{f==="Needs follow-up" && followUp.length>0 && <b className="ops-follow-up-count" aria-hidden="true">{followUp.length}</b>}</button>)}
     </div>
     {rows.length ? <ul>{rows.slice(0,limit).map(ticket=>{
       const handoff = ticket.handoff;
@@ -50,6 +41,8 @@ export default function OpsMyTickets({agent,tickets,loading,openTicket}:{
       </button></li>;
     })}</ul> : <p className="ops-mine-empty" role="status"><Inbox size={22} aria-hidden="true"/>{loading ? "Loading shared tickets…" :
       outgoing ? "No overdue outgoing handoffs." : filter === "Awaiting acceptance" ? "No handoffs waiting for "+agent+"." :
+      filter === "Overdue" ? "No overdue tickets assigned to "+agent+"." :
+      filter === "Completed today" ? "No tickets completed today for "+agent+"." :
       filter === "Completed" ? "No completed tickets for "+agent+"." : "No open tickets assigned to "+agent+"."}</p>}
     {rows.length>limit && <button className="op-textlink ops-mine-more" onClick={()=>setLimit(limit+20)}>Show more tickets</button>}
   </section>;

@@ -245,7 +245,7 @@
     function dashboardUrl(access) {
       const hash = location.hash;
       if (/^#\/ops\/[^/?]/.test(hash)) return '/operations' + hash;
-      return '/operations' + (access === 'agent' ? '#/ops/my-tickets' : '#/ops');
+      return '/operations' + (access === 'agent' ? '#/ops/dashboard' : '#/ops');
     }
 
     function setBusy(busy, isDemo) {

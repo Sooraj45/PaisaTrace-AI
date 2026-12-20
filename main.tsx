@@ -141,7 +141,7 @@ if (openPhonePreview) {
   if (!location.hash && new URLSearchParams(location.search).has("chat")) preview.searchParams.set("chat", "");
   location.replace(preview.href);
 }
-if (operationsSession && !location.hash) location.hash = signedIdentity?.access === "agent" ? "/ops/my-tickets" : "/ops";
+if (operationsSession && !location.hash) location.hash = signedIdentity?.access === "agent" ? "/ops/dashboard" : "/ops";
 const localModelAvailable = location.origin === "http://127.0.0.1:4817";
 const chatLanguages = ["en", "hi", "mr", "mix"];
 const localModelIntents = new Set([
@@ -510,7 +510,7 @@ function App() {
       if (active && account) {
         sessionStorage.setItem("saathi-operator-session", "demo");
         sessionStorage.setItem("saathi-ops-account", account.login);
-        if (path === "/ops" && account.access === "agent") go("ops/my-tickets");
+        if (path === "/ops" && account.access === "agent") go("ops/dashboard");
       } else {
         sessionStorage.removeItem("saathi-operator-session");
         sessionStorage.removeItem("saathi-ops-account");
