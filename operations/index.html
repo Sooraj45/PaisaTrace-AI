@@ -7,16 +7,16 @@
   <link rel="icon" type="image/png" href="/saathi-icon.png">
   <script>
     const params = new URLSearchParams(location.search);
-    const chatPreview = params.has("chat") && !params.has("judge") && !location.hash;
-    if (!chatPreview && !params.has("judge")) {
-      location.replace("/operations" + (location.hash || "#/ops"));
+    if (!params.has("judge")) {
+      const route = /^#\/ops(?:[/?]|$)/.test(location.hash)
+        ? location.hash
+        : params.has("chat") ? "#/ops/saathi" : "#/ops";
+      location.replace("/operations" + route);
     } else {
-      const page = new URL(chatPreview ? "preview.html" : "dist/index.html", location.href);
+      const page = new URL("dist/index.html", location.href);
       page.search = location.search;
-      if (!chatPreview) {
-        if (!page.searchParams.has("preview")) page.searchParams.set("preview", "");
-        page.hash = location.hash || "/paymentmix";
-      }
+      if (!page.searchParams.has("preview")) page.searchParams.set("preview", "");
+      page.hash = location.hash || "/paymentmix";
       location.replace(page.href);
     }
   </script>
