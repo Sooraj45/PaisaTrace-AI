@@ -13,6 +13,7 @@ type Ticket = {
 type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string; kind?:string};
 type Props = {
   actor: string;
+  superAdmin?: boolean;
   db: {
     agents: {id: string; name: string}[];
     messages: Conversation[];
@@ -78,9 +79,9 @@ function ReplyTemplates({draft, disabled, onInsert}: {draft:string; disabled:boo
   </details>;
 }
 
-export default function OpsCase({db, ticket, actor, change}:Props) {
+export default function OpsCase({db, ticket, actor, change, superAdmin}:Props) {
   if (!ticket) return <div className="oc-root"><section className="oc-card"><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo records.</p></section></div>;
-  return <CaseDetail key={ticket.id + ":" + actor} db={db} ticket={ticket} actor={actor} change={change}/>;
+  return <CaseDetail key={ticket.id + ":" + actor} db={db} ticket={ticket} actor={actor} change={change} superAdmin={superAdmin}/>;
 }
 
 function ReassignHandoff({ticket, agents, pending, reassign}:{
@@ -111,7 +112,7 @@ function ReassignHandoff({ticket, agents, pending, reassign}:{
   </form>;
 }
 
-function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
+function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Ticket}) {
   const [owner, setOwner] = useState(ticket.assignedTo || "");
   const [messageMode, setMessageMode] = useState<"reply"|"note">("reply");
   const [drafts, setDrafts] = useState({reply:"", note:""});
@@ -134,7 +135,10 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
   const lateHandoff = awaiting && acceptBy > 0 && now >= acceptBy;
   const backupDue = lateHandoff && Boolean(handoff?.backupAgent || handoff?.returnTo || handoff?.returnedFrom);
   const myCase = actor === ticket.assignedTo;
-  const canWork = (actor !== "Supervisor" || handoff?.takenOver) && open && (!handoff || (handoff.state === "accepted" && myCase));
+  const routineActions = actor !== "Supervisor" || (superAdmin && !handoff);
+  const canWork = open && (handoff
+    ? handoff.state === "accepted" && myCase && (actor !== "Supervisor" || handoff.takenOver)
+    : superAdmin || myCase);
   const deadline = ticket.slaDueAt;
   const overdue = open && !!deadline && deadline < Date.now();
   useEffect(() => {
@@ -225,7 +229,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
               return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{m.kind === "handoff_accepted" ? <Check size={14}/> : handoffEvent ? <ArrowUpRight size={14}/> : internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{handoffEvent || (internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support")}</strong>{handoffEvent && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
             })}
           </ol>
-          {canWork && actor !== "Supervisor" && !task && <form className="oc-compose" onSubmit={async e => {
+          {canWork && routineActions && !task && <form className="oc-compose" onSubmit={async e => {
             e.preventDefault(); const body = drafts[messageMode].trim(); if (!body) return;
             if (await update(ticket,ticket.status,body,{},messageMode === "note",true)) setDrafts(prev=>({...prev,[messageMode]:""}));
           }}>
@@ -251,7 +255,7 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
       <div className="oc-stack">
         <section className="oc-card">
           <h2><UserRound size={18}/>Case owner</h2>
-          {open && !handoff && actor !== "Supervisor" ? <form onSubmit={async e=>{
+          {canWork && !handoff ? <form onSubmit={async e=>{
             e.preventDefault(); if (!owner || owner === ticket.assignedTo) return;
             await update(ticket,ticket.status,"Assigned to " + owner,{assignedTo:owner},true);
           }}>
@@ -283,10 +287,10 @@ function CaseDetail({db, ticket, actor, change}: Props & {ticket:Ticket}) {
             <div className="oc-actions"><button type="submit" className="oc-primary" disabled={pending || formChanged || (task.type === "resolve" && (!reason.trim() || !detail.trim())) || (task.type === "request" && !detail.trim()) || (task.type === "escalate" && (!overdue || !handoffAgent || !detail.trim()))}>{task.type === "escalate" ? "Confirm escalation" : task.type === "resolve" ? "Confirm resolution" : task.type === "refund" ? "Confirm refund" : "Send request"}</button><button type="button" className="oc-soft" disabled={pending} onClick={()=>{setTask(null);setError("");}}>Cancel</button></div>
           </form> : <div className="oc-actionlist">
             <button className="oc-primary" disabled={pending} onClick={()=>ask("resolve")}><TicketCheck size={15}/>Resolve ticket</button>
-            {actor !== "Supervisor" && refundEligible && <button className="oc-soft" disabled={pending} onClick={()=>ask("refund")}><Banknote size={15}/>Approve refund</button>}
-            {actor !== "Supervisor" && <button className="oc-soft" disabled={pending} onClick={()=>ask("request")}><MessageSquareText size={15}/>Request more info</button>}
+            {routineActions && refundEligible && <button className="oc-soft" disabled={pending} onClick={()=>ask("refund")}><Banknote size={15}/>Approve refund</button>}
+            {routineActions && <button className="oc-soft" disabled={pending} onClick={()=>ask("request")}><MessageSquareText size={15}/>Request more info</button>}
             {actor !== "Supervisor" && overdue && myCase && <button className="oc-soft oc-handoff" disabled={pending} onClick={()=>ask("escalate")}><ArrowUpRight size={15}/>Escalate overdue ticket</button>}
-            {actor !== "Supervisor" && !high && <button className="oc-soft" disabled={pending} onClick={()=>update(ticket,"Checking","Marked high priority",{priority:"High"},true)}><Flag size={14}/>Mark high priority</button>}
+            {routineActions && !high && <button className="oc-soft" disabled={pending} onClick={()=>update(ticket,"Checking","Marked high priority",{priority:"High"},true)}><Flag size={14}/>Mark high priority</button>}
           </div>}
         </section>}
       </div>

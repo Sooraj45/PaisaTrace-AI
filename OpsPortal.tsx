@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
-import { Activity, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Search, Sparkles, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Activity, ArrowLeft, ArrowRight, CalendarDays, ChartNoAxesCombined, ChevronRight, ClipboardList, Headphones, Inbox, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Search, ShieldCheck, Sparkles, TicketCheck, UserRound, UsersRound, X } from "lucide-react";
 import roster from "./ops-team.json" with {type:"json"};
 import TeamWorkload from "./TeamWorkload";
 import {ComparisonPhoto,type PhotoSnapshot} from "./PhotoSnapshot";
@@ -34,15 +34,8 @@ const sections = [
 const open = (t: any) => t.status === "Received" || t.status === "Checking";
 const queueScope = (value: string|null): OpsQueueScope =>
   value === "overdue" || value === "open" || value === "resolved-today" ? value : "all";
-const demoAgents = [...roster.map(member=>member.name), "Supervisor"];
-const demoAgentKey = "saathi-ops-demo-agent";
-function sessionAgent() {
-  try {
-    const name = sessionStorage.getItem(demoAgentKey);
-    if (name && demoAgents.includes(name)) return name;
-  } catch { /* Keep the identity in this tab's memory. */ }
-  return demoAgents[0];
-}
+const agentSections = new Set(["my-tickets", "saathi", "clients"]);
+const demoIds = ["admin@demo", ...roster.map(({name}) => name.toLowerCase()+"@demo")];
 const fmtDate = (n: number) => new Date(n).toLocaleDateString("en-IN", {day:"numeric", month:"short", year:"numeric", timeZone:"Asia/Kolkata"});
 
 function Wordmark() {
@@ -58,9 +51,15 @@ function Wordmark() {
   </svg>;
 }
 
-function OpsLogin({db, onLogin, onMerchant}: any) {
+function OpsLogin({onLogin, onMerchant}: any) {
   const [error,setError] = useState("");
-  const active = db.tickets.filter(open);
+  function signIn(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const id = String(form.get("login")).trim().toLowerCase();
+    if (demoIds.includes(id) && form.get("password") === "demo") onLogin(id);
+    else setError("Check your demo login ID and password.");
+  }
   return <div className="ops-login">
     <div className="ops-login-wrap">
       <div className="ops-login-story">
@@ -69,22 +68,22 @@ function OpsLogin({db, onLogin, onMerchant}: any) {
           <h1>Payment <br/>operations.</h1>
           <p>Track merchant issues from the first report to the final settlement.</p>
         </div>
-        <div className="ops-login-metrics"><div><strong>{active.length}</strong><span>Open tickets</span></div><div><strong>{active.filter((x:any)=>x.slaDueAt < Date.now()).length}</strong><span>Overdue</span></div></div>
       </div>
       <div className="ops-login-form">
         <div className="ops-demo-tag"><i/>Demo workspace</div>
-        <h2>Operator sign-in</h2>
-        <p>Explore the ticket queue and pilot results using simulated merchant records.</p>
-        <button className="op-primary" onClick={onLogin}>Open demo workspace <ArrowRight size={16}/></button>
+        <h2>Operations sign-in</h2>
+        <p>Sign in as a support agent or the demo super admin.</p>
+        <form onSubmit={signIn}>
+          <label>Login ID<input name="login" required autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="farah@demo"/></label>
+          <label>Password<input name="password" type="password" required autoComplete="current-password"/></label>
+          {error && <p className="op-error" role="alert">{error}</p>}
+          <button className="op-primary">Sign in <ArrowRight size={15}/></button>
+        </form>
         <details className="ops-signin-details">
-          <summary>Sign in with demo credentials</summary>
-          <p>Demo email <b>ops@demo</b> · Password <b>demo</b></p>
-          <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget); if(String(f.get("email")).trim().toLowerCase()==="ops@demo" && f.get("password")==="demo"){setError("");onLogin();}else setError("Check the demo email and password.");}}>
-            <label>Email<input name="email" defaultValue="ops@demo" required autoComplete="off"/></label>
-            <label>Password<input name="password" type="password" required autoComplete="off"/></label>
-            {error && <p className="op-error" role="alert">{error}</p>}
-            <button className="op-secondary">Sign in <ArrowRight size={15}/></button>
-          </form>
+          <summary>Demo login IDs</summary>
+          <p>Super admin · <b>admin@demo</b></p>
+          <p>Agents · {demoIds.slice(1).join(", ")}</p>
+          <p>Demo password · <b>demo</b></p>
         </details>
         <button className="op-textlink" onClick={onMerchant}><ArrowLeft size={15}/> Merchant app</button>
       </div>
@@ -190,9 +189,27 @@ function Audit({rows,tickets,shared,live}: any) {
   </div>;
 }
 
-export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change,judgeMode,tourGuide,syncNotice,inboxLoading,liveOps,liveInbox}: any) {
+function agentWorkspace(db: any, agent: string) {
+  const notified = new Set(db.messages.filter((m:any) => m.internal && m.fromAgent===agent &&
+    (m.kind==="handoff_backup_activated" || m.kind==="handoff_returned")).map((m:any)=>m.ticketId));
+  const tickets = db.tickets.filter((ticket:any) => {
+    if (ticket.assignedTo===agent || notified.has(ticket.id)) return true;
+    const h = ticket.handoff;
+    return h?.state==="pending" && [h.fromAgent,h.toAgent,h.returnTo,h.backupAgent].includes(agent);
+  });
+  const ids = new Set(tickets.map((ticket:any)=>ticket.id));
+  return {...db,tickets,messages:db.messages.filter((message:any)=>ids.has(message.ticketId))};
+}
+
+export default function OpsPortal({db:workspace,path,go,auth,identity,onLogin,onLogout,write,change,judgeMode,tourGuide,syncNotice,inboxLoading,liveOps,liveInbox}: any) {
   const [menu,setMenu] = useState(false);
-  const [agent,setAgent] = useState(sessionAgent);
+  const agent = identity?.actor || "";
+  const admin = identity?.access === "super-admin";
+  const displayName = admin ? "Super admin" : agent;
+  const AccountIcon = admin ? ShieldCheck : UserRound;
+  const db = React.useMemo(()=>admin || !agent ? workspace : agentWorkspace(workspace,agent),[workspace,admin,agent]);
+  const assistantDB = React.useMemo(()=>({tickets:db.tickets,agents:admin ? db.agents : db.agents.filter((a:any)=>a.name===agent)}),[db.tickets,db.agents,admin,agent]);
+  const visibleSections = admin ? sections : sections.filter(s=>agentSections.has(s.id));
   const navPanel = useRef<HTMLDivElement>(null);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const pageTitle = useRef<HTMLHeadingElement>(null);
@@ -225,8 +242,9 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
   const selectedTicket = db.tickets.find((x:any)=>x.id===(ticketId||section));
   const isCase = !sectionInfo || Boolean(ticketId);
   const title = isCase ? "Ticket details" : sectionInfo?.title;
-  const previousView = sections.find(v => location.state?.from === (v.id ? "/ops/"+v.id : "/ops"));
-  const activeSection = isCase ? (previousView?.id === "refunds" || previousView?.id === "my-tickets" ? previousView.id : "queue") : section;
+  const previousView = visibleSections.find(v => location.state?.from === (v.id ? "/ops/"+v.id : "/ops"));
+  const ticketList = admin ? "queue" : "my-tickets";
+  const activeSection = isCase ? (previousView?.id === "refunds" || previousView?.id === "my-tickets" ? previousView.id : ticketList) : section;
   const navigate = (view:string) => {
     setMenu(false);
     go(view);
@@ -245,16 +263,11 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
   }
   const changeAsAgent = (ticket:any, status:string, text:string, patch={}, internal=false, appendOnly=false) =>
     change(ticket,status,text,patch,internal,appendOnly,agent);
-  function switchAgent(next:string) {
-    if (!demoAgents.includes(next)) return;
-    setAgent(next);
-    try { sessionStorage.setItem(demoAgentKey,next); } catch { /* React state persists for this visit. */ }
-    if (section !== "my-tickets" && section !== "saathi") navigate("ops/my-tickets");
-  }
   const merchant = ()=>{setMenu(false);go("home");};
-  if(!auth) return <OpsLogin db={db} onLogin={onLogin} onMerchant={merchant}/>;
+  if(!auth || !identity) return <OpsLogin onLogin={onLogin} onMerchant={merchant}/>;
+  if (!admin && sectionInfo && !agentSections.has(section)) return <Navigate to="/ops/my-tickets" replace/>;
   const today=fmtDate(Date.now());
-  return <OpsAssistantSession key={liveOps ? "operator" : "demo"}><div className="ops-layout">
+  return <OpsAssistantSession key={identity.login}><div className="ops-layout">
     <button className="ops-skip" type="button" onClick={()=>pageTitle.current?.focus()}>Skip to main content</button>
     {menu && <div className="ops-scrim" aria-hidden="true" onClick={closeMenu}/>}
     <div id="ops-navigation" ref={navPanel} className={"ops-sidebar"+(menu?" expanded":"")} role={menu?"dialog":undefined} aria-label={menu?"Operations menu":undefined} aria-modal={menu||undefined}>
@@ -264,21 +277,19 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
       </div>
       <div className="ops-side-content"><div className="ops-side-label">WORKSPACE</div>
         <div role="navigation" aria-label="Operations navigation" className="ops-side-links">
-          {sections.filter(s=>s.id!=="clients").map(({id,label,icon:Icon})=><button key={id} data-assistant={id==="saathi"||undefined} className={id===activeSection?"current":""} aria-current={id===activeSection?"page":undefined} onClick={()=>id==="queue"?openQueue():navigate(id?"ops/"+id:"ops")}><Icon size={18}/><span>{label}</span>{id==="queue"&&<b className="ops-count">{db.tickets.filter(open).length}</b>}</button>)}
+          {visibleSections.filter(s=>s.id!=="clients").map(({id,label,icon:Icon})=><button key={id} data-assistant={id==="saathi"||undefined} className={id===activeSection?"current":""} aria-current={id===activeSection?"page":undefined} onClick={()=>id==="queue"?openQueue():navigate(id?"ops/"+id:"ops")}><Icon size={18}/><span>{label}</span>{id==="queue"&&<b className="ops-count">{db.tickets.filter(open).length}</b>}</button>)}
         </div>
         <div className="ops-side-label secondary">Customer Details</div>
         <div role="navigation" aria-label="Customer details" className="ops-side-links"><button aria-current={section==="clients"?"page":undefined} className={section==="clients"?"current":""} onClick={()=>navigate("ops/clients")}><UsersRound size={18}/><span>Client</span></button></div>
       </div>
-      <div className="ops-identity"><span className="ops-staff-icon"><Headphones size={18}/></span><div><b>Demo operator</b><small>ops@demo</small></div><button aria-label="Log out" title="Log out" onClick={()=>{setMenu(false);onLogout();}}><LogOut size={17}/></button></div>
+      <div className="ops-identity"><span className="ops-staff-icon"><AccountIcon size={18}/></span><div><b>{admin ? displayName : agent+" · Agent"}</b><small>{identity.login}</small></div><button aria-label="Log out" title="Log out" onClick={()=>{setMenu(false);onLogout();}}><LogOut size={17}/></button></div>
     </div>
     <div className="ops-workspace" inert={menu}>
       <div className="ops-top"><button ref={menuToggle} className="ops-menu-btn" aria-label="Open navigation" aria-controls="ops-navigation" aria-expanded={menu} onClick={()=>setMenu(true)}><Menu size={20}/></button>
         <div className="ops-crumb"><LayoutDashboard size={16}/><span>Workspace</span><ChevronRight size={13}/><b>{isCase ? "Ticket details" : sectionInfo?.label}</b></div>
         <div className="ops-header-tools"><span className="ops-demo-tag"><i/>Demo data</span>
-          <label className="ops-agent-picker"><UserRound size={15} aria-hidden="true"/><span>Agent</span><select aria-label="Demo agent" value={agent} onChange={e=>switchAgent(e.target.value)}>
-            {demoAgents.map(name=><option key={name}>{name}</option>)}
-          </select></label>
-          {!judgeMode && <OpsTicketAlerts key={agent} agent={agent} inbox={liveInbox} waiting={liveOps && !liveInbox}
+          <span className="ops-current-user" title={identity.login}><AccountIcon size={16} aria-hidden="true"/>{displayName}</span>
+          {!judgeMode && <OpsTicketAlerts key={agent} agent={agent} inbox={admin ? liveInbox : null} waiting={liveOps && !liveInbox}
             tickets={db.tickets} messages={db.messages} path={path} openTicket={openTicket}/>}
         </div>
       </div>
@@ -287,20 +298,20 @@ export default function OpsPortal({db,path,go,auth,onLogin,onLogout,write,change
           {section===""?<div className="ops-overview-actions">
             <span className="ops-date"><CalendarDays size={15}/>{today}</span>
             <button type="button" className="op-primary" aria-label="Client directory" onClick={()=>navigate("ops/clients")}><UsersRound size={16} aria-hidden="true"/>Client</button>
-          </div>:isCase?<button className="op-secondary" onClick={()=>previousView ? back(-1) : navigate("ops/queue")}><ArrowLeft size={15}/>{previousView?.label || "Ticket queue"}</button>:null}
+          </div>:isCase?<button className="op-secondary" onClick={()=>previousView ? back(-1) : navigate("ops/"+ticketList)}><ArrowLeft size={15}/>{previousView?.label || (admin ? "Ticket queue" : "My tickets")}</button>:null}
         </div>
         {judgeMode && tourGuide}
         {section!=="clients" && syncNotice}
         {activeSection==="my-tickets" && <div hidden={isCase}><OpsMyTickets key={agent} agent={agent} tickets={db.tickets} loading={inboxLoading} openTicket={openTicket}/></div>}
         {activeSection==="queue" && <div hidden={isCase}><OpsQueue key={agent+":"+agentFilter} db={db} write={write} change={changeAsAgent} scope={scope} onScope={setScope} openTicket={openTicket} initialAgent={agentFilter}/></div>}
         {activeSection==="refunds" && <div hidden={isCase}><OpsRefunds db={db} openTicket={openTicket} loading={inboxLoading}/></div>}
-        {isCase ? (selectedTicket ? <OpsCase key={agent+":"+selectedTicket.id} actor={agent} db={db} ticket={selectedTicket} change={changeAsAgent}/> : inboxLoading && (ticketId || section).startsWith("TKT-L-") ? null : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket could not be found in the demo workspace.</p><button className="op-secondary" onClick={()=>openQueue()}>Open ticket queue</button></div>)
+        {isCase ? (selectedTicket ? <OpsCase key={agent+":"+selectedTicket.id} actor={agent} superAdmin={admin} db={db} ticket={selectedTicket} change={changeAsAgent}/> : inboxLoading && (ticketId || section).startsWith("TKT-L-") ? null : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket is unavailable in your workspace.</p><button className="op-secondary" onClick={()=>navigate("ops/"+ticketList)}>{admin ? "Open ticket queue" : "Open my tickets"}</button></div>)
         : section === "queue" || section === "refunds" || section === "my-tickets" ? null
         : section === "pilot" ? <div className="ops-pilot-wrap"><Pilot pilot={db.pilot||seedPilot()} write={write}/>{!judgeMode && <a className="op-secondary ops-tour-link" href="?judge#/paymentmix">Start judge walkthrough <ArrowRight size={16}/></a>}</div>
         : section === "clients" ? <Suspense fallback={<p role="status">Loading client directory…</p>}><OpsClients live={liveOps} agent={agent}/></Suspense>
         : section === "activity" ? <Audit rows={db.audit} tickets={db.tickets} shared={liveInbox} live={liveOps}/>
         : section === "team" ? <TeamWorkload agents={db.agents} tickets={db.tickets} showAgent={name=>openQueue("all",name)}/>
-        : section === "saathi" ? <Suspense fallback={<p role="status">Opening Saathi AI…</p>}><OpsAssistant key={agent} db={db} agent={agent} live={!!liveOps} inboxLoading={!!inboxLoading} inboxUnavailable={!!liveOps && !liveInbox && !inboxLoading} go={openAssistantSource}/></Suspense>
+        : section === "saathi" ? <Suspense fallback={<p role="status">Opening Saathi AI…</p>}><OpsAssistant key={agent} db={assistantDB} agent={agent} superAdmin={admin} live={!!liveOps} inboxLoading={!!inboxLoading} inboxUnavailable={!!liveOps && !liveInbox && !inboxLoading} go={openAssistantSource}/></Suspense>
         : <OpsOverview db={db} openQueue={openQueue} openTicket={openTicket} openPilot={()=>navigate("ops/pilot")}/>}
       </div>
     </div>

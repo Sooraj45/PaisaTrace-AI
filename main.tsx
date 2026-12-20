@@ -1,5 +1,6 @@
 import { pilotEvent, seedPilot, pilotDay } from "./pilot";
 import OpsPortal from "./OpsPortal";
+import operationsTeam from "./ops-team.json" with { type: "json" };
 import {
   sharedRole,
   operationsURL,
@@ -114,6 +115,20 @@ import "./style.css";
 import { Launch, FeatureTour } from "./Launch";
 const judgeMode = new URLSearchParams(location.search).has("judge");
 const operationsSession = document.querySelector<HTMLMetaElement>('meta[name="saathi-operations-session"]')?.content;
+type OpsIdentity = { actor: string; access: "agent" | "super-admin"; login: string };
+const demoAdmin: OpsIdentity = { actor: "Supervisor", access: "super-admin", login: "admin@demo" };
+function localAccount(login: string | null): OpsIdentity | undefined {
+  if (login === "admin@demo") return demoAdmin;
+  const member = operationsTeam.find(agent => agent.name.toLowerCase() + "@demo" === login);
+  if (member && login) return { actor: member.name, access: "agent", login };
+}
+const operationsMeta = (field: string) =>
+  document.querySelector<HTMLMetaElement>('meta[name="saathi-operations-' + field + '"]')?.content;
+const signedIdentity: OpsIdentity | undefined = operationsSession ? {
+  actor: operationsMeta("actor") || "Supervisor",
+  access: operationsMeta("access") === "agent" ? "agent" : "super-admin",
+  login: operationsMeta("login") || (operationsSession === "demo" ? "admin@demo" : "ops@demo"),
+} : undefined;
 const dedicatedOperations = !!operationsSession || !!document.querySelector('meta[name="saathi-operations-required"]') || sharedRole === "ops";
 const serverOperations = dedicatedOperations || location.origin === "http://127.0.0.1:4817";
 // Open bookmarked desktop workspace links in the original merchant phone preview.
@@ -125,7 +140,7 @@ if (openPhonePreview) {
   if (!location.hash && new URLSearchParams(location.search).has("chat")) preview.searchParams.set("chat", "");
   location.replace(preview.href);
 }
-if (operationsSession && !location.hash) location.hash = "/ops";
+if (operationsSession && !location.hash) location.hash = signedIdentity?.access === "agent" ? "/ops/my-tickets" : "/ops";
 const localModelAvailable = location.origin === "http://127.0.0.1:4817";
 const chatLanguages = ["en", "hi", "mr", "mix"];
 const localModelIntents = new Set([
@@ -438,9 +453,17 @@ function App() {
     const sync = (event: StorageEvent) => {
       if (event.key === "saathi-appearance")
         setTheme(event.newValue === "dark" ? "dark" : "light");
+      if (operationsSession && event.key === "saathi-ops-session-change") location.reload();
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted && operationsSession) location.reload();
     };
     window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", restore);
+    };
   }, []);
   function switchTheme() {
     const next = theme === "light" ? "dark" : "light";
@@ -458,7 +481,10 @@ function App() {
     [rev, reverse] = useState(false),
     [filters, filter] = useState<any>({}),
     [party, celebrate] = useState(false);
-  async function login(active: boolean) {
+  const [localIdentity, setLocalIdentity] = useState(() =>
+    judgeMode ? demoAdmin : localAccount(sessionStorage.getItem("saathi-ops-account")) || demoAdmin);
+  const identity = signedIdentity || localIdentity;
+  async function login(active: boolean, accountId = "admin@demo") {
     if (operationsSession && !active) {
       try {
         const response = await fetch("/api/operations", {
@@ -467,16 +493,26 @@ function App() {
           body: JSON.stringify({ logout: true }),
         });
         if (!response.ok) throw new Error("Logout failed");
+        try { localStorage.setItem("saathi-ops-session-change", String(Date.now())); } catch {}
         window.location.replace("/saathi-login.html#/ops");
       } catch {
         say("Could not sign out. Try again.");
       }
       return;
     }
+    const account = localAccount(accountId);
+    if (active && !account) return;
+    setLocalIdentity(active && account ? account : demoAdmin);
     setAuth(active);
     if (!judgeMode) {
-      if (active) sessionStorage.setItem("saathi-operator-session", "demo");
-      else sessionStorage.removeItem("saathi-operator-session");
+      if (active && account) {
+        sessionStorage.setItem("saathi-operator-session", "demo");
+        sessionStorage.setItem("saathi-ops-account", account.login);
+        if (path === "/ops" && account.access === "agent") go("ops/my-tickets");
+      } else {
+        sessionStorage.removeItem("saathi-operator-session");
+        sessionStorage.removeItem("saathi-ops-account");
+      }
     }
   }
   const ops = p === "ops" && auth,
@@ -581,7 +617,7 @@ function App() {
         }
       d.audit.unshift({
         action,
-        user: ops ? "ops@demo" : u.name,
+        user: ops ? identity.actor : u.name,
         createdAt: Date.now(),
         time: new Date().toLocaleString(),
         changes,
@@ -2525,6 +2561,7 @@ function App() {
     appendOnly = false,
     actor?: string,
   ) {
+    if (ops) actor = identity.actor;
     if (
       !ops &&
       (internal || status === "Resolved" || Object.keys(patch).length)
@@ -2603,6 +2640,8 @@ function App() {
       if (!y || y.status !== x.status || y.updatedAt !== x.updatedAt)
         throw Error("Ticket changed. Review the latest status.");
       const handoff = y.handoff;
+      if (ops && identity.access === "agent" && !handoff && y.assignedTo !== actor)
+        throw Error("Only the assigned agent can update this ticket.");
       if (patch.takeOver) {
         if (!ops || actor !== "Supervisor" || !open(y) || handoff?.state !== "pending" || handoff.fromAgent !== actor ||
             y.assignedTo !== handoff.toAgent || Date.now() < (handoff.acceptDueAt ?? handoff.createdAt+(y.demoSla?60000:1800000)) ||
@@ -2615,7 +2654,7 @@ function App() {
           previousHandoffId:handoff.id,fromAgent:handoff.toAgent,toAgent:actor,text:"Supervisor took over the overdue handoff from "+handoff.toAgent+"."});
         return;
       }
-      if (actor === "Supervisor" && !redirectTo && !(handoff?.takenOver && y.assignedTo===actor && status==="Resolved" && !internal && !Object.keys(patch).length))
+      if (actor === "Supervisor" && handoff && !redirectTo && !(handoff.takenOver && y.assignedTo===actor && status==="Resolved" && !internal && !Object.keys(patch).length))
         throw Error("Choose an agent for this case.");
       if (accept) {
         if (!open(y) || handoff?.state !== "pending")
@@ -4140,7 +4179,8 @@ function App() {
           path={path}
           go={go}
           auth={auth}
-          onLogin={() => login(true)}
+          identity={identity}
+          onLogin={(accountId?: string) => login(true, accountId)}
           onLogout={() => {
             void login(false);
             if (!operationsSession) go("ops");

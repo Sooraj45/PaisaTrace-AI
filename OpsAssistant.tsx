@@ -9,7 +9,8 @@ import "./OpsAssistant.css";
 
 const copy = {
   en: {
-    hello: "Hello", intro: "What would you like to check in your support workspace?",
+    hello: "Hello", intro: "What would you like to check in your support workspace?", myTickets:"My tickets", superAdmin:"Super admin",
+    agentIntro:"Ask about your tickets, handoffs or the customer directory.",
     language: "Chat language", newChat: "New chat", prompts: "Suggested questions",
     labels: ["Ticket queue", "Overdue tickets", "My workload", "Handoffs", "Customer directory"],
     questions: ["How many tickets are open?", "Which tickets are overdue?", "What is my workload?", "Which handoffs need a response?", "Which customers are in Mumbai?"],
@@ -17,7 +18,8 @@ const copy = {
     speak: "Dictate a question", stop: "Stop dictation", listening: "Listening…", voiceError: "Voice input is unavailable. You can type your question.",
   },
   hi: {
-    hello: "नमस्ते", intro: "सहायता टीम के काम के बारे में क्या जानना चाहेंगे?",
+    hello: "नमस्ते", intro: "सहायता टीम के काम के बारे में क्या जानना चाहेंगे?", myTickets:"मेरे टिकट", superAdmin:"सुपर एडमिन",
+    agentIntro:"अपने टिकट, हस्तांतरण या ग्राहक सूची के बारे में पूछें।",
     language: "चैट की भाषा", newChat: "नई चैट", prompts: "सुझाए गए सवाल",
     labels: ["टिकट सूची", "समय सीमा पार", "मेरा काम", "सौंपे गए टिकट", "ग्राहक सूची"],
     questions: ["कितने टिकट खुले हैं?", "किन टिकटों की समय सीमा पार हो गई है?", "मेरे पास कितने टिकट हैं?", "किन हैंडऑफ़ का जवाब बाकी है?", "मुंबई में कौन से ग्राहक हैं?"],
@@ -25,7 +27,8 @@ const copy = {
     speak: "सवाल बोलें", stop: "सुनना बंद करें", listening: "सुन रहे हैं…", voiceError: "आवाज़ से सवाल लेना संभव नहीं है। आप अपना सवाल लिख सकते हैं।",
   },
   mr: {
-    hello: "नमस्कार", intro: "सहाय्य टीमच्या कामाबद्दल काय जाणून घ्यायचे आहे?",
+    hello: "नमस्कार", intro: "सहाय्य टीमच्या कामाबद्दल काय जाणून घ्यायचे आहे?", myTickets:"माझी तिकिटे", superAdmin:"सुपर ॲडमिन",
+    agentIntro:"तुमची तिकिटे, सोपवलेली प्रकरणे किंवा ग्राहक यादी याबद्दल विचारा.",
     language: "चॅटची भाषा", newChat: "नवीन चॅट", prompts: "सुचवलेले प्रश्न",
     labels: ["तिकीट यादी", "मुदत संपलेली तिकिटे", "माझे काम", "सोपवलेली तिकिटे", "ग्राहक यादी"],
     questions: ["किती तिकिटे उघडी आहेत?", "कोणत्या तिकिटांची मुदत संपली आहे?", "माझ्याकडे किती तिकिटे आहेत?", "कोणत्या हँडऑफला उत्तर द्यायचे आहे?", "मुंबईत कोणते ग्राहक आहेत?"],
@@ -47,9 +50,17 @@ interface Recognition {
   abort(): void;
 }
 type SpeechWindow = Window & { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
-type Props = { db: any; agent: string; live: boolean; go: (route: string) => void; inboxLoading?: boolean; inboxUnavailable?: boolean };
+type Props = { db: any; agent: string; superAdmin: boolean; live: boolean; go: (route: string) => void; inboxLoading?: boolean; inboxUnavailable?: boolean };
 
-function AssistantThread({ db, agent, live, go, inboxLoading, inboxUnavailable }: Props) {
+function sourceForRole(answer:OpsAnswer, superAdmin:boolean, locale:ReplyLanguage):OpsAnswer {
+  if (superAdmin) return answer;
+  const myTickets = copy[locale].myTickets;
+  const links = answer.links.map(link=>/^ops\/(queue|team|refunds)(?:\?|$)/.test(link.route)
+    ? {route:"ops/my-tickets",label:myTickets} : link);
+  return {...answer,links,source:links.some(link=>link.route.startsWith("ops/clients")) ? answer.source : myTickets};
+}
+
+function AssistantThread({ db, agent, superAdmin, live, go, inboxLoading, inboxUnavailable }: Props) {
   const conversation = useSupportConversation(agent);
   const { turns, locale, finishPending } = conversation;
   const t = copy[locale];
@@ -86,14 +97,14 @@ function AssistantThread({ db, agent, live, go, inboxLoading, inboxUnavailable }
           inboxLoading: source === "inbox" ? false : inboxLoading,
           inboxUnavailable: inboxUnavailable || (source === "inbox" && Boolean(loading)),
         });
-        answers.set(turn, answer);
+        answers.set(turn, sourceForRole(answer,superAdmin,turn.locale));
       }
       if (answers.size) finishPending(answers);
       if (Number.isFinite(nextDeadline)) timer = window.setTimeout(finishAvailable, Math.max(0, nextDeadline - Date.now()));
     }
     finishAvailable();
     return () => window.clearTimeout(timer);
-  }, [turns, db, agent, clients, directoryState, inboxLoading, inboxUnavailable, finishPending]);
+  }, [turns, db, agent, superAdmin, clients, directoryState, inboxLoading, inboxUnavailable, finishPending]);
 
   useEffect(() => {
     const history = transcript.current;
@@ -142,7 +153,7 @@ function AssistantThread({ db, agent, live, go, inboxLoading, inboxUnavailable }
     if (!question) return;
     stopVoice();
     const context = { db, agent, locale: language, clients, directoryState, inboxLoading, inboxUnavailable };
-    conversation.add({ question, locale: language, answer: answerOpsQuestion(question, context) });
+    conversation.add({ question, locale: language, answer: sourceForRole(answerOpsQuestion(question, context),superAdmin,language) });
     setDraft("");
     if (promptDetails.current) promptDetails.current.open = false;
   }
@@ -157,7 +168,7 @@ function AssistantThread({ db, agent, live, go, inboxLoading, inboxUnavailable }
       const Icon = promptIcons[i];
       return <button key={i} type="button" onClick={() => submit(t.questions[i], locale)}>
         <span className="osa-prompt-icon"><Icon size={17} aria-hidden="true" /></span>
-        <span>{label}</span><CornerUpRight size={14} aria-hidden="true" />
+        <span>{!superAdmin && i===0 ? t.myTickets : label}</span><CornerUpRight size={14} aria-hidden="true" />
       </button>;
     })}
   </div>;
@@ -173,7 +184,7 @@ function AssistantThread({ db, agent, live, go, inboxLoading, inboxUnavailable }
     </div>
     {turns.length === 0 && <>
       <div className="osa-welcome">
-        <div><h2>{t.hello}, {agent}!</h2><p>{t.intro}</p></div>
+        <div><h2>{t.hello}, {superAdmin ? t.superAdmin : agent}!</h2><p>{superAdmin ? t.intro : t.agentIntro}</p></div>
         <span className="osa-mark"><SaathiSymbol /></span>
       </div>
       {prompts}
