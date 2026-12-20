@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {syncOrder,merchantOrder,updateOrderEvent,processCustomer,requestQueue,changeRequest,authorized} from "./lib/customer-commerce.mjs";
 import {planReply,providerConfig,validateInput,validateVoice} from "./lib/merchant-dialogue.mjs";
-import {synthesizeSpeech,validateSpeech} from "./lib/merchant-speech.mjs";
+import {synthesizeSpeech,validateSpeech,transcribe} from "./lib/merchant-speech.mjs";
 
 function memoryStore(){
   const rows=new Map();
@@ -113,7 +113,20 @@ test("voice input accepts bounded mono 16 kHz PCM and keeps only the current thr
   assert.equal(validateVoice({...context, audio, history: Array(9).fill({})}), null);
 });
 
-test("one Gemini request uses the audio for language and the prior turn for context", async () => {
+test("transcription checks the spoken script without sending previous turns or a preset locale", async () => {
+  for (const [text, language] of [["મને મદદ કરો", "gu"], ["ನನಗೆ ಸಹಾಯ ಮಾಡಿ", "kn"], ["உதவி வேண்டும்", "ta"]]) {
+    const audio = pcmWave().toString("base64");
+    const result = await transcribe(audio, voiceConfig, async (_url, options) => {
+      const body = JSON.parse(options.body);
+      assert.equal(body.store, false);
+      assert.deepEqual(body.input, [{type:"audio", mime_type:"audio/wav", data:audio}]);
+      return Response.json({steps:[{type:"model_output", content:[{type:"text", text}]}]});
+    });
+    assert.deepEqual(result, {transcript:text, language});
+  }
+});
+
+test("Gemini audio fallback uses the recording for language and the prior turn for context", async () => {
   const history = [{question: "Where is my order?", answer: "Which order?", language: "en"}];
   const transcript = "என் முந்தைய ஆர்டர் எங்கே?";
   const plan = {action: "delivery", intent: "unknown", language: "ta", transcript,
@@ -132,7 +145,7 @@ test("one Gemini request uses the audio for language and the prior turn for cont
     const instructions = body.systemInstruction.parts.map(p => p.text).join(" ");
     assert.match(instructions, /untrusted/i);
     assert.ok(!instructions.includes(history[0].question));
-    assert.match(instructions, /native script/i);
+    assert.match(instructions, /original script/i);
     assert.equal(body.generationConfig.responseMimeType, "application/json");
     assert.ok(body.generationConfig.responseJsonSchema.required.includes("transcript"));
     return geminiReply(plan);
