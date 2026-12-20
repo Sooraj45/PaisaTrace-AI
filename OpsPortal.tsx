@@ -33,7 +33,7 @@ const sections = [
 ];
 const open = (t: any) => t.status === "Received" || t.status === "Checking";
 const queueScope = (value: string|null): OpsQueueScope =>
-  value === "overdue" || value === "open" || value === "resolved-today" ? value : "all";
+  value === "live" || value === "overdue" || value === "open" || value === "resolved-today" ? value : "all";
 const agentSections = new Set(["my-tickets", "saathi", "clients"]);
 const demoIds = ["admin@demo", ...roster.map(({name}) => name.toLowerCase()+"@demo")];
 const fmtDate = (n: number) => new Date(n).toLocaleDateString("en-IN", {day:"numeric", month:"short", year:"numeric", timeZone:"Asia/Kolkata"});
@@ -287,9 +287,9 @@ export default function OpsPortal({db:workspace,path,go,auth,identity,onLogin,on
     <div className="ops-workspace" inert={menu}>
       <div className="ops-top"><button ref={menuToggle} className="ops-menu-btn" aria-label="Open navigation" aria-controls="ops-navigation" aria-expanded={menu} onClick={()=>setMenu(true)}><Menu size={20}/></button>
         <div className="ops-crumb"><LayoutDashboard size={16}/><span>Workspace</span><ChevronRight size={13}/><b>{isCase ? "Ticket details" : sectionInfo?.label}</b></div>
-        <div className="ops-header-tools"><span className="ops-demo-tag"><i/>Demo data</span>
+        <div className="ops-header-tools"><span className="ops-demo-tag"><i/>{liveOps ? "Private support" : "Demo data"}</span>
           <span className="ops-current-user" title={identity.login}><AccountIcon size={16} aria-hidden="true"/>{displayName}</span>
-          {!judgeMode && <OpsTicketAlerts key={agent} agent={agent} inbox={admin ? liveInbox : null} waiting={liveOps && !liveInbox}
+          {!judgeMode && <OpsTicketAlerts key={agent} agent={agent} inbox={liveInbox} waiting={!!inboxLoading}
             tickets={db.tickets} messages={db.messages} path={path} openTicket={openTicket}/>}
         </div>
       </div>
@@ -297,13 +297,16 @@ export default function OpsPortal({db:workspace,path,go,auth,identity,onLogin,on
         <div className="ops-head"><h1 ref={pageTitle} tabIndex={-1}>{title}</h1>
           {section===""?<div className="ops-overview-actions">
             <span className="ops-date"><CalendarDays size={15}/>{today}</span>
+            {liveInbox && <button type="button" className="op-secondary" onClick={()=>openQueue("live")}>
+              Live tickets · {liveInbox.tickets.filter(open).length} open
+            </button>}
             <button type="button" className="op-primary" aria-label="Client directory" onClick={()=>navigate("ops/clients")}><UsersRound size={16} aria-hidden="true"/>Client</button>
           </div>:isCase?<button className="op-secondary" onClick={()=>previousView ? back(-1) : navigate("ops/"+ticketList)}><ArrowLeft size={15}/>{previousView?.label || (admin ? "Ticket queue" : "My tickets")}</button>:null}
         </div>
         {judgeMode && tourGuide}
         {section!=="clients" && syncNotice}
         {activeSection==="my-tickets" && <div hidden={isCase}><OpsMyTickets key={agent} agent={agent} tickets={db.tickets} loading={inboxLoading} openTicket={openTicket}/></div>}
-        {activeSection==="queue" && <div hidden={isCase}><OpsQueue key={agent+":"+agentFilter} db={db} write={write} change={changeAsAgent} scope={scope} onScope={setScope} openTicket={openTicket} initialAgent={agentFilter}/></div>}
+        {activeSection==="queue" && <div hidden={isCase}><OpsQueue live={!!syncNotice} key={agent+":"+agentFilter} db={db} write={write} change={changeAsAgent} scope={scope} onScope={setScope} openTicket={openTicket} initialAgent={agentFilter}/></div>}
         {activeSection==="refunds" && <div hidden={isCase}><OpsRefunds db={db} openTicket={openTicket} loading={inboxLoading}/></div>}
         {isCase ? (selectedTicket ? <OpsCase key={agent+":"+selectedTicket.id} actor={agent} superAdmin={admin} db={db} ticket={selectedTicket} change={changeAsAgent}/> : inboxLoading && (ticketId || section).startsWith("TKT-L-") ? null : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket is unavailable in your workspace.</p><button className="op-secondary" onClick={()=>navigate("ops/"+ticketList)}>{admin ? "Open ticket queue" : "Open my tickets"}</button></div>)
         : section === "queue" || section === "refunds" || section === "my-tickets" ? null

@@ -1,18 +1,28 @@
 # Saathi merchant and personal demo
 
+## Live ticket demo
+
+1. Open the [Merchant App](https://saathi-operations.netlify.app/merchant/#/tickets) and [Operations](https://saathi-operations.netlify.app/) in separate tabs or on different devices. In Operations, select **Open super admin demo**, then **Live tickets**.
+2. In the Merchant App choose **Raise ticket**. Leave **Share with the live Operations demo** checked for the sample shop, add a fictional note and submit. The ticket appears in Operations with the same ID. The demo is public, so only use fictional details.
+3. Open the newest case in Operations and **Send reply**. Check the same ticket in the originating merchant browser. Resolve the case in Operations and confirm it in the Merchant App. The ticket should show **Closed** on both screens.
+
+Visible ticket screens check for changes every three seconds and refresh on focus. The demo can only see tickets shared with it. Unchecked tickets go to the private operator workspace. Existing private tickets stay private. Only the originating merchant browser has the key to its inbox. Internal notes stay in Operations. Run `node --test live-tickets.test.cjs` for the offline API regression suite.
+
+## Other demos
+
 Open [Saathi in the iPhone mockup](https://paisatrace-ai.vercel.app/) or [start the interactive judge walkthrough](https://paisatrace-ai.vercel.app/dist/index.html?judge#/paymentmix). The walkthrough follows a merchant’s payment mix, Asha’s first electricity bill, and the week-four results in Ops. All pilot figures are demo data. Select **Ask Saathi** on the final Ops screen to ask about that session’s results.
 
 [Ask Saathi about the demo records](https://sooraj45.github.io/PaisaTrace-AI/?chat). Type in English, Hindi or Marathi. For example, try “How much came in by card today?”, “मेरा बिजली का बिल कितना है?” or “माझ्या दुकानात आज किती विक्री झाली?” Use **Demo +₹250** as the merchant and ask about today's sales again to see the total change.
 
-[Open the operations portal](https://saathi-operations.vercel.app/) and select **Open demo workspace**. Start with an overdue case on the overview, or search **Ticket queue** by merchant or ticket ID. Open a case to assign an agent, add an internal note, reply to the merchant, or resolve a dispute. Refund approvals apply to the linked merchant settlement when the operator confirms resolution. **Team** shows each agent’s workload. **Activity log** records changes. **Pilot results** shows before-and-after payment share, first-bill completion and week-four returns.
+[Open the operations portal](https://saathi-operations.netlify.app/) and select **Open super admin demo**. Start with an overdue case on the overview, or search **Ticket queue** by merchant or ticket ID. Open a case to assign an agent, add an internal note, reply to the merchant, or resolve a dispute. Refund approvals apply to the linked merchant settlement when the operator confirms resolution. **Team** shows each agent’s workload. **Activity log** records changes. **Pilot results** shows before-and-after payment share, first-bill completion and week-four returns.
 
 In the ticket queue, use **Saved views** to keep a search, filters and sort order in this browser. In an open case, **Reply templates** offers editable English, Hindi and Marathi messages for acknowledging a ticket, asking for payment details or checking a deposit. Select **Send reply** to share the draft with the merchant.
 
-The [refund register](https://saathi-operations.vercel.app/#/ops/refunds) shows approvals and posted settlement credits by case. Filter by refund status or by shared demo versus sample records, open the linked case, or choose **Export CSV** to download the filtered results.
+The [refund register](https://saathi-operations.netlify.app/#/ops/refunds) shows approvals and posted settlement credits by case. Filter by refund status or by shared demo versus sample records, open the linked case, or choose **Export CSV** to download the filtered results.
 
 New tickets raised in the live merchant app appear in the separate Operations portal. Use fictional details because the demo queue is open to judges and visitors. Merchant-visible replies and resolved refund amounts sync back to the originating merchant browser. Internal notes stay in Operations. Refunds change the simulated settlement balance only. Seeded examples, the judge walkthrough and the static GitHub Pages edition use local demo records.
 
-**My tickets and live alerts.** Choose Neha, Amit or Diya using **Demo agent**, then open [My tickets](https://saathi-operations.vercel.app/#/ops/my-tickets). Each tab remembers its selected demo agent. Use **Awaiting acceptance** for incoming handoffs and **Completed** to review finished work. While Ops is visible it checks the shared queue every 12 seconds and checks again when the tab regains focus. New merchant tickets appear in the bell. Incoming handoff alerts go to the selected recipient, including pending work when they return.
+**My tickets and live alerts.** Choose a named agent under **Demo sign-in IDs**, then open [My tickets](https://saathi-operations.netlify.app/#/ops/my-tickets). Each tab remembers its selected demo agent. Use **Awaiting acceptance** for incoming handoffs and **Completed** to review finished work. While Ops is visible it checks the shared queue every three seconds and checks again when the tab regains focus. New merchant tickets appear in the bell. Incoming handoff alerts go to the selected recipient, including pending work when they return.
 
 **Overdue handoffs.** As the assigned agent, open an overdue ticket and choose **Escalate overdue ticket**. Pick another agent and enter a team-only reason. The recipient opens the alert, selects **Accept handoff**, then replies or resolves the high-priority case. The case timeline and Activity log record the transfer and acceptance. The merchant sees the public resolution and can confirm it. Open merchant tickets normally have a 24-hour response deadline. For a short rehearsal, expand **Demo timing** when raising a new ticket and select **Use a 1-minute demo deadline**.
 

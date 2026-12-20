@@ -3,6 +3,7 @@ import OpsPortal from "./OpsPortal";
 import operationsTeam from "./ops-team.json" with { type: "json" };
 import {
   sharedRole,
+  linkedDemoSite,
   operationsURL,
   merchantURL,
   useSharedTickets,
@@ -163,7 +164,8 @@ const topicIntents: Record<string, Intent> = {
   Savings: "savings",
   Tickets: "tickets",
 };
-const key = judgeMode ? "saathi-judge-v1" : operationsSession === "demo" ? "saathi-ops-demo-v1" : "saathi-v1";
+const key = judgeMode ? "saathi-judge-v1" : operationsSession === "demo" ? "saathi-ops-demo-v1" :
+  linkedDemoSite && sharedRole === "merchant" ? "saathi-merchant-demo-v1" : "saathi-v1";
 const store = judgeMode || operationsSession === "demo" ? sessionStorage : localStorage;
 function read() {
   const fresh: any = {
@@ -521,7 +523,7 @@ function App() {
       : sharedRole === "ops"
         ? ops && operationsSession === "live-operator"
           ? "ops"
-          : null
+          : ops && operationsSession === "demo" && linkedDemoSite ? "demo" : null
         : sharedRole,
     shared = useSharedTickets(
       role,
@@ -540,7 +542,8 @@ function App() {
       <span>
         {t(
           shared.error ||
-            (shared.ready ? "Shared demo tickets" : "Loading shared tickets…"),
+            (!shared.ready ? "Loading shared tickets…" :
+              role === "demo" ? "Live demo · Merchant App" : role === "ops" ? "Live · Private support" : "Live · Operations"),
         )}
       </span>
       <button type="button" onClick={() => void shared.refresh()}>
@@ -1104,10 +1107,13 @@ function App() {
                 {[shop, city].filter(Boolean).join(" · ")}
                 {s && " · " + money(Math.max(0, s.expected - s.net))}
               </b>
+              <label>
+                <input type="checkbox" name="liveDemo"
+                  defaultChecked={shop === "Sharma General Store" && city === "Dadar, Mumbai"} />
+                {t("Share with the live Operations demo")}
+              </label>
               <small>
-                {t(
-                  "Raising this ticket shares the shop, city, amount and note with the public demo portal. Use sample details only.",
-                )}
+                {t("Anyone in the demo can see and reply to shared tickets. Use sample details only. Uncheck for private support.")}
               </small>
             </div>
           )}
@@ -1138,6 +1144,7 @@ function App() {
               city,
               reason: v.Reason,
               note: v.Note,
+              liveDemo: v.liveDemo === "on",
               demoSla: v.demoSla === "on",
               settlement: s
                 ? {
@@ -2893,6 +2900,9 @@ function App() {
             {t(x.reason)} · {money(x.amount)}
           </p>
           {x.note}
+          {isSharedTicket(x.id) && (
+            <p>{t(x.liveDemo ? "Shared with the public Operations demo" : "Private support ticket")}</p>
+          )}
           {isSharedTicket(x.id) && x.refund > 0 && (
             <p>
               <b>{money(x.refund)}</b> ·{" "}
@@ -4188,7 +4198,7 @@ function App() {
           write={write}
           change={change}
           liveOps={role === "ops"}
-          liveInbox={role === "ops" && shared.ready ? shared.inbox : null}
+          liveInbox={ops && role && shared.ready ? shared.inbox : null}
           judgeMode={judgeMode}
           tourGuide={tourGuide}
           syncNotice={syncNotice}

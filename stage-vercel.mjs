@@ -60,7 +60,16 @@ if (target === "merchant") {
   }
   await writeFile(path.join(output, "saathi-login.html"), login.replace('<template id="dashboard-assets"></template>', `<template id="dashboard-assets">${preloads}</template>`));
   await writeFile(staticApp, appHtml.replace("<head>", '<head><meta name="saathi-operations-required">'));
-  // Stay on this origin so the operator and linked merchant view share demo records.
+  // Ship a matching Merchant preview with the Operations release. Only its
+  // own entry opts into the merchant UI. The dashboard still requires sign-in.
+  if (process.env.NETLIFY === "true") {
+    const merchant = path.join(output, "merchant");
+    await mkdir(path.join(merchant, "dist"), { recursive: true });
+    const preview = await readFile(path.join(root, "preview.html"), "utf8");
+    const asMerchant = html => html.replace(/<html\b/i, '<html data-saathi-app="merchant"');
+    await writeFile(path.join(merchant, "index.html"), asMerchant(preview));
+    await writeFile(path.join(merchant, "dist/index.html"), asMerchant(appHtml));
+  }
   await copyFile(path.join(root, "operations", "index.html"), path.join(output, "index.html"));
 }
 console.log(`Staged the Saathi ${target} site in .vercel-site/`);

@@ -3491,6 +3491,7 @@ main > aside .orb {
 .ticket-demo-timing summary {
   cursor: pointer;
 }
+.ticket-disclosure label,
 .ticket-demo-timing label {
   display: flex;
   flex-direction: row;
@@ -3498,7 +3499,9 @@ main > aside .orb {
   gap: 0.5rem;
   margin: 0.5rem 0 0.25rem;
 }
+.ticket-disclosure input[type="checkbox"],
 .ticket-demo-timing input[type="checkbox"] {
+  flex-shrink: 0;
   width: 1rem;
   height: 1rem;
   margin: 0;

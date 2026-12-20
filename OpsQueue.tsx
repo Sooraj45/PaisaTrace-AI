@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowDownUp, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock3, Inbox, ListFilter, Pencil, Search, Ticket, Trash2, UserRound, X } from "lucide-react";
+import { isSharedTicket } from "./sharedTickets";
 import "./OpsQueue.css";
 
-export type OpsQueueScope = "all" | "open" | "overdue" | "resolved-today";
+export type OpsQueueScope = "all" | "live" | "open" | "overdue" | "resolved-today";
 type TicketRow = {
   id: string; merchant: string; merchantId: string; city: string;
   reason: string; category: string; priority: string; status: string;
@@ -19,13 +20,14 @@ type QueueProps = {
   change: (ticket:TicketRow, status:string, text:string, patch:{assignedTo:string}, internal:boolean) => Promise<boolean>;
   scope: OpsQueueScope;
   initialAgent?: string;
+  live?: boolean;
   onScope: (next: OpsQueueScope) => void;
   openTicket: (id: string) => void;
 };
 const scopeNames: Record<OpsQueueScope, string> = {
-  all: "All tickets", open: "Open", overdue: "Overdue", "resolved-today": "Resolved today",
+  all: "All tickets", live: "Live tickets", open: "Open", overdue: "Overdue", "resolved-today": "Resolved today",
 };
-const scopeIcons = {all: Ticket, open: Inbox, overdue: Clock3, "resolved-today": CircleCheck};
+const scopeIcons = {all: Ticket, live: ArrowDownUp, open: Inbox, overdue: Clock3, "resolved-today": CircleCheck};
 const filterLabels = { status: "Status", priority: "Priority", category: "Category", city: "City", assignedTo: "Agent" };
 type Facet = keyof typeof filterLabels;
 const facetValue = (ticket: TicketRow, key: Facet) => ticket[key] || (key === "assignedTo" ? "Unassigned" : "");
@@ -42,6 +44,7 @@ const isOpen = (ticket: TicketRow) => ticket.status === "Received" || ticket.sta
 const canAssign = (ticket: TicketRow) => isOpen(ticket) && !ticket.handoff;
 const deadline = (ticket: TicketRow) => isOpen(ticket) && ticket.slaDueAt ? ticket.slaDueAt : Infinity;
 function inScope(ticket: TicketRow, scope: OpsQueueScope, now: number, day: string) {
+  if (scope === "live") return isSharedTicket(ticket.id);
   if (scope === "open") return isOpen(ticket);
   if (scope === "overdue") return deadline(ticket) < now;
   if (scope === "resolved-today") {
@@ -171,13 +174,13 @@ function SavedViews({ criteria, apply, close }: {
   </section>;
 }
 
-export default function OpsQueue({ db, write, change, openTicket, scope, onScope, initialAgent = "" }: QueueProps) {
+export default function OpsQueue({ db, write, change, openTicket, scope, onScope, initialAgent = "", live = false }: QueueProps) {
   const [query, setQuery] = useState("");
   const [facets, setFacets] = useState({ ...emptyFacets, assignedTo: initialAgent });
   const [expanded, setExpanded] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
   const viewsToggle = useRef<HTMLButtonElement>(null);
-  const [sort, setSort] = useState<Sort>("sla");
+  const [sort, setSort] = useState<Sort>(scope === "live" ? "recent" : "sla");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Record<string, TicketRow>>({});
   const [agent, setAgent] = useState("");
@@ -288,9 +291,13 @@ export default function OpsQueue({ db, write, change, openTicket, scope, onScope
     <section className="opsQueue" aria-label="Ticket queue">
       <div className="oq-scope" role="group" aria-label="Ticket views">
         {(Object.keys(scopeNames) as OpsQueueScope[]).map(key => {
+          if (key === "live" && !live) return null;
           const Icon = scopeIcons[key];
           return (
-          <button key={key} type="button" aria-pressed={scope === key} onClick={() => { onScope(key); resetSelection(); }}>
+          <button key={key} type="button" aria-pressed={scope === key} onClick={() => {
+            if (key === "live") { setSort("recent"); setQuery(""); setFacets(emptyFacets); }
+            onScope(key); resetSelection();
+          }}>
             <Icon size={16} aria-hidden="true"/>
             <span>{scopeNames[key]}</span>
             <strong>{db.tickets.filter(t => inScope(t, key, now, day)).length}</strong>

@@ -125,7 +125,11 @@ Shared demo tickets|साझा डेमो शिकायतें|साम
 Refresh|फिर से देखें|पुन्हा पाहा
 Loading shared tickets…|साझा शिकायतें लोड हो रही हैं…|सामायिक तक्रारी लोड होत आहेत…
 Live updates paused|लाइव अपडेट रुके हैं|लाइव्ह अपडेट थांबले आहेत
-Raising this ticket shares the shop, city, amount and note with the public demo portal. Use sample details only.|शिकायत भेजने पर दुकान, शहर, राशि और नोट सार्वजनिक डेमो पोर्टल पर दिखेंगे। केवल उदाहरण की जानकारी लिखें।|तक्रार पाठवल्यावर दुकान, शहर, रक्कम आणि नोंद सार्वजनिक डेमो पोर्टलवर दिसतील. फक्त नमुन्याची माहिती लिहा.
+Share with the live Operations demo|लाइव ऑपरेशंस डेमो में दिखाएँ|लाइव्ह ऑपरेशन्स डेमोमध्ये दाखवा
+Anyone in the demo can see and reply to shared tickets. Use sample details only. Uncheck for private support.|डेमो में सभी लोग साझा शिकायतें देख सकते हैं और जवाब दे सकते हैं। केवल उदाहरण की जानकारी लिखें। निजी सहायता के लिए टिक हटाएँ।|डेमोमधील सर्वजण सामायिक तक्रारी पाहू शकतात आणि उत्तर देऊ शकतात. फक्त नमुन्याची माहिती लिहा. खाजगी मदतीसाठी टिक काढा.
+Live · Operations|लाइव · ऑपरेशंस|लाइव्ह · ऑपरेशन्स
+Shared with the public Operations demo|सार्वजनिक ऑपरेशंस डेमो में साझा किया गया|सार्वजनिक ऑपरेशन्स डेमोमध्ये सामायिक केले
+Private support ticket|निजी सहायता शिकायत|खाजगी मदत तक्रार
 Credited to demo settlement|डेमो सेटलमेंट में जमा|डेमो सेटलमेंटमध्ये जमा
 Refund approved|रिफंड मंज़ूर|परतावा मंजूर
 Reset this device|इस डिवाइस को रीसेट करें|हे डिव्हाइस रीसेट करा

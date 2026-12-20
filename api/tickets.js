@@ -29,8 +29,19 @@ function amount(value, label) {
 async function readLedger(willWrite) {
   return require("../lib/shared-ticket-store.cjs").readLedger(willWrite);
 }
-function snapshot(ledger, role, owner) {
-  const selected = ledger.tickets.filter(t => role === "ops" || t.owner === owner);
+// A demo sign-in only grants access to cases explicitly submitted to the public demo.
+function canRead(ticket, audience, ledger) {
+  if (audience.role === "merchant") return ticket.owner === audience.owner;
+  if ((ticket.liveDemo === true) !== audience.demo) return false;
+  if (audience.access === "super-admin" || ticket.assignedTo === audience.actor) return true;
+  const h = ticket.handoff;
+  if (h?.state === "pending" && [h.fromAgent,h.toAgent,h.returnTo,h.backupAgent].includes(audience.actor)) return true;
+  return ledger.messages.some(m => m.ticketId === ticket.id && m.internal && m.fromAgent === audience.actor &&
+    ["handoff_backup_activated", "handoff_returned"].includes(m.kind));
+}
+function snapshot(ledger, audience) {
+  const {role} = audience;
+  const selected = ledger.tickets.filter(t => canRead(t, audience, ledger));
   const ids = new Set(selected.map(t => t.id));
   return {
     tickets: selected.map(({ owner: hidden, handoff, ...ticket }) =>
@@ -78,6 +89,7 @@ async function activateBackup(ledger, ticket, processedBy, now) {
       ticket.assignedTo + ", the backup selected by " + previous.fromAgent + "."});
 }
 function createTicket(ledger, body, owner) {
+  check(body.liveDemo === undefined || typeof body.liveDemo === "boolean", "Choose a ticket destination.");
   check(body.demoSla === undefined || typeof body.demoSla === "boolean", "Check the demo deadline.");
   const merchant = string(body.merchant, "store name", 150);
   const city = string(body.city, "city", 120, true);
@@ -90,7 +102,10 @@ function createTicket(ledger, body, owner) {
     const id = string(s.id, "settlement ID", 80);
     const duplicate = ledger.tickets.find(t => t.owner === owner && t.merchantId === merchantId &&
       t.settlementId === id && (active(t.status) || t.status === "Resolved"));
-    if (duplicate) return duplicate.id;
+    if (duplicate) {
+      check((duplicate.liveDemo === true) === (body.liveDemo === true), "This settlement already has a ticket in another queue. Refresh your tickets.", 409);
+      return duplicate.id;
+    }
     const expected = amount(s.expected, "expected settlement");
     const net = amount(s.net, "net settlement");
     settlement = { id, expected, net, merchantId, gross: amount(s.gross ?? expected, "gross settlement"),
@@ -99,7 +114,7 @@ function createTicket(ledger, body, owner) {
   const now = Date.now();
   const ticket = {
     id: "TKT-L-" + randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase(),
-    version: 1, owner, merchantId, merchant, city, category: settlement ? "Settlement" : "Other",
+    version: 1, owner, ...(body.liveDemo === true ? {liveDemo: true} : {}), merchantId, merchant, city, category: settlement ? "Settlement" : "Other",
     reason, note, settlementId: settlement?.id, settlement,
     amount: settlement ? money(Math.max(0, paise(settlement.expected) - paise(settlement.net))) : 0,
     status: "Received", priority: "Normal", assignedTo: "Neha", createdAt: now, updatedAt: now,
@@ -109,9 +124,15 @@ function createTicket(ledger, body, owner) {
   addMessage(ledger, ticket, "system", "Received");
   return ticket.id;
 }
-function updateTicket(ledger, body, role, owner, handoffId) {
-  const ticket = ledger.tickets.find(t => t.id === body.ticketId && (role === "ops" || t.owner === owner));
+function updateTicket(ledger, body, audience, handoffId) {
+  const {role} = audience;
+  const ticket = ledger.tickets.find(t => t.id === body.ticketId && canRead(t, audience, ledger));
   check(ticket, "Ticket unavailable.", 404);
+  if (audience.access === "agent") {
+    check(ticket.assignedTo === audience.actor || (body.action === "redirectHandoff" && ticket.handoff?.fromAgent === audience.actor),
+      "Only the assigned agent can change this ticket.", 403);
+    check(body.patch?.assignedTo === undefined, "Only a supervisor can assign a ticket.", 403);
+  }
   check(Number.isSafeInteger(body.expectedVersion) && body.expectedVersion > 0, "Check the ticket version.");
   if (body.expectedVersion > ticket.version) throw new RequestError(409, "Waiting for the latest ticket version.", "read_behind");
   const handoff = ticket.handoff;
@@ -257,13 +278,18 @@ async function serve(req) {
     check(body && typeof body === "object" && !Array.isArray(body), "Send an object.");
     check(Buffer.byteLength(JSON.stringify(body)) <= 16384, "Ticket request is too large.", 413);
   }
-  const role = method === "GET" ? new URL(req.url, "http://local").searchParams.get("role") : body.role;
-  check(role === "merchant" || role === "ops", "Choose a demo role.");
+  const channel = method === "GET" ? new URL(req.url, "http://local").searchParams.get("role") : body.role;
+  const demo = channel === "demo";
+  const role = demo ? "ops" : channel;
+  check(role === "merchant" || role === "ops", "Choose a ticket queue.");
   const owner = req.headers["x-saathi-merchant"];
+  const audience = {role, owner, demo};
   if (role === "ops") {
     check(process.env.SAATHI_APP === "ops", "Open the separate Operations portal.", 403);
     const identity = readIdentity(req);
-    check(identity?.role === "operator", "Operator sign-in required.", 401);
+    check(identity?.role === (demo ? "demo" : "operator"), "Sign in to the matching Operations workspace.", 401);
+    audience.access = identity.access;
+    audience.actor = identity.actor;
     if (method !== "GET") {
       check(req.headers.origin === `https://${req.headers.host}`, "Use the Operations portal to update tickets.", 403);
       body = { ...body, actor: identity.actor };
@@ -271,7 +297,7 @@ async function serve(req) {
   }
   else check(typeof owner === "string" && uuidPattern.test(owner), "Merchant demo session required.", 401);
   if (method === "GET" && new URL(req.url, "http://local").searchParams.get("storage") === "summary") {
-    check(role === "ops" && process.env.SAATHI_NETLIFY === "1", "Operator sign-in required.", 403);
+    check(channel === "ops" && process.env.SAATHI_NETLIFY === "1", "Operator sign-in required.", 403);
     return { storage: await require("../lib/shared-ticket-store.cjs").readStorageSummary() };
   }
   if (method === "POST") check(role === "merchant" && body.action === "create", "Only merchants can raise tickets.", 403);
@@ -295,12 +321,16 @@ async function serve(req) {
       // rejected. Re-read its new revision before applying a user change.
       if (method !== "GET") continue;
     }
-    if (method === "GET") return snapshot(ledger, role, owner);
-    const receiptKey = (role === "merchant" ? owner : body.actor ? "ops:" + body.actor : "ops") + ":" + body.requestId;
-    if (ledger.receipts[receiptKey]) return { ...snapshot(ledger, role, owner), ticketId: ledger.receipts[receiptKey] };
+    if (method === "GET") return snapshot(ledger, audience);
+    const receiptKey = (role === "merchant" ? owner : channel + ":" + audience.actor) + ":" + body.requestId;
+    if (ledger.receipts[receiptKey]) {
+      const ticketId = ledger.receipts[receiptKey];
+      if (method === "PATCH") check(ticketId === body.ticketId, "Request identifier already used.", 409);
+      return { ...snapshot(ledger, audience), ticketId };
+    }
     let ticketId;
     try {
-      ticketId = method === "POST" ? createTicket(ledger, body, owner) : updateTicket(ledger, body, role, owner, handoffId);
+      ticketId = method === "POST" ? createTicket(ledger, body, owner) : updateTicket(ledger, body, audience, handoffId);
     } catch (error) {
       if ((error.code === "read_behind" || error.code === "backup_due") && attempt < 5) continue;
       throw error;
@@ -312,7 +342,7 @@ async function serve(req) {
       // job. An orphaned delivery is harmless because the worker matches IDs.
       await require("../backup-queue.cjs").scheduleBackup(ticketId, handoff);
     }
-    if (await commitLedger(ledger, etag)) return { ...snapshot(ledger, role, owner), ticketId };
+    if (await commitLedger(ledger, etag)) return { ...snapshot(ledger, audience), ticketId };
   }
   throw new RequestError(409, "The queue changed. Refresh and try again.", "queue_changed");
 }

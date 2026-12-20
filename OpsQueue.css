@@ -40,7 +40,7 @@
 .opsQueue button:disabled, .opsQueue input:disabled, .opsQueue select:disabled { cursor: default; opacity: .45; }
 .opsQueue button:not(:disabled):hover { filter: none; background: #edf5fb; }
 .opsQueue .oq-scope {
-  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px;
+  display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:8px;
   padding:16px 20px; border-bottom:1px solid var(--oq-line);
   background:linear-gradient(120deg,#fafcfe,#f1f7fb);
 }
@@ -176,7 +176,8 @@
   .opsQueue .oq-footer { padding-inline: 14px; }
 }
 @container ticket-queue (max-width: 490px) {
-  .opsQueue .oq-scope {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .opsQueue .oq-scope {grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .opsQueue .oq-scope button:last-child:nth-child(odd) {grid-column:span 2}
   .opsQueue .oq-scope button {grid-template-columns:16px minmax(0,1fr) auto; font-size:12px; min-height:44px; padding:8px; gap:6px}
   .opsQueue .oq-scope button svg {display:block;width:15px}
   .opsQueue .oq-toolbar {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}

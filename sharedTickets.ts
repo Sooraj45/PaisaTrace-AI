@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Role = "merchant" | "ops";
+type Role = "merchant" | "ops" | "demo";
 type Snapshot = { tickets: any[]; messages: any[]; ticketId?: string };
 const empty: Snapshot = { tickets: [], messages: [] };
 // The demo ledger appends cases and increments versions. A later poll can be
@@ -24,7 +24,9 @@ export const sharedRole: Role | null = document.documentElement.dataset.saathiAp
   document.querySelector('meta[name="saathi-operations-session"][content="live-operator"]') ? "ops" :
   location.hostname === "paisatrace-ai.vercel.app" ? "merchant" :
   location.hostname === "saathi-operations.vercel.app" ? "ops" : null;
-export const merchantURL = sharedRole === "merchant" ? location.origin + "/" : "https://paisatrace-ai.vercel.app/";
+export const linkedDemoSite = location.hostname === "saathi-operations.netlify.app";
+export const merchantURL = linkedDemoSite ? location.origin + "/merchant/" :
+  sharedRole === "merchant" ? location.origin + "/" : "https://paisatrace-ai.vercel.app/";
 export const operationsURL = "https://saathi-operations.netlify.app/";
 export const isSharedTicket = (id: string) => id.startsWith("TKT-L-");
 
@@ -99,7 +101,8 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
     if (active.current === role && seq >= applied.current &&
         (!capability || localStorage.getItem(merchantKey) === capability)) {
       applied.current = seq;
-      const latest = latestSnapshot(confirmed.current, result);
+      // Agent assignments can remove a ticket. The demo endpoint uses strongly consistent reads.
+      const latest = role === "demo" ? result : latestSnapshot(confirmed.current, result);
       confirmed.current = latest;
       setInbox(latest);
       setError("");
@@ -138,12 +141,12 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
     if (!role || !shouldPoll) return;
     const check = () => { if (document.visibilityState === "visible") void refresh(); };
     check();
-    const interval = window.setInterval(check, 12000);
+    const interval = window.setInterval(check, error || onlyWithTickets ? 12000 : 3000);
     document.addEventListener("visibilitychange", check); window.addEventListener("online", check); window.addEventListener("focus", check);
     return () => {
       clearInterval(interval); document.removeEventListener("visibilitychange", check); window.removeEventListener("online", check); window.removeEventListener("focus", check);
     };
-  }, [role,shouldPoll,refresh]);
+  }, [role,shouldPoll,refresh,onlyWithTickets,error]);
 
   async function mutate(method: "POST"|"PATCH", payload: any) {
     mutationsInFlight.current++;
@@ -160,7 +163,7 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
 // Treat the server's adjusted amount as a balance, never as a new deposit per poll.
 export function withSharedTickets(db: any, inbox: Snapshot, role: Role | null) {
   if (!role || !inbox.tickets.length) return db;
-  const handoffs = role === "ops" ? inbox.messages
+  const handoffs = role !== "merchant" ? inbox.messages
     .filter(m => m.internal && ["escalation","handoff_accepted","handoff_redirected","handoff_backup_activated","handoff_returned","supervisor_review","supervisor_assigned","supervisor_takeover"].includes(m.kind))
     .map(m => {
       const accepted = m.kind === "handoff_accepted";
