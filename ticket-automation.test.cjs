@@ -38,6 +38,15 @@ test("automatic merchant support", async t => {
     settlement: { id: "S-" + randomUUID(), date: "2026-12-20", gross: 8450, expected: 8450, net: 8300, status: "Paid",
       breakdown: { mdr: 50, gst: 0, refunds: 100, chargebacks: 0, holds: 0, adjustment: 0 } }, ...extra });
   const get = (result, id) => result.tickets.find(t => t.id === id);
+  await t.test("tickets retain only the referenced payment fields and ignore client bank claims", async () => {
+    const payment = {id:"TX-sample",amount:340,status:"Success",method:"UPI",createdAt:"2026-12-20",
+      customerName:"private",accountNumber:"123456789",utr:"untrusted"};
+    const response = await merchant(create({payment,referenceId:payment.id,settlement:undefined,verifiedTrace:{bankCredit:{amount:340}}}));
+    const received = get(response,response.ticketId);
+    assert.deepEqual(received.payment,{id:payment.id,amount:340,status:"Success",method:"UPI",createdAt:"2026-12-20"});
+    assert.equal(received.verifiedTrace,undefined);
+    await merchant(create({payment,referenceId:"TX-different"}),400);
+  });
   const request = create({ requestId: randomUUID() });
   const result = await merchant(request), id = result.ticketId;
 
@@ -140,12 +149,35 @@ test("automatic merchant support", async t => {
         const target = ledger.tickets.find(t => t.id === privateId);
         global.fetch = async () => new Response(JSON.stringify(evidence(target, overrides)));
         await tickets.processTicketAutomation();
-        assert.equal(get(await merchant(), privateId).automation.state, "needs_review");
+        const reviewed = get(await merchant(), privateId);
+        assert.equal(reviewed.automation.state, "needs_review");
+        assert.equal(reviewed.verifiedTrace, undefined);
       }
       const response = await merchant(create({ liveDemo: false }));
       global.fetch = async () => { throw Error("Provider offline"); };
       await tickets.processTicketAutomation();
       assert.equal(get(await merchant(), response.ticketId).automation.state, "needs_review");
+    });
+    await t.test("bank traces require a matching settlement and persist only masked receipt details", async () => {
+      for (const variant of ["matches","short","different settlement"]) {
+        const response = await merchant(create({liveDemo:false, referenceId:"TX-trace"}));
+        const target = ledger.tickets.find(t=>t.id===response.ticketId);
+        const receivedAt = new Date(Date.now()-60_000).toISOString();
+        const paidAt = new Date(Date.parse(receivedAt)-86_400_000).toISOString();
+        const bankCredit = {amount:variant==="short" ? 8299.99 : 8300,receivedAt,
+          settlementId:variant==="different settlement" ? "another" : target.settlementId,utr:"utr-1",
+          bankName:"Sample Bank",accountLast4:"2345",accountNumber:"not-stored"};
+        global.fetch = async () => new Response(JSON.stringify(evidence(target,{bankCredit,payment:{
+          id:"TX-trace",amount:340,status:"Success",paidAt,method:"UPI"}})));
+        await tickets.processTicketAutomation();
+        const checked = get(await operator(), target.id);
+        assert.equal(checked.verifiedTrace.payment.paidAt,paidAt);
+        assert.equal(checked.verifiedTrace.settlement.breakdown.mdr,50);
+        assert.equal(checked.verifiedTrace.bankCredit?.accountNumber,undefined);
+        if (variant==="different settlement") assert.equal(checked.verifiedTrace.bankCredit,undefined);
+        else assert.equal(checked.verifiedTrace.bankCredit.accountLast4,"2345");
+        assert.equal(checked.status,variant==="matches" ? "Resolved" : "Checking");
+      }
     });
     await t.test("a verified private correction waits for connection, then provider confirmation using one idempotency key", async () => {
       const response = await merchant(create({ liveDemo: false, referenceId: "pay_CORRECTION", settlement: { ...create().settlement, net: 7800 } }));

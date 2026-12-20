@@ -990,7 +990,7 @@ function App() {
               "Help & Support",
               () => x.status === "Pending"
                 ? ticket(null, x.id)
-                : ticket(db.settlements.find((v: any) => v.id === x.settlementId)),
+                : ticket(db.settlements.find((v: any) => v.id === x.settlementId && (v.merchantId || "M0") === u.id), x.id),
               "link",
             )}
           </>,
@@ -1119,7 +1119,7 @@ function App() {
               </small>
             </div>
           )}
-          {field("Reason", paymentReference ? "Missing payment" : "", [
+          {field("Reason", paymentReference && !s ? "Missing payment" : "", [
             "Amount short",
             "Deduction unclear",
             "Missing payment",
@@ -1141,6 +1141,8 @@ function App() {
         </>,
         async (v: any) => {
           if (role === "merchant") {
+            const ref = v["Transaction ID"] || paymentReference || s?.id;
+            const payment = db.transactions.find((p: any) => p.id === ref && p.merchantId === u.id && (!s || p.settlementId === s.id));
             const result = await shared.mutate("POST", {
               action: "create",
               merchantId: "M0",
@@ -1148,7 +1150,9 @@ function App() {
               city,
               reason: v.Reason,
               note: v.Note,
-              referenceId: v["Transaction ID"] || paymentReference || s?.id,
+              referenceId: ref,
+              payment: payment ? {id:payment.id, amount:payment.amount, method:payment.method, status:payment.status,
+                createdAt:payment.createdAt, paidAt:payment.paidAt, settlementId:payment.settlementId} : undefined,
               language: ["en","hi","mr"].includes(l) ? l : "en",
               liveDemo: v.liveDemo === "on",
               demoSla: v.demoSla === "on",

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Banknote, Check, ChevronDown, Clock3, Flag, Landmark, ListChecks, LockKeyhole, MessageCircle, MessageSquareText, ReceiptText, Send, Store, TicketCheck, UserRound } from "lucide-react";
+import { ArrowUpRight, Banknote, Check, ChevronDown, Clock3, Flag, ListChecks, LockKeyhole, MessageCircle, MessageSquareText, ReceiptText, Send, Store, TicketCheck, UserRound } from "lucide-react";
+import OpsPaymentFlow, {type CasePayment, type CaseSettlement, type VerifiedTrace} from "./OpsPaymentFlow";
 import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
 import "./OpsCase.css";
 import {automationSource,automationState,automationPaymentState,type TicketAutomation} from "./ticketAutomation";
@@ -11,7 +12,7 @@ type Ticket = {
   note?: string; status: string; priority?: string; assignedTo?: string; settlementId?: string;
   amount: number; refund?: number; adjusted?: number; createdAt: number; updatedAt: number; slaDueAt?: number; demoSla?:boolean; version?:number;
   handoff?: {id:string; fromAgent:string; toAgent:string; backupAgent?:string; returnTo?:string; returnedFrom?:string; supervisorReview?:boolean; takenOver?:boolean; state:"pending"|"accepted"; createdAt:number; acceptDueAt?:number; acceptedAt?:number};
-  settlement?: {id:string; merchantId:string; date:string; gross:number; net:number; status:string};
+  settlement?: CaseSettlement; payment?:CasePayment; verifiedTrace?:VerifiedTrace; referenceId?:string; liveDemo?:boolean;
 };
 type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string; kind?:string;automated?:boolean};
 type Props = {
@@ -20,7 +21,7 @@ type Props = {
   db: {
     agents: {id: string; name: string}[];
     messages: Conversation[];
-    settlements: {id: string; merchantId?: string; date: string; net: number; gross: number; status: string}[];
+    settlements: CaseSettlement[];
     transactions: {id: string; merchantId: string; settlementId?: string; createdAt: string; amount: number; method: string; status: string}[];
   };
   ticket?: Ticket;
@@ -150,8 +151,9 @@ function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Tic
     return () => window.clearTimeout(timer);
   },[open,deadline,overdue]);
   const live = ticket.id.startsWith("TKT-L-");
-  const settlement = live ? ticket.settlement : db.settlements.find(s => s.id === ticket.settlementId && (s.merchantId || "M0") === ticket.merchantId);
-  const payments = settlement && !live ? db.transactions.filter(t => t.merchantId === ticket.merchantId && t.settlementId === settlement.id) : [];
+  const settlement = live ? ticket.settlement : db.settlements.find(s => s.id && s.id === ticket.settlementId && (s.merchantId || "M0") === ticket.merchantId);
+  const payments = live ? [] : db.transactions.filter(t => t.merchantId === ticket.merchantId &&
+    (settlement?.id ? t.settlementId === settlement.id : t.id === ticket.referenceId));
   const messages = db.messages.filter(m => m.ticketId === ticket.id).sort((a,b)=>a.createdAt-b.createdAt);
   const high = ticket.priority === "High";
   const refundEligible = !!settlement && ticket.amount > 0 && !ticket.refund && !ticket.adjusted && !ticket.automation?.payment?.idempotencyKey;
@@ -204,6 +206,12 @@ function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Tic
       </div>
       <div className="oc-facts">{facts.map(({label,value,sub,Icon})=><div key={label}><Icon size={16}/><div><small>{label}</small><strong>{value}</strong>{sub && <span>{sub}</span>}</div></div>)}</div>
     </section>
+    {(ticket.category==="Settlement" || settlement || ticket.referenceId || ticket.verifiedTrace || ticket.amount>0 || ["Amount short","Missing payment","Deduction unclear"].includes(ticket.reason || "")) &&
+      <OpsPaymentFlow ticket={ticket} settlement={settlement} payments={payments} shared={live}
+        requestEvidence={canWork && routineActions && !task && !pending ? ()=>{
+          ask("request");
+          setDetail("Please share the payment or settlement ID, payment date and amount, settlement deduction statement, and bank credit amount, date and UTR if available.");
+        } : undefined}/>}
     {ticket.automation && <section className="oc-auto-check" aria-label="Saathi automatic check">
       <div className="oc-auto-head"><Bot size={19}/><b>Saathi AI check</b><span>{automationState(ticket.automation.state)}</span></div>
       <p>{ticket.automation.summary}</p><small>Source · {automationSource(ticket.automation.source)}{ticket.automation.checkedAt ? " · "+at(ticket.automation.checkedAt) : ""}</small>
@@ -250,15 +258,6 @@ function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Tic
             <label>{messageMode === "note" ? "Note to team" : "Message to merchant"}<textarea required ref={composer} readOnly={pending} rows={3} maxLength={replyLimit} value={drafts[messageMode]} onChange={e=>setDrafts({...drafts,[messageMode]:e.target.value})}/></label>
             <button className="oc-primary" disabled={pending || !drafts[messageMode].trim()}><Send size={14}/>{messageMode === "note" ? "Add note" : "Send reply"}</button>
           </form>}
-        </section>
-        <section className="oc-card">
-          <h2><Landmark size={18}/>Settlement evidence</h2>
-          {settlement ? <>
-            <div className="oc-settle"><div><small>Settlement</small><b>{settlement.id}</b></div><div><small>Gross</small><b>{currency.format(settlement.gross)}</b></div><div><small>Net deposit</small><b>{currency.format(settlement.net)}</b></div></div>
-            {!live && <details className="oc-evidence"><summary>Linked payments ({payments.length})</summary>
-              {payments.length ? <ul>{payments.map(x=><li key={x.id}><span><b>{x.id}</b><small>{x.createdAt} · {x.method}</small></span><span>{currency.format(x.amount)}<small>{x.status}</small></span></li>)}</ul> : <p>No payments link to this settlement.</p>}
-            </details>}
-          </> : <p className="oc-muted">No settlement is linked to this merchant’s ticket.</p>}
         </section>
       </div>
       <div className="oc-stack">

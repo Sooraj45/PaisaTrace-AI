@@ -124,11 +124,14 @@ function createTicket(ledger, body, owner) {
       settlement.breakdown = Object.fromEntries(keys.map(key=>[key,amount(s.breakdown[key],key)]));
     }
   }
+  const payment = body.payment == null ? undefined :
+    require("../lib/payment-trace.cjs").paymentRecord(body.payment, referenceId, settlement?.id);
+  check(body.payment == null || (payment && payment.id === referenceId), "Check the attached payment reference.");
   const now = Date.now();
   const ticket = {
     id: "TKT-L-" + randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase(),
     version: 1, owner, ...(body.liveDemo === true ? {liveDemo: true} : {}), merchantId, merchant, city, category: settlement ? "Settlement" : "Other",
-    reason, note, referenceId, language: body.language || "en", settlementId: settlement?.id, settlement,
+    reason, note, referenceId, payment, language: body.language || "en", settlementId: settlement?.id, settlement,
     amount: settlement ? money(Math.max(0, paise(settlement.expected) - paise(settlement.net))) : 0,
     status: "Received", priority: "Normal", assignedTo: "Neha", createdAt: now, updatedAt: now,
     slaDueAt: now + (body.demoSla ? 60000 : 86400000), ...(body.demoSla ? {demoSla: true} : {}),
@@ -450,7 +453,8 @@ module.exports.processTicketAutomation = async function processTicketAutomation(
       const ticket=ledger.tickets.find(t=>t.id===before.id);
       if (!ticket || ticket.version!==before.version || ticket.automation?.state!=="queued" || ticket.handoff || !active(ticket.status)) continue;
       const duplicate=result.payment?.idempotencyKey && ledger.tickets.some(other=>other.id!==ticket.id && other.owner===ticket.owner && other.automation?.payment?.idempotencyKey===result.payment.idempotencyKey);
-      changed=assistant.apply(ledger,ticket,duplicate ? assistant.review(ticket,"correction_already_tracked") : result)||changed;
+      const decision = duplicate ? {...assistant.review(ticket,"correction_already_tracked"),verifiedTrace:result.verifiedTrace} : result;
+      changed=assistant.apply(ledger,ticket,decision)||changed;
     }
     if (!changed || await commitLedger(ledger,etag)) return;
   }

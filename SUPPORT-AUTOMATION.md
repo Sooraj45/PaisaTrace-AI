@@ -62,7 +62,16 @@ type Evidence = {
   bankVerified: true;
   source: "gateway_and_settlement";
   verifiedAt: string;            // ISO date. Current check of the relevant records.
+  payment?: {
+    id: string; settlementId?: string; amount: number; status: string; method?: string;
+    createdAt?: string; paidAt?: string; // Capture time with an explicit timezone.
+  };
+  bankCredit?: {
+    settlementId: string; amount: number; receivedAt: string;
+    utr?: string; bankName?: string; accountLast4?: string;
+  };
   settlement: {
+    id?: string; date?: string;
     gross: number; net: number;  // INR, with at most two decimal places.
     mdr: number;                // Processing fees excluding separately listed GST.
     gst: number;
@@ -81,6 +90,8 @@ type Evidence = {
 ```
 
 Saathi validates the scope, reference, INR currency, completeness flags, timestamp and exact paise arithmetic. A stale or invalid response, timeout or unavailable provider routes the case to support. Holds and chargebacks require review even if the arithmetic matches. The response is not sent directly to a language model or exposed as raw provider data.
+
+The Operations case screen traces the identified customer payment through its settlement batch to the merchant bank. Send bankCredit only for a posted, confirmed credit for that settlement. A settlement marked Paid does not establish a bank credit. Only masked account digits are retained. The 24-hour comparison uses the successful payment capture time and the confirmed batch credit time. It cannot be calculated from a date-only record or a support deadline. Historical tickets without bank evidence show the credit as unconfirmed.
 
 ## Correction-payment API contract
 

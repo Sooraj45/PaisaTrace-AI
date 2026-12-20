@@ -1,4 +1,29 @@
 .oc-root { --oc-ink:var(--op-ink,#18354e); --oc-muted:var(--op-muted,#5a6e83); --oc-pad:clamp(16px,2vw,24px); display:grid; gap:16px; color:var(--oc-ink); min-width:0; }
+.oc-trace header,.oc-timing {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.oc-trace header {justify-content:space-between}
+.oc-trace h3 {display:flex;gap:7px;align-items:center;font-size:15px;font-weight:650;margin:0 0 9px}
+.oc-journey {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;list-style:none;padding:0;margin:17px 0}
+.oc-journey>li {position:relative;min-width:0;padding:14px;border-radius:12px;background:#f5f9fc;border:1px solid #dce8ee}
+.oc-journey>li+li:before {content:"→";position:absolute;top:16px;left:-19px;width:18px;text-align:center;color:#648298}
+.oc-mark {display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;border-radius:7px;padding:4px 7px;line-height:1.4}
+.oc-mark svg,.oc-timing>svg {flex:none}
+.oc-good {background:#dbf6e6;color:#125836}.oc-bad {background:#fce4e3;color:#872d2a}.oc-wait {background:#fff0d2;color:#714708}
+.oc-trace-facts {display:grid;gap:7px;margin:12px 0 0}
+.oc-trace-facts div {display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.oc-trace-facts dt {color:var(--oc-muted);font-size:12px}
+.oc-trace-facts dd {text-align:right;margin:0;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.oc-timing {background:#eff6fb;padding:11px 14px;border-radius:10px;font-size:13px}
+.oc-timing small {flex-basis:100%}
+.oc-slip {margin:17px 0 0;border-top:1px solid #dce8ee;padding-top:15px}
+.oc-trace p {font-size:13px;line-height:1.5;color:#3c546b;margin:7px 0 12px}
+.oc-ledger-row {display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;padding:7px 0;border-bottom:1px solid #e9eff4}
+.oc-ledger-row strong {font-variant-numeric:tabular-nums}
+.oc-ledger-total {padding:10px 12px;background:#f4f8fb;border-radius:8px;margin:9px 0}
+.oc-ledger-total dl {margin:0}.oc-trace .oc-evidence {margin-top:14px}
+@media(max-width:900px) {
+  .oc-journey {grid-template-columns:minmax(0,1fr);gap:17px}
+  .oc-journey>li+li:before {content:"↓";top:-19px;left:15px}
+}
 .oc-grid { display:grid; grid-template-columns:minmax(0,1.66fr) minmax(240px,1fr); align-items:start; gap:16px; }
 .oc-stack { display:grid; gap:16px; min-width:0; }
 .oc-root .oc-card { background:white; border:1px solid var(--op-border,#dce6ee); border-radius:16px; margin:0; padding:var(--oc-pad); min-width:0; box-shadow:0 3px 14px #143c5708; animation:none; }
