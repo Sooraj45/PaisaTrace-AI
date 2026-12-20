@@ -2,7 +2,7 @@
 [build]
   # Shared merchant UI and dependencies also live outside this site's base.
   ignore = "exit 1"
-  command = "cd .. && npm ci --legacy-peer-deps && npm run build && node stage-vercel.mjs merchant && mkdir -p .vercel-site/downloads && cp merchant/Saathi-Merchant-1.0.0.apk .vercel-site/downloads/"
+  command = "cd .. && npm ci --legacy-peer-deps && npm run build && node stage-vercel.mjs merchant && node merchant/stage-iphone.mjs && mkdir -p .vercel-site/downloads && cp merchant/Saathi-Merchant-1.0.0.apk .vercel-site/downloads/"
   publish = "../.vercel-site"
   functions = "functions"
 
@@ -30,6 +30,11 @@
   for = "/dist/assets/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/iphone/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json; charset=utf-8"
 
 [[headers]]
   for = "/downloads/Saathi-Merchant-1.0.0.apk"
