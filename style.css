@@ -2494,7 +2494,7 @@ main.summary h3 {
 .chatEnd {
   height: 1px;
   flex-shrink: 0;
-  scroll-margin-bottom: 100px;
+  scroll-margin-bottom: calc(var(--nav) + 92px + var(--voice-space, 0px));
 }
 .bubble {
   align-self: flex-end;

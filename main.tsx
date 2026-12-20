@@ -2363,7 +2363,7 @@ function App() {
       chatEnd.current?.scrollIntoView({ block: "end", behavior: "auto" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [p, currentThread, historyItems.length, thinking]);
+  }, [p, currentThread, historyItems.length, thinking, voiceStatus.phase]);
   function selectThread(key: string) {
     microphone.current?.cancel();
     stopSpeaking();
