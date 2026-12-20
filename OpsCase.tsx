@@ -2,15 +2,18 @@ import React, { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Banknote, Check, ChevronDown, Clock3, Flag, Landmark, ListChecks, LockKeyhole, MessageCircle, MessageSquareText, ReceiptText, Send, Store, TicketCheck, UserRound } from "lucide-react";
 import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
 import "./OpsCase.css";
+import {automationSource,automationState,automationPaymentState,type TicketAutomation} from "./ticketAutomation";
+import {Bot} from "lucide-react";
 
 type Ticket = {
   id: string; merchantId: string; merchant: string; city?: string; reason?: string; category?: string;
+  automation?: TicketAutomation;
   note?: string; status: string; priority?: string; assignedTo?: string; settlementId?: string;
   amount: number; refund?: number; adjusted?: number; createdAt: number; updatedAt: number; slaDueAt?: number; demoSla?:boolean; version?:number;
   handoff?: {id:string; fromAgent:string; toAgent:string; backupAgent?:string; returnTo?:string; returnedFrom?:string; supervisorReview?:boolean; takenOver?:boolean; state:"pending"|"accepted"; createdAt:number; acceptDueAt?:number; acceptedAt?:number};
   settlement?: {id:string; merchantId:string; date:string; gross:number; net:number; status:string};
 };
-type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string; kind?:string};
+type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string; kind?:string;automated?:boolean};
 type Props = {
   actor: string;
   superAdmin?: boolean;
@@ -151,7 +154,7 @@ function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Tic
   const payments = settlement && !live ? db.transactions.filter(t => t.merchantId === ticket.merchantId && t.settlementId === settlement.id) : [];
   const messages = db.messages.filter(m => m.ticketId === ticket.id).sort((a,b)=>a.createdAt-b.createdAt);
   const high = ticket.priority === "High";
-  const refundEligible = !!settlement && ticket.amount > 0 && !ticket.refund && !ticket.adjusted;
+  const refundEligible = !!settlement && ticket.amount > 0 && !ticket.refund && !ticket.adjusted && !ticket.automation?.payment?.idempotencyKey;
   const formChanged = !!task && (ticket.version !== task.snapshot.version || ticket.updatedAt !== task.snapshot.updatedAt || ticket.status !== task.snapshot.status);
   const ask = (type:CaseAction) => {
     setError(""); setReason(""); setDetail(""); setHandoffAgent(""); setBackupAgent(""); setAmount(String(ticket.amount || "")); setTask({type, snapshot:ticket});
@@ -201,6 +204,12 @@ function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Tic
       </div>
       <div className="oc-facts">{facts.map(({label,value,sub,Icon})=><div key={label}><Icon size={16}/><div><small>{label}</small><strong>{value}</strong>{sub && <span>{sub}</span>}</div></div>)}</div>
     </section>
+    {ticket.automation && <section className="oc-auto-check" aria-label="Saathi automatic check">
+      <div className="oc-auto-head"><Bot size={19}/><b>Saathi AI check</b><span>{automationState(ticket.automation.state)}</span></div>
+      <p>{ticket.automation.summary}</p><small>Source · {automationSource(ticket.automation.source)}{ticket.automation.checkedAt ? " · "+at(ticket.automation.checkedAt) : ""}</small>
+      {ticket.automation.payment && <p><b>{currency.format(ticket.automation.payment.amountPaise/100)}</b> · {automationPaymentState(ticket.automation.payment.status)} · Approval limit ₹1,000{ticket.automation.payment.operationId ? " · "+ticket.automation.payment.operationId : ""}</p>}
+      {ticket.status==="Resolved" && ticket.automation.state==="resolved" && (superAdmin || myCase) && <div><button type="button" disabled={pending} onClick={()=>update(ticket,"Checking","Support requested a review of the automated answer.",{reopenAuto:true})}>Reopen for review <ArrowUpRight size={14}/></button></div>}
+    </section>}
     {error && <div role="alert" className="oc-error">{error}</div>}
     {awaiting && handoff && <section className={"oc-handoff-notice" + (lateHandoff ? " oc-handoff-late" : "")} aria-label="Pending handoff">
       <span className="oc-handoff-symbol"><ArrowUpRight size={19} aria-hidden="true"/></span>
@@ -226,7 +235,7 @@ function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Tic
             {messages.map((m,i)=>{
               const internal = isInternal(m);
               const handoffEvent = m.kind === "supervisor_takeover" ? "Supervisor took ownership" : m.kind === "supervisor_assignment_overdue" ? "Supervisor assignment overdue" : m.kind === "supervisor_review" ? "Supervisor notified" : m.kind === "supervisor_assigned" ? "Assigned by supervisor" : m.kind === "handoff_returned" ? "Ticket returned to sender" : m.kind === "handoff_backup_activated" ? "Backup assigned automatically" : m.kind === "handoff_redirected" ? "Handoff reassigned" : m.kind === "escalation" ? "Overdue escalation" : m.kind === "handoff_accepted" ? "Handoff accepted" : "";
-              return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{m.kind === "handoff_accepted" ? <Check size={14}/> : handoffEvent ? <ArrowUpRight size={14}/> : internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{handoffEvent || (internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support")}</strong>{handoffEvent && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
+              return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{m.kind === "handoff_accepted" ? <Check size={14}/> : handoffEvent ? <ArrowUpRight size={14}/> : internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{handoffEvent || (m.automated ? "Saathi AI" : internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support")}</strong>{(handoffEvent || internal) && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
             })}
           </ol>
           {canWork && routineActions && !task && <form className="oc-compose" onSubmit={async e => {

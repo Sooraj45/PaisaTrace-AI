@@ -47,6 +47,10 @@ function snapshot(ledger, audience) {
     tickets: selected.map(({ owner: hidden, handoff, ...ticket }) =>
       role === "ops" && handoff ? { ...ticket, handoff: {...handoff, acceptDueAt: handoff.supervisorReview ? undefined : acceptanceDeadline(ticket, handoff)} } : role === "merchant" && ticket.assignedTo === supervisor ? {...ticket, assignedTo: undefined} : ticket),
     messages: ledger.messages.filter(m => ids.has(m.ticketId) && (role === "ops" || !m.internal)),
+    automation: { enabled: require("../lib/ticket-automation.cjs").enabled(),
+      evidenceConnected: role === "ops" && !audience.demo && require("../lib/ticket-automation.cjs").providerReady(),
+      paymentConnected: role === "ops" && !audience.demo && require("../lib/ticket-automation.cjs").paymentReady(),
+      paymentLimitPaise: require("../lib/ticket-automation.cjs").paymentLimitPaise },
   };
 }
 function addMessage(ledger, ticket, sender, text, internal = false) {
@@ -90,6 +94,9 @@ async function activateBackup(ledger, ticket, processedBy, now) {
 }
 function createTicket(ledger, body, owner) {
   check(body.liveDemo === undefined || typeof body.liveDemo === "boolean", "Choose a ticket destination.");
+  check(body.language === undefined || ["en","hi","mr"].includes(body.language), "Choose a supported support language.");
+  const referenceId = string(body.referenceId, "transaction reference", 80, true);
+  check(!referenceId || /^[a-zA-Z0-9:_-]+$/.test(referenceId), "Use a transaction or settlement ID.");
   check(body.demoSla === undefined || typeof body.demoSla === "boolean", "Check the demo deadline.");
   const merchant = string(body.merchant, "store name", 150);
   const city = string(body.city, "city", 120, true);
@@ -110,18 +117,25 @@ function createTicket(ledger, body, owner) {
     const net = amount(s.net, "net settlement");
     settlement = { id, expected, net, merchantId, gross: amount(s.gross ?? expected, "gross settlement"),
       date: string(s.date, "settlement date", 24, true), status: string(s.status || "Paid", "settlement status", 40) };
+    if (s.breakdown != null) {
+      const keys = ["mdr","gst","refunds","chargebacks","holds","adjustment"];
+      check(s.breakdown && typeof s.breakdown === "object" && !Array.isArray(s.breakdown) &&
+        Object.keys(s.breakdown).length === keys.length && keys.every(key => Object.hasOwn(s.breakdown,key)), "Send the complete recorded deduction breakdown.");
+      settlement.breakdown = Object.fromEntries(keys.map(key=>[key,amount(s.breakdown[key],key)]));
+    }
   }
   const now = Date.now();
   const ticket = {
     id: "TKT-L-" + randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase(),
     version: 1, owner, ...(body.liveDemo === true ? {liveDemo: true} : {}), merchantId, merchant, city, category: settlement ? "Settlement" : "Other",
-    reason, note, settlementId: settlement?.id, settlement,
+    reason, note, referenceId, language: body.language || "en", settlementId: settlement?.id, settlement,
     amount: settlement ? money(Math.max(0, paise(settlement.expected) - paise(settlement.net))) : 0,
     status: "Received", priority: "Normal", assignedTo: "Neha", createdAt: now, updatedAt: now,
     slaDueAt: now + (body.demoSla ? 60000 : 86400000), ...(body.demoSla ? {demoSla: true} : {}),
   };
   ledger.tickets.unshift(ticket);
   addMessage(ledger, ticket, "system", "Received");
+  require("../lib/ticket-automation.cjs").start(ledger, ticket);
   return ticket.id;
 }
 function updateTicket(ledger, body, audience, handoffId) {
@@ -137,6 +151,20 @@ function updateTicket(ledger, body, audience, handoffId) {
   if (body.expectedVersion > ticket.version) throw new RequestError(409, "Waiting for the latest ticket version.", "read_behind");
   const handoff = ticket.handoff;
   if (backupIsDue(ticket, Date.now())) throw new RequestError(409, "The acceptance deadline has passed.", "backup_due");
+  if (body.action === "reopen") {
+    check(body.expectedVersion === ticket.version, "This ticket changed. Refresh and try again.", 409);
+    check(ticket.status === "Resolved" && ticket.automation?.state === "resolved" && !ticket.handoff,
+      "This case is not an automated resolution.", 409);
+    ticket.status = "Checking";
+    ticket.updatedAt = Math.max(Date.now(),ticket.updatedAt+1);
+    ticket.version++;
+    ticket.automation = {...ticket.automation,state:"needs_review",reopenedAt:ticket.updatedAt,
+      summary:role === "merchant" ? "The merchant requested a support review" : "Support reopened the automated resolution"};
+    addMessage(ledger,ticket,role === "merchant" ? "merchant" : "support",string(body.text,"review request",1600));
+    ledger.messages.push({id:randomUUID(),ticketId:ticket.id,createdAt:ticket.updatedAt,sender:"system",internal:true,
+      kind:"saathi_auto_reopened",text:ticket.automation.summary,actor:role === "merchant" ? "Merchant" : body.actor});
+    return ticket.id;
+  }
   if (body.action === "takeOver") {
     check(role === "ops" && body.actor === supervisor, "Only the supervisor can take over.", 403);
     check(body.expectedVersion === ticket.version && active(ticket.status) && handoff?.state === "pending" &&
@@ -239,6 +267,7 @@ function updateTicket(ledger, body, audience, handoffId) {
       ticket.priority = patch.priority;
     }
     if (patch.refund !== undefined) {
+      check(!ticket.automation?.payment?.idempotencyKey, "A payment correction is already tracked for this case. Review its provider receipt before starting another refund.", 409);
       const refund = amount(patch.refund, "refund amount");
       check(!internal && status === "Checking" && ticket.settlement && refund > 0 && refund <= ticket.amount,
         "The refund must be within the linked settlement dispute.");
@@ -254,6 +283,8 @@ function updateTicket(ledger, body, audience, handoffId) {
       }
     }
   }
+  if (["queued","approved_payment"].includes(ticket.automation?.state))
+    ticket.automation = {...ticket.automation,state:"needs_review",summary:role === "ops" ? "A support agent is handling this case" : "The merchant added details for a support review",humanHandledAt:Date.now()};
   ticket.status = status;
   if (status === "Withdrawn" && handoff?.state === "pending") delete ticket.handoff;
   ticket.updatedAt = Math.max(Date.now(), ticket.updatedAt + 1);
@@ -398,4 +429,92 @@ module.exports.processDueHandoffs = async function processDueHandoffs() {
   const {ledger} = await readLedger(false);
   const due = ledger.tickets.filter(ticket => backupIsDue(ticket, Date.now()));
   for (const ticket of due) await module.exports.processBackupDeadline(ticket.id, ticket.handoff.id);
+};
+
+// Only newly queued, unhandled cases are eligible. Closed and historic cases
+// are never swept into automation. Evidence is fetched outside conditional writes.
+module.exports.processTicketAutomation = async function processTicketAutomation() {
+  const assistant = require("../lib/ticket-automation.cjs");
+  if (!assistant.enabled()) return;
+  const {ledger:initial} = await readLedger(false);
+  const candidates = initial.tickets.filter(t=>active(t.status) && !t.handoff && t.automation?.state==="queued").slice(0,6);
+  const results = await Promise.all(candidates.map(async ticket=>{
+    try { return {ticket,result:await assistant.verify(ticket)}; }
+    catch { return {ticket,result:assistant.review(ticket,"evidence_service_unavailable")}; }
+  }));
+  if (!results.length) return;
+  for (let attempt=0;attempt<6;attempt++) {
+    const {ledger,etag}=await readLedger(true);
+    let changed=false;
+    for (const {ticket:before,result} of results) {
+      const ticket=ledger.tickets.find(t=>t.id===before.id);
+      if (!ticket || ticket.version!==before.version || ticket.automation?.state!=="queued" || ticket.handoff || !active(ticket.status)) continue;
+      const duplicate=result.payment?.idempotencyKey && ledger.tickets.some(other=>other.id!==ticket.id && other.owner===ticket.owner && other.automation?.payment?.idempotencyKey===result.payment.idempotencyKey);
+      changed=assistant.apply(ledger,ticket,duplicate ? assistant.review(ticket,"correction_already_tracked") : result)||changed;
+    }
+    if (!changed || await commitLedger(ledger,etag)) return;
+  }
+  throw new Error("The ticket assistant will retry after the queue settles.");
+};
+
+module.exports.processAutomaticPayments = async function processAutomaticPayments() {
+  const assistant=require("../lib/ticket-automation.cjs");
+  if(!assistant.enabled() || !assistant.paymentReady())return;
+  const {ledger:initial}=await readLedger(false);
+  const candidates=initial.tickets.filter(ticket=>!ticket.liveDemo && active(ticket.status) && !ticket.handoff &&
+    ["approved_payment","payment_pending"].includes(ticket.automation?.state) &&
+    ["queued","awaiting_connection","processing","pending","unconfirmed"].includes(ticket.automation?.payment?.status)).slice(0,2);
+  for(const candidate of candidates){
+    let claimed;
+    for(let attempt=0;attempt<6;attempt++){
+      const {ledger,etag}=await readLedger(true);
+      const ticket=ledger.tickets.find(t=>t.id===candidate.id),payment=ticket?.automation?.payment;
+      if(!ticket || !active(ticket.status) || ticket.handoff || !["approved_payment","payment_pending"].includes(ticket.automation?.state) ||
+        !payment?.idempotencyKey || payment.amountPaise<=0 || payment.amountPaise>assistant.paymentLimitPaise ||
+        payment.status==="succeeded" || (payment.status==="processing" && payment.startedAt>Date.now()-60000))break;
+      payment.status="processing";payment.startedAt=Date.now();payment.attempts=(payment.attempts||0)+1;
+      ticket.updatedAt=Math.max(Date.now(),ticket.updatedAt+1);ticket.version++;
+      if(await commitLedger(ledger,etag)){claimed=structuredClone(ticket);break;}
+    }
+    if(!claimed)continue;
+    let receipt;
+    try {receipt=await assistant.sendCorrection(claimed);}
+    catch {receipt={status:"unconfirmed"};}
+    for(let attempt=0;attempt<6;attempt++){
+      const {ledger,etag}=await readLedger(true);
+      const ticket=ledger.tickets.find(t=>t.id===claimed.id),payment=ticket?.automation?.payment;
+      if(!ticket || payment?.idempotencyKey!==claimed.automation.payment.idempotencyKey || payment.status==="succeeded")break;
+      const previousStatus=payment.lastReportedStatus;
+      Object.assign(payment,receipt,{lastReportedStatus:receipt.status,checkedAt:Date.now()});
+      const canFinish=active(ticket.status) && !ticket.handoff && ["approved_payment","payment_pending"].includes(ticket.automation.state);
+      ticket.updatedAt=Math.max(Date.now(),ticket.updatedAt+1);ticket.version++;
+      let message;
+      if(receipt.status==="succeeded"){
+        if(canFinish){ticket.status="Resolved";ticket.automation.state="resolved";}
+        ticket.automation.summary="The authorised provider confirmed the approved payment correction";
+        message=assistant.say(ticket,"The payment provider confirmed the approved correction of "+assistant.rupees(payment.amountPaise)+". Provider reference: "+receipt.operationId+". Confirm when this resolves your issue, or choose Still need help.",
+          "भुगतान सेवा ने "+assistant.rupees(payment.amountPaise)+" के मंजूर समायोजन की पुष्टि की है। सेवा संदर्भ: "+receipt.operationId+"। समस्या हल होने पर पुष्टि करें या Still need help चुनें।",
+          "पेमेंट सेवेने "+assistant.rupees(payment.amountPaise)+" च्या मंजूर दुरुस्तीची पुष्टी केली. सेवा संदर्भ: "+receipt.operationId+". समस्या सुटल्यावर पुष्टी करा किंवा Still need help निवडा.");
+      }else if(receipt.status==="failed" || (receipt.status==="unconfirmed" && payment.attempts>=3)){
+        if(canFinish)ticket.automation.state="needs_review";
+        ticket.automation.summary=receipt.status==="failed"?"The provider reported that the payment correction failed":"The provider result needs support verification before any further payment";
+        message=assistant.say(ticket,"The approved payment correction needs support review. The provider has "+(receipt.status==="failed"?"reported failure":"not confirmed the result")+". Support will verify the existing payment reference before another attempt.",
+          "मंजूर भुगतान की सहायता टीम जाँच करेगी। भुगतान का सफल परिणाम नहीं मिला है। अगले प्रयास से पहले मौजूदा भुगतान संदर्भ की पुष्टि होगी।",
+          "मंजूर पेमेंटची मदत पथक तपासणी करेल. यशस्वी परिणाम मिळालेला नाही. पुढील प्रयत्नापूर्वी विद्यमान पेमेंट संदर्भ पडताळला जाईल.");
+      }else{
+        if(canFinish)ticket.automation.state="payment_pending";
+        ticket.automation.summary="The approved payment is awaiting provider confirmation";
+        message=assistant.say(ticket,"The correction of "+assistant.rupees(payment.amountPaise)+" is approved and awaiting payment-provider confirmation. It has not been marked paid. Saathi will check the same payment reference automatically.",
+          assistant.rupees(payment.amountPaise)+" मंजूर हैं और भुगतान सेवा की पुष्टि का इंतजार है। भुगतान को सफल नहीं माना गया है। उसी संदर्भ की अपने आप जाँच होगी।",
+          assistant.rupees(payment.amountPaise)+" मंजूर आहेत आणि पेमेंट सेवेची पुष्टी प्रलंबित आहे. पैसे मिळाल्याचे नोंदवलेले नाही. त्याच संदर्भाची आपोआप तपासणी होईल.");
+      }
+      if(previousStatus!==receipt.status){
+        addMessage(ledger,ticket,"support",message);
+        Object.assign(ledger.messages.at(-1),{automated:true,kind:"saathi_auto_reply"});
+      }
+      ledger.messages.push({id:randomUUID(),ticketId:ticket.id,createdAt:ticket.updatedAt,sender:"system",internal:true,
+        kind:"saathi_auto_review",automated:true,text:"Payment correction result · "+receipt.status+" · "+assistant.rupees(payment.amountPaise)+(receipt.operationId?" · "+receipt.operationId:"")});
+      if(await commitLedger(ledger,etag))break;
+    }
+  }
 };

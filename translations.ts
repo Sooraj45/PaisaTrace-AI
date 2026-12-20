@@ -122,6 +122,17 @@ Demo timing|डेमो की समय सीमा|डेमोची वे
 Use a 1-minute demo deadline|डेमो के लिए 1 मिनट की समय सीमा रखें|डेमोसाठी 1 मिनिटाची वेळमर्यादा ठेवा
 The usual response deadline is 24 hours.|आम तौर पर जवाब देने की समय सीमा 24 घंटे है।|सहसा उत्तर देण्याची वेळमर्यादा 24 तास असते.
 Shared demo tickets|साझा डेमो शिकायतें|सामायिक डेमो तक्रारी
+Answered automatically|अपने आप जवाब दिया गया|आपोआप उत्तर दिले
+Checking records|रिकॉर्ड की जाँच हो रही है|नोंदी तपासत आहे
+Support review|सहायता टीम की जाँच|मदत पथकाकडून तपासणी
+Still need help|अभी भी सहायता चाहिए|अजून मदत हवी आहे
+Ticket reopened for support|शिकायत फिर से सहायता टीम को भेजी गई|तक्रार पुन्हा मदत पथकाकडे पाठवली
+Transaction ID|ट्रांजैक्शन ID|व्यवहार ID
+Based on the shared demo settlement|साझा नमूना सेटलमेंट के आधार पर|सामायिक नमुना सेटलमेंटवर आधारित
+Based on verified gateway and bank records|सत्यापित गेटवे और बैंक रिकॉर्ड के आधार पर|पडताळलेल्या गेटवे आणि बँक नोंदींवर आधारित
+Saathi help guide|साथी सहायता मार्गदर्शिका|साथी मदत मार्गदर्शक
+An agent will review evidence that Saathi cannot verify|जिन रिकॉर्ड की पुष्टि साथी नहीं कर सकता उनकी जाँच सहायता टीम करेगी|साथी पडताळू शकत नसलेल्या पुराव्यांची तपासणी मदत पथक करेल
+Saathi checks new tickets automatically and shares an answer here. Cases needing verified records or a refund decision go to support.|साथी नई शिकायतें अपने आप जाँचकर यहाँ जवाब देता है। सत्यापित रिकॉर्ड या रिफंड निर्णय वाली शिकायतें सहायता टीम को जाती हैं।|साथी नवीन तक्रारी आपोआप तपासून येथे उत्तर देतो. पडताळलेल्या नोंदी किंवा परताव्याचा निर्णय लागणाऱ्या तक्रारी मदत पथकाकडे जातात.
 Refresh|फिर से देखें|पुन्हा पाहा
 Loading shared tickets…|साझा शिकायतें लोड हो रही हैं…|सामायिक तक्रारी लोड होत आहेत…
 Live updates paused|लाइव अपडेट रुके हैं|लाइव्ह अपडेट थांबले आहेत

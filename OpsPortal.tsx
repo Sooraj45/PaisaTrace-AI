@@ -13,6 +13,7 @@ import OpsRefunds from "./OpsRefunds";
 import OpsTicketAlerts from "./OpsTicketAlerts";
 import OpsMyTickets from "./OpsMyTickets";
 import OpsSupportDashboard from "./OpsSupportDashboard";
+import OpsAutomation, {OpsAutomationSummary} from "./OpsAutomation";
 import { supportFilter, type SupportFilter } from "./supportDashboard";
 import { OpsAssistantSession } from "./OpsAssistantSession";
 import "./OpsPortal.css";
@@ -26,6 +27,7 @@ const sections = [
   {id:"clients",label:"Client",title:"Client directory",icon:UsersRound},
   {id: "dashboard", label: "Dashboard", title: "Support dashboard", icon: LayoutDashboard},
   {id: "", label: "Overview", title: "Operations overview", icon: LayoutDashboard},
+  {id: "automation", label: "AI automation", title: "Automatic merchant support", icon: Sparkles},
   {id: "my-tickets", label: "My tickets", title: "My tickets", icon: Inbox},
   {id: "queue", label: "Ticket queue", title: "Ticket queue", icon: ClipboardList},
   {id: "refunds", label: "Refund register", title: "Refund register", icon: ReceiptIndianRupee},
@@ -43,7 +45,7 @@ function queueRoute(scope:OpsQueueScope,agent:string) {
   if(agent) params.set("agent",agent);
   return "ops/queue"+(params.size ? "?"+params : "");
 }
-const agentSections = new Set(["dashboard", "my-tickets", "saathi", "clients"]);
+const agentSections = new Set(["dashboard", "automation", "my-tickets", "saathi", "clients"]);
 const demoIds = ["admin@demo", ...roster.map(({name}) => name.toLowerCase()+"@demo")];
 const fmtDate = (n: number) => new Date(n).toLocaleDateString("en-IN", {day:"numeric", month:"short", year:"numeric", timeZone:"Asia/Kolkata"});
 
@@ -256,7 +258,7 @@ export default function OpsPortal({db:workspace,path,go,auth,identity,onLogin,on
   const title = isCase ? "Ticket details" : sectionInfo?.title;
   const previousView = visibleSections.find(v => location.state?.from === (v.id ? "/ops/"+v.id : "/ops"));
   const ticketList = admin ? "queue" : "my-tickets";
-  const activeSection = isCase ? (previousView?.id === "dashboard" || previousView?.id === "refunds" || previousView?.id === "my-tickets" ? previousView.id : ticketList) : section;
+  const activeSection = isCase ? (previousView?.id === "automation" || previousView?.id === "dashboard" || previousView?.id === "refunds" || previousView?.id === "my-tickets" ? previousView.id : ticketList) : section;
   const navigate = (view:string) => {
     setMenu(false);
     go(view);
@@ -320,11 +322,14 @@ export default function OpsPortal({db:workspace,path,go,auth,identity,onLogin,on
         </div>
         {judgeMode && tourGuide}
         {section!=="clients" && syncNotice}
+        {!judgeMode && db.supportAutomation && (section==="" || section==="dashboard") && <OpsAutomationSummary tickets={db.tickets} enabled={db.supportAutomation.enabled} open={()=>navigate("ops/automation")}/>}
+
         {activeSection==="my-tickets" && <div hidden={isCase}><OpsMyTickets key={agent} agent={agent} tickets={db.tickets} loading={inboxLoading} openTicket={openTicket} filter={myTicketFilter} onFilter={openMyTickets}/></div>}
         {activeSection==="queue" && <div hidden={isCase}><OpsQueue live={!!syncNotice} key={agent+":"+agentFilter} db={db} write={write} change={changeAsAgent} scope={scope} onScope={setScope} openTicket={openTicket} initialAgent={agentFilter}/></div>}
         {activeSection==="refunds" && <div hidden={isCase}><OpsRefunds db={db} openTicket={openTicket} loading={inboxLoading}/></div>}
         {isCase ? (selectedTicket ? <OpsCase key={agent+":"+selectedTicket.id} actor={agent} superAdmin={admin} db={db} ticket={selectedTicket} change={changeAsAgent}/> : inboxLoading && (ticketId || section).startsWith("TKT-L-") ? null : <div className="op-panel ops-empty"><TicketCheck size={28}/><h2>Ticket unavailable</h2><p>This ticket is unavailable in your workspace.</p><button className="op-secondary" onClick={()=>navigate("ops/"+ticketList)}>{admin ? "Open ticket queue" : "Open my tickets"}</button></div>)
         : section === "queue" || section === "refunds" || section === "my-tickets" ? null
+        : section === "automation" ? <OpsAutomation tickets={db.tickets} enabled={db.supportAutomation?.enabled} evidenceConnected={db.supportAutomation?.evidenceConnected} paymentConnected={db.supportAutomation?.paymentConnected} openTicket={openTicket} agent={agent} admin={admin}/>
         : section === "dashboard" ? <OpsSupportDashboard agent={agent} tickets={db.tickets} messages={db.messages} loading={!!inboxLoading} openTickets={openMyTickets} openTicket={openTicket} openAssistant={()=>navigate("ops/saathi")}/>
         : section === "pilot" ? <div className="ops-pilot-wrap"><Pilot pilot={db.pilot||seedPilot()} write={write}/>{!judgeMode && <a className="op-secondary ops-tour-link" href="?judge#/paymentmix">Start judge walkthrough <ArrowRight size={16}/></a>}</div>
         : section === "clients" ? <Suspense fallback={<p role="status">Loading client directory…</p>}><OpsClients live={liveOps} agent={agent}/></Suspense>

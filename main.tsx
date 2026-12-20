@@ -1,4 +1,5 @@
 import { pilotEvent, seedPilot, pilotDay } from "./pilot";
+import { automationState, automationPaymentState } from "./ticketAutomation";
 import OpsPortal from "./OpsPortal";
 import { checkSettlement } from "./settlementCheck";
 import operationsTeam from "./ops-team.json" with { type: "json" };
@@ -1124,7 +1125,9 @@ function App() {
             "Missing payment",
             "Other",
           ] as any)}
-          {field("Note", paymentReference ? paymentReference : "", "text", { required: false, maxLength: 1200 })}
+          {field("Note", paymentReference || "", "text", { required: false, maxLength: 1200 })}
+          {role === "merchant" && field("Transaction ID", paymentReference || "", "text", {required:false,maxLength:80,pattern:"[a-zA-Z0-9:_-]*"})}
+          {role === "merchant" && <small className="ticket-ai-disclosure">{t("Saathi checks new tickets automatically and shares an answer here. Cases needing verified records or a refund decision go to support.")}</small>}
           {role === "merchant" && (
             <details className="ticket-demo-timing">
               <summary>{t("Demo timing")}</summary>
@@ -1145,6 +1148,8 @@ function App() {
               city,
               reason: v.Reason,
               note: v.Note,
+              referenceId: v["Transaction ID"] || paymentReference || s?.id,
+              language: ["en","hi","mr"].includes(l) ? l : "en",
               liveDemo: v.liveDemo === "on",
               demoSla: v.demoSla === "on",
               settlement: s
@@ -1155,6 +1160,8 @@ function App() {
                     net: s.net,
                     gross: s.gross,
                     status: s.status,
+                    breakdown: ["mdr","gst","refunds","chargebacks","holds"].every(key=>typeof s[key]==="number")
+                      ? {mdr:s.mdr,gst:s.gst,refunds:s.refunds,chargebacks:s.chargebacks,holds:s.holds,adjustment:s.adjustment||0} : undefined,
                   }
                 : undefined,
             });
@@ -2595,7 +2602,8 @@ function App() {
           expectedVersion: target.version,
           actor: ops ? actor : undefined,
         };
-        if (patch.takeOver) await shared.mutate("PATCH",{...request,action:"takeOver"});
+        if (patch.reopenAuto) await shared.mutate("PATCH",{...request,action:"reopen",text});
+        else if (patch.takeOver) await shared.mutate("PATCH",{...request,action:"takeOver"});
         else if (accept)
           await shared.mutate("PATCH", { ...request, action: "acceptHandoff" });
         else if (redirectTo || escalateTo)
@@ -2955,11 +2963,22 @@ function App() {
             .map((v: any, i: number) => (
               <p key={i}>
                 <small>
-                  {v.sender} · {time(v.createdAt)}
+                  {v.automated ? "Saathi AI" : v.sender} · {time(v.createdAt)}
                 </small>
                 {t(v.text)}
               </p>
             ))}
+          {x.automation && <div className="merchant-auto-review">
+            <b>Saathi AI · {t(automationState(x.automation.state))}</b>
+            {x.automation.payment && <span>{money(x.automation.payment.amountPaise/100)} · {t(automationPaymentState(x.automation.payment.status))}</span>}
+            <small>{x.automation.source === "submitted_demo" ? t("Based on the shared demo settlement") : x.automation.source === "verified_records" ? t("Based on verified gateway and bank records") : x.automation.source === "help_guide" ? t("Saathi help guide") : t("An agent will review evidence that Saathi cannot verify")}</small>
+          </div>}
+          {x.status === "Resolved" && x.automation?.state === "resolved" && btn("Still need help", async()=>{
+            try {
+              await shared.mutate("PATCH",{action:"reopen",ticketId:x.id,expectedVersion:x.version,text:"The automated answer did not resolve my issue. Please review this case."});
+              say("Ticket reopened for support");
+            } catch(error) {say(error instanceof Error ? error.message : "Could not reopen the ticket");}
+          },"link")}
           {db.alerts.find((a: any) => a.id === x.id)?.text}
           <div className="chips">
             {open(x) && (

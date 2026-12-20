@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type Role = "merchant" | "ops" | "demo";
-type Snapshot = { tickets: any[]; messages: any[]; ticketId?: string };
+type Snapshot = { tickets: any[]; messages: any[]; ticketId?: string; automation?: {enabled:boolean;evidenceConnected:boolean;paymentConnected?:boolean;paymentLimitPaise?:number} };
 const empty: Snapshot = { tickets: [], messages: [] };
 // The demo ledger appends cases and increments versions. A later poll can be
 // served an older snapshot while a confirmed write propagates through storage.
@@ -162,7 +162,8 @@ export function useSharedTickets(role: Role | null, poll: boolean, onlyWithTicke
 
 // Treat the server's adjusted amount as a balance, never as a new deposit per poll.
 export function withSharedTickets(db: any, inbox: Snapshot, role: Role | null) {
-  if (!role || !inbox.tickets.length) return db;
+  if (!role) return db;
+  if (!inbox.tickets.length) return {...db,supportAutomation:inbox.automation};
   const handoffs = role !== "merchant" ? inbox.messages
     .filter(m => m.internal && ["escalation","handoff_accepted","handoff_redirected","handoff_backup_activated","handoff_returned","supervisor_review","supervisor_assigned","supervisor_takeover"].includes(m.kind))
     .map(m => {
@@ -179,6 +180,12 @@ export function withSharedTickets(db: any, inbox: Snapshot, role: Role | null) {
           {assignedTo:[previousOwner,m.toAgent], handoffReason:[null,m.reason]},
       };
     }) : [];
+  const automationAudit = role !== "merchant" ? inbox.messages
+    .filter(m=>m.internal && ["saathi_auto_review","saathi_auto_reopened"].includes(m.kind))
+    .map(m=>({action:(m.kind==="saathi_auto_reopened" ? "Automatic answer reopened" : "Saathi automatic check")+" · "+m.ticketId,
+      createdAt:m.createdAt,time:new Date(m.createdAt).toLocaleString("en-IN"),user:m.actor||"Saathi",
+      detail:m.text,source:"Shared ticket automation"})) : [];
+  const sharedAudit = [...handoffs,...automationAudit];
   const credits = new Map<string,number>();
   if (role === "merchant") for (const t of inbox.tickets) {
     if (t.adjusted > 0 && t.settlementId) {
@@ -187,8 +194,8 @@ export function withSharedTickets(db: any, inbox: Snapshot, role: Role | null) {
     }
   }
   return {
-    ...db, tickets: [...inbox.tickets, ...db.tickets], messages: [...db.messages, ...inbox.messages],
-    audit: handoffs.length ? [...handoffs,...db.audit].sort((a,b) =>
+    ...db, supportAutomation:inbox.automation, tickets: [...inbox.tickets, ...db.tickets], messages: [...db.messages, ...inbox.messages],
+    audit: sharedAudit.length ? [...sharedAudit,...db.audit].sort((a,b) =>
       (b.createdAt || Date.parse(b.time) || 0) - (a.createdAt || Date.parse(a.time) || 0)) : db.audit,
     settlements: credits.size ? db.settlements.map((s: any) => {
       const credit = (credits.get(JSON.stringify([s.merchantId || "M0",s.id])) || 0) / 100;

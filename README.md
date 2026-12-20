@@ -1,5 +1,9 @@
 # Saathi merchant and personal demo
 
+## Automatic merchant support
+
+New merchant tickets receive a Saathi reply automatically. Complete shared demo deduction breakdowns and supported help questions can be answered immediately. Missing or disputed evidence goes to an assigned agent. Private financial tickets can use a backend evidence connection and the scheduled worker. Merchants can confirm an answer or choose **Still need help** to reopen it. The Operations **AI automation** page shows each check and its source. These checks use recorded arithmetic and help guides. See [setup, scope and limitations](SUPPORT-AUTOMATION.md). Eligible payment corrections up to ₹1,000 can be approved automatically. Public demo credits are simulated. Real execution requires an authorised payment provider and its confirmation. Larger or disputed corrections go to support review.
+
 ## Live ticket demo
 
 1. Open the [Merchant App](https://saathi-operations.netlify.app/merchant/#/tickets) and [Operations](https://saathi-operations.netlify.app/) in separate tabs or on different devices. In Operations, select **Open super admin demo**, then **Live tickets**.

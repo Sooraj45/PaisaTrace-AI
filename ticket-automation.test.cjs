@@ -1,0 +1,231 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { randomUUID, createHash } = require("node:crypto");
+const { sessionCookie } = require("./lib/operations-session");
+const tickets = require("./api/tickets");
+
+test("automatic merchant support", async t => {
+  process.env.SAATHI_APP = "ops";
+  process.env.SAATHI_SESSION_SECRET = randomUUID();
+  process.env.SAATHI_TICKET_AUTOMATION = "true";
+  delete process.env.VERCEL; delete process.env.SAATHI_NETLIFY;
+  delete process.env.SAATHI_SUPPORT_EVIDENCE_URL; delete process.env.SAATHI_SUPPORT_EVIDENCE_TOKEN;
+  delete process.env.SAATHI_MERCHANT_CORRECTION_URL; delete process.env.SAATHI_MERCHANT_CORRECTION_TOKEN;
+  let ledger = { tickets: [], messages: [], receipts: {} }, revision = 0;
+  require.cache[require.resolve("./lib/shared-ticket-store.cjs")] = { exports: {
+    readLedger: async () => ({ ledger: structuredClone(ledger), etag: String(revision) }),
+    commitLedger: async (state, etag) => {
+      if (etag !== String(revision)) return false;
+      ledger = structuredClone(state); revision++; return true;
+    },
+  } };
+  function client(role = "merchant", login = "admin@demo") {
+    const owner = randomUUID();
+    const call = async (body, status = 200) => {
+      let code, result;
+      await tickets({ method: body ? body.action === "create" ? "POST" : "PATCH" : "GET", url: "/api/tickets?role=" + role,
+        headers: { origin: "https://saathi.test", host: "saathi.test", "content-type": "application/json",
+          ...(role === "merchant" ? { "x-saathi-merchant": owner } : { cookie: sessionCookie(role === "ops" ? "operator" : "demo", login) }) },
+        body: body && { role, requestId: randomUUID(), ...body } }, {
+        setHeader() {}, status(n) { code = n; return this; }, json(data) { result = data; },
+      });
+      assert.equal(code, status, JSON.stringify(result)); return result;
+    };
+    call.owner = owner; return call;
+  }
+  const merchant = client(), unrelated = client(), admin = client("demo"), operator = client("ops", "ops@demo");
+  const create = extra => ({ action: "create", liveDemo: true, merchant: "Sample store", city: "Demo city", reason: "Amount short", note: "Please explain the deductions.",
+    settlement: { id: "S-" + randomUUID(), date: "2026-12-20", gross: 8450, expected: 8450, net: 8300, status: "Paid",
+      breakdown: { mdr: 50, gst: 0, refunds: 100, chargebacks: 0, holds: 0, adjustment: 0 } }, ...extra });
+  const get = (result, id) => result.tickets.find(t => t.id === id);
+  const request = create({ requestId: randomUUID() });
+  const result = await merchant(request), id = result.ticketId;
+
+  await t.test("an exact shared demo deduction receives one labelled answer with no credit", async () => {
+    const ticket = get(result, id);
+    assert.equal(ticket.status, "Resolved"); assert.equal(ticket.version, 1);
+    assert.equal(ticket.automation.state, "resolved"); assert.equal(ticket.automation.source, "submitted_demo");
+    assert.equal(ticket.refund, undefined); assert.equal(ticket.adjusted, undefined);
+    assert.equal(ticket.settlement.net, 8300);
+    const message = result.messages.find(m => m.ticketId === id && m.automated);
+    assert.match(message.text, /demo settlement/); assert.match(message.text, /₹150/);
+    assert.match(message.text, /processing fees ₹50 \+ refunds ₹100/);
+    assert.equal(result.messages.some(m => m.internal), false);
+    assert.ok((await admin()).messages.some(m => m.ticketId === id && m.internal && m.kind === "saathi_auto_review"));
+    const count = ledger.messages.length;
+    assert.equal((await merchant(request)).ticketId, id); assert.equal(ledger.messages.length, count);
+    assert.equal(get(await unrelated(), id), undefined);
+    await unrelated({ action: "reopen", ticketId: id, expectedVersion: 1, text: "Review" }, 404);
+  });
+  await t.test("merchant can reopen, staff can reply, and confirmation still closes a case", async () => {
+    const reopened = await merchant({ action: "reopen", ticketId: id, expectedVersion: 1, text: "I still need help." });
+    assert.equal(get(reopened, id).status, "Checking"); assert.equal(get(reopened, id).automation.state, "needs_review");
+    await merchant({ action: "reopen", ticketId: id, expectedVersion: 1, text: "Again" }, 409);
+    const staff = await admin({ ticketId: id, expectedVersion: 2, status: "Resolved", text: "Agent reviewed the original receipt." });
+    assert.equal(get(staff, id).status, "Resolved");
+    await merchant({ ticketId: id, expectedVersion: 3, status: "Closed", text: "Confirmed." });
+    assert.equal(get(await admin(), id).status, "Closed");
+    await merchant({ action: "reopen", ticketId: id, expectedVersion: 4, text: "Again" }, 409);
+  });
+  await t.test("disputes, incomplete evidence, holds and private submitted data go to support", async () => {
+    for (const extra of [
+      { note: "This fee is wrong. I do not agree." },
+      { reason: "Missing payment" },
+      { liveDemo: false },
+      { settlement: { ...create().settlement, net: 8301 } },
+      { settlement: { ...create().settlement, net: 8290, breakdown: { ...create().settlement.breakdown, holds: 10 } } },
+      { settlement: { ...create().settlement, breakdown: undefined } },
+    ]) {
+      const response = await merchant(create(extra)), ticket = get(response, response.ticketId);
+      assert.equal(ticket.status, "Checking"); assert.equal(ticket.automation.state, "needs_review");
+      assert.equal(ticket.refund, undefined); assert.equal(ticket.adjusted, undefined);
+    }
+    await merchant(create({ settlement: { ...create().settlement, breakdown: { mdr: 50 } } }), 400);
+  });
+  await t.test("eligible demo corrections up to ₹1,000 are credited, larger ones need approval", async () => {
+    for (const correction of [1, 200, 1000]) {
+      const response = await merchant(create({ settlement: { ...create().settlement, net: 8300 - correction } }));
+      const ticket = get(response, response.ticketId);
+      assert.equal(ticket.status, "Resolved");
+      assert.equal(ticket.automation.payment.status, "demo_credited");
+      assert.equal(ticket.adjusted, correction); assert.equal(ticket.refund, correction);
+      assert.equal(ticket.settlement.net, 8300);
+      assert.ok(response.messages.some(m => m.ticketId === ticket.id && /No real payment/.test(m.text)));
+    }
+    for (const correction of [1000.01, 2000]) {
+      const response = await merchant(create({ settlement: { ...create().settlement, net: 8300 - correction } }));
+      const ticket = get(response, response.ticketId);
+      assert.equal(ticket.status, "Checking"); assert.equal(ticket.automation.issue, "approval_limit");
+      assert.equal(ticket.automation.payment.status, "needs_approval");
+      assert.equal(ticket.refund, undefined); assert.equal(ticket.adjusted, undefined);
+    }
+  });
+  await t.test("supported guidance is multilingual and mixed refund questions are not auto-resolved", async () => {
+    for (const [language, note, pattern] of [["en", "How can I track my ticket status?", /track a case/], ["hi", "बैंक खाता कैसे बदलें?", /बैंक/], ["mr", "बँक खाते कसे बदलायचे?", /बँक/]]) {
+      const response = await merchant(create({ settlement: undefined, reason: "Other", language, note }));
+      assert.equal(get(response, response.ticketId).status, "Resolved");
+      assert.match(response.messages.find(m => m.ticketId === response.ticketId && m.automated).text, pattern);
+    }
+    const response = await merchant(create({ settlement: undefined, reason: "Other", note: "How do I get a refund and change my bank account?" }));
+    assert.equal(get(response, response.ticketId).status, "Checking");
+  });
+  let fetches = 0;
+  const originalFetch = global.fetch;
+  try {
+    process.env.SAATHI_SUPPORT_EVIDENCE_URL = "https://evidence.test/check";
+    process.env.SAATHI_SUPPORT_EVIDENCE_TOKEN = "test-only-token";
+    function evidence(ticket, overrides = {}) {
+      return { scope: createHash("sha256").update(ticket.owner).digest("hex"), reference: ticket.referenceId || ticket.settlementId,
+        complete: true, bankVerified: true, source: "gateway_and_settlement", currency: "INR", verifiedAt: new Date().toISOString(),
+        settlement: { ...ticket.settlement, ...ticket.settlement.breakdown }, ...overrides };
+    }
+    await t.test("new private cases resolve only after fresh merchant-scoped gateway and bank evidence", async () => {
+      const response = await merchant(create({ liveDemo: false, referenceId: "pay_SAMPLE" })), privateId = response.ticketId;
+      const privateTicket = ledger.tickets.find(t => t.id === privateId);
+      assert.equal(privateTicket.automation.state, "queued");
+      assert.equal(get(await admin(), privateId), undefined);
+      global.fetch = async (url, options) => { fetches++; assert.equal(new URL(url).hostname, "evidence.test");
+        assert.equal(options.headers["X-Saathi-Merchant-Scope"], evidence(privateTicket).scope);
+        return new Response(JSON.stringify(evidence(privateTicket))); };
+      await tickets.processTicketAutomation();
+      const checked = get(await merchant(), privateId);
+      assert.equal(checked.status, "Resolved"); assert.equal(checked.automation.source, "verified_records");
+      assert.equal(get(await operator(), privateId).status, "Resolved");
+      assert.equal(checked.settlement.net, 8300); assert.equal(checked.refund, undefined);
+      await tickets.processTicketAutomation(); assert.equal(fetches, 1);
+    });
+    await t.test("wrong merchant scope, stale proof and provider errors cannot resolve a private case", async () => {
+      for (const overrides of [{ scope: "another-owner" }, { bankVerified: false }, { verifiedAt: "2020-01-01T00:00:00Z" }]) {
+        const response = await merchant(create({ liveDemo: false })), privateId = response.ticketId;
+        const target = ledger.tickets.find(t => t.id === privateId);
+        global.fetch = async () => new Response(JSON.stringify(evidence(target, overrides)));
+        await tickets.processTicketAutomation();
+        assert.equal(get(await merchant(), privateId).automation.state, "needs_review");
+      }
+      const response = await merchant(create({ liveDemo: false }));
+      global.fetch = async () => { throw Error("Provider offline"); };
+      await tickets.processTicketAutomation();
+      assert.equal(get(await merchant(), response.ticketId).automation.state, "needs_review");
+    });
+    await t.test("a verified private correction waits for connection, then provider confirmation using one idempotency key", async () => {
+      const response = await merchant(create({ liveDemo: false, referenceId: "pay_CORRECTION", settlement: { ...create().settlement, net: 7800 } }));
+      const target = ledger.tickets.find(t => t.id === response.ticketId);
+      global.fetch = async () => new Response(JSON.stringify(evidence(target, { correction: { eligible: true, id: "CORRECT-UNIQUE-1", amountPaise: 50000 } })));
+      await tickets.processTicketAutomation();
+      let current = get(await merchant(), target.id);
+      assert.equal(current.status, "Checking");
+      assert.equal(current.automation.state, "approved_payment");
+      assert.equal(current.automation.payment.status, "awaiting_connection");
+      assert.equal(current.adjusted, undefined); assert.equal(current.refund, undefined);
+      await tickets.processAutomaticPayments();
+      assert.equal(get(await merchant(), target.id).automation.payment.status, "awaiting_connection");
+      process.env.SAATHI_MERCHANT_CORRECTION_URL = "https://payments.test/correct";
+      process.env.SAATHI_MERCHANT_CORRECTION_TOKEN = "test-only-provider-token";
+      const attempts = [];
+      global.fetch = async (url, options) => {
+        assert.equal(String(url), "https://payments.test/correct");
+        const body = JSON.parse(options.body); attempts.push(body);
+        assert.equal(options.headers["Idempotency-Key"], body.idempotencyKey);
+        assert.equal(body.amountPaise, 50000); assert.equal(body.currency, "INR");
+        assert.equal(body.operation, "merchant_correction");
+        return new Response(JSON.stringify({ ...body, status: attempts.length === 1 ? "pending" : "succeeded", operationId: "PAYMENT-CHECK-1" }));
+      };
+      await tickets.processAutomaticPayments();
+      current = get(await merchant(), target.id);
+      assert.equal(current.status, "Checking"); assert.equal(current.automation.state, "payment_pending");
+      assert.equal(current.automation.payment.status, "pending");
+      await operator({ ticketId: target.id, expectedVersion: current.version, status: "Checking", text: "Another refund", patch: { refund: 500 } }, 409);
+      await tickets.processAutomaticPayments();
+      current = get(await merchant(), target.id);
+      assert.equal(current.status, "Resolved"); assert.equal(current.automation.payment.status, "succeeded");
+      assert.equal(current.automation.payment.operationId, "PAYMENT-CHECK-1");
+      assert.equal(current.settlement.net, 7800, "A provider receipt does not rewrite a bank settlement");
+      assert.equal(current.adjusted, undefined);
+      await tickets.processAutomaticPayments(); assert.equal(attempts.length, 2);
+      assert.equal(attempts[0].idempotencyKey, attempts[1].idempotencyKey);
+      const duplicate = await merchant(create({ liveDemo: false, referenceId: "pay_SAME_CORRECTION", settlement: { ...create().settlement, net: 7800 } }));
+      const other = ledger.tickets.find(t => t.id === duplicate.ticketId);
+      global.fetch = async () => new Response(JSON.stringify(evidence(other, { correction: { eligible: true, id: "CORRECT-UNIQUE-1", amountPaise: 50000 } })));
+      await tickets.processTicketAutomation();
+      assert.equal(get(await merchant(), other.id).automation.issue, "correction_already_tracked");
+      delete process.env.SAATHI_MERCHANT_CORRECTION_URL; delete process.env.SAATHI_MERCHANT_CORRECTION_TOKEN;
+    });
+    await t.test("a lost payment confirmation is retried with the same reference and then escalated", async () => {
+      const response = await merchant(create({ liveDemo: false, referenceId: "pay_UNCONFIRMED", settlement: { ...create().settlement, net: 8000 } }));
+      const target = ledger.tickets.find(t => t.id === response.ticketId);
+      global.fetch = async () => new Response(JSON.stringify(evidence(target, { correction: { eligible: true, id: "CORRECT-UNKNOWN-1", amountPaise: 30000 } })));
+      await tickets.processTicketAutomation();
+      process.env.SAATHI_MERCHANT_CORRECTION_URL = "https://payments.test/correct";
+      process.env.SAATHI_MERCHANT_CORRECTION_TOKEN = "test-only-provider-token";
+      const keys = [];
+      global.fetch = async (url, options) => { keys.push(options.headers["Idempotency-Key"]); throw Error("Confirmation was lost"); };
+      for (let i = 0; i < 3; i++) await tickets.processAutomaticPayments();
+      const current = get(await merchant(), target.id);
+      assert.equal(current.status, "Checking"); assert.equal(current.automation.state, "needs_review");
+      assert.equal(current.automation.payment.status, "unconfirmed");
+      assert.equal(current.adjusted, undefined); assert.equal(new Set(keys).size, 1);
+      await tickets.processAutomaticPayments(); assert.equal(keys.length, 3);
+      delete process.env.SAATHI_MERCHANT_CORRECTION_URL; delete process.env.SAATHI_MERCHANT_CORRECTION_TOKEN;
+    });
+    await t.test("background processing never overwrites a human action, closed case or history", async () => {
+      const response = await merchant(create({ liveDemo: false })), privateId = response.ticketId;
+      const target = ledger.tickets.find(t => t.id === privateId);
+      global.fetch = async () => {
+        const live = ledger.tickets.find(t => t.id === privateId); live.version++; live.status = "Closed"; revision++;
+        return new Response(JSON.stringify(evidence(target)));
+      };
+      await tickets.processTicketAutomation(); assert.equal(get(await merchant(), privateId).status, "Closed");
+      const second = await merchant(create({ liveDemo: false }));
+      await merchant({ ticketId: second.ticketId, expectedVersion: 1, status: "Received", appendOnly: true, text: "The charges are disputed." });
+      assert.equal(get(await merchant(), second.ticketId).automation.state, "needs_review");
+      const before = JSON.stringify(ledger.tickets); await tickets.processTicketAutomation(); assert.equal(JSON.stringify(ledger.tickets), before);
+    });
+  } finally { global.fetch = originalFetch; }
+  await t.test("automation can be disabled without changing the existing ticket workflow", async () => {
+    process.env.SAATHI_TICKET_AUTOMATION = "false";
+    const response = await merchant(create());
+    assert.equal(get(response, response.ticketId).status, "Received");
+    assert.equal(get(response, response.ticketId).automation, undefined);
+    assert.equal(response.automation.enabled, false);
+  });
+});
