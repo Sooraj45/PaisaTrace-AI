@@ -5,7 +5,7 @@ export type Action = "conversation"|"merchant_records"|"order"|"payment"|"delive
 export interface Plan {
   provider: "openai"|"anthropic"|"gemini"; action: Action; language: string; intent: Intent; query: string; answer: string; reference: string;
 }
-export interface Exchange { s: string; answer: string; language: string; source?: string; caseId?: string }
+export interface Exchange { s: string; answer: string; language: string; source?: string; caseId?: string; voiceTurn?: boolean }
 export function languageHint(question: string, previous = "en") {
   const scripts = [[/\p{Script=Tamil}/u,"ta"],[/\p{Script=Kannada}/u,"kn"],[/\p{Script=Gujarati}/u,"gu"],
     [/\p{Script=Telugu}/u,"te"],[/\p{Script=Bengali}/u,"bn"],[/\p{Script=Gurmukhi}/u,"pa"]] as const;
@@ -14,15 +14,17 @@ export function languageHint(question: string, previous = "en") {
   if (/^\s*(?:[\d\W]+|(?:ok|yes|no|and|hmm)[?.! ]*)$/i.test(question)) return previous;
   return replyLanguage(question, previous);
 }
-export async function chatPlan(mode: "customer"|"merchant", question: string, history: Exchange[], language: string, spokenLanguage?: string) {
-  const snapshot = history.slice(-6).map(m => ({
+export function chatHistory(mode: "customer"|"merchant", history: Exchange[]) {
+  return history.slice(-6).map(m => ({
     question: m.s.slice(0,550), language: m.language,
     // Context for ledger follow-ups needs the subject. Financial details stay on the device.
     answer: mode === "merchant" && m.source !== "Saathi" ? "" : m.answer.slice(0,620),
   }));
+}
+export async function chatPlan(mode: "customer"|"merchant", question: string, history: Exchange[], language: string, spokenLanguage?: string) {
   const response = await fetch("/api/assistant", {
     method: "POST", headers: { "Content-Type":"application/json" }, cache:"no-store",
-    body: JSON.stringify({ mode, question: question.slice(0,1000), history:snapshot, languageHint:language, spokenLanguage }),
+    body: JSON.stringify({ mode, question: question.slice(0,1000), history:chatHistory(mode, history), languageHint:language, spokenLanguage }),
     signal: AbortSignal.timeout(26000),
   });
   if (!response.ok) return null;

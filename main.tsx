@@ -149,6 +149,7 @@ if (openPhonePreview) {
 if (operationsSession && !location.hash) location.hash = signedIdentity?.access === "agent" ? "/ops/dashboard" : "/ops";
 const localModelAvailable = location.origin === "http://127.0.0.1:4817";
 const chatLanguages = ["en", "hi", "mr", "mix"];
+const hostedAssistant = sharedRole === "merchant" && !judgeMode && !linkedDemoSite;
 const localModelIntents = new Set([
   "transactions",
   "methods",
@@ -748,14 +749,15 @@ function App() {
     microphone.current?.cancel();
     stopSpeaking();
   }, [p, db.activeThread, u.id]);
-  const voice = (text: string, force = false, language = l) => {
+  const voice = (text: string, force = false, language = l, gemini = false) => {
     if (db.mute && !force) return;
     const rate = db.speed === "Slow" ? 0.8 : db.speed === "Fast" ? 1.2 : 1;
-    void speakReply(text, language, rate, () => say("Voice unavailable"));
+    void speakReply(text, language, rate, () => say("Voice unavailable"), gemini);
   };
   function listen() {
     if (inFlight.current) return;
-    microphone.current?.start(l, turn => { void ask(turn.transcript, undefined, turn); });
+    microphone.current?.start(l, turn => { void ask(turn.transcript, undefined, turn); },
+      hostedAssistant ? { mode: "merchant", history: historyItems.slice(0, 6).reverse() } : undefined);
   }
   function listenForInterfaceLanguage() {
     let C =
@@ -1474,8 +1476,8 @@ function App() {
     const s = input.trim();
     if (!s || inFlight.current) return;
     if (!turn && microphone.current?.phase !== "idle") microphone.current?.cancel();
-    const hosted = sharedRole === "merchant" && !judgeMode && !linkedDemoSite;
-    if (!turn && !chatLanguages.includes(l) && (topic || (!hosted && /[\u0980-\u0d7f]/u.test(s)))) {
+    stopSpeaking();
+    if (!turn && !chatLanguages.includes(l) && (topic || (!hostedAssistant && /[\u0980-\u0d7f]/u.test(s)))) {
       return askLegacyLocale(s);
     }
     let lang = turn?.language ??
@@ -1490,8 +1492,8 @@ function App() {
     think(true);
     try {
       let direct: { text: string; source: string; path?: string } | undefined;
-      if (hosted && !topic) {
-        const plan = await chatPlan("merchant",s,historyItems.slice(0,6).reverse(),lang,turn?.language).catch(()=>null);
+      if (hostedAssistant && !topic) {
+        const plan = turn?.plan ?? await chatPlan("merchant",s,historyItems.slice(0,6).reverse(),lang,turn?.language).catch(()=>null);
         if (plan) {
           engine = plan.provider;
           lang = turn?.language || plan.language;
@@ -1558,7 +1560,7 @@ function App() {
         },
         true,
       );
-      if (spoken && location.hash === "#/saathi") voice(spoken, false, lang);
+      if (spoken && location.hash === "#/saathi") voice(spoken, true, lang, !!turn?.plan);
     } finally {
       inFlight.current = false;
       think(false);
@@ -2363,6 +2365,7 @@ function App() {
     return () => cancelAnimationFrame(frame);
   }, [p, currentThread, historyItems.length, thinking]);
   function selectThread(key: string) {
+    microphone.current?.cancel();
     stopSpeaking();
     setDraft("");
     write(
@@ -2434,12 +2437,15 @@ function App() {
           </h2>
           <p>
             {t("What would you like to check?")}
-            {chatLanguages.includes(l) && <>
+            {hostedAssistant ? <>
+              <br />
+              Speak in Hindi, Tamil, Kannada, Gujarati or English.
+            </> : chatLanguages.includes(l) && <>
               <br />
               {t("Ask about the demo in English, Hindi or Marathi.")}
             </>}
           </p>
-          {role === "merchant" && !linkedDemoSite && <small>AI chat uses your question and recent messages.</small>}
+          {hostedAssistant && <small>Gemini processes your voice, replies and recent messages.</small>}
         </div>
       )}
       {historyItems.slice().reverse().map((m: any, i: number) => (
@@ -2453,8 +2459,8 @@ function App() {
             <div className="answerText" lang={m.language}>
               {m.answer}
             </div>
-            {m.voiceTurn && (
-              <button className="link" type="button" onClick={() => voice(m.answer, true, m.language)}
+            {(hostedAssistant || m.voiceTurn) && (
+              <button className="link" type="button" onClick={() => voice(m.answer, true, m.language, hostedAssistant && m.engine === "gemini")}
                 aria-label={t("Listen") + " · " + langs[m.language]}>
                 <Volume2 size={15} /> {langs[m.language]} · {t("Listen")}
               </button>
@@ -2514,11 +2520,10 @@ function App() {
         </button>
       </div>
       <div className="dock">
-        {voiceStatus.phase !== "idle" && <div className="voiceStatus">
+        {voiceStatus.phase !== "idle" && <div className="voiceStatus" data-phase={voiceStatus.phase}>
           <span role="status" aria-live="polite">{voiceStatus.message}</span>
-          <div>
-            <button type="button" onClick={() => microphone.current?.cancel()}>{t(voiceStatus.phase === "error" ? "Close" : "Cancel")}</button>
-          </div>
+          <button type="button" aria-label={t(voiceStatus.phase === "error" ? "Close" : "Cancel")}
+            onClick={() => microphone.current?.cancel()}><X size={17} /></button>
         </div>}
         <form
           onSubmit={(e) => {
@@ -2542,7 +2547,7 @@ function App() {
             placeholder={t("Ask about your demo data")}
           />
           <button
-            disabled={thinking}
+            disabled={thinking || (!draft.trim() && ["permission", "processing"].includes(voiceStatus.phase))}
             className={draft.trim() ? "sending" : "speaking"}
             aria-label={draft.trim() ? t("Send") : voiceStatus.phase === "listening" ? "Finish recording" : t("Ask Saathi")}
             aria-pressed={draft.trim() ? undefined : voiceStatus.phase === "listening"}

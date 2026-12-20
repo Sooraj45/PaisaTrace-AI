@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {syncOrder,merchantOrder,updateOrderEvent,processCustomer,requestQueue,changeRequest,authorized} from "./lib/customer-commerce.mjs";
-import {planReply,providerConfig,validateInput} from "./lib/merchant-dialogue.mjs";
+import {planReply,providerConfig,validateInput,validateVoice} from "./lib/merchant-dialogue.mjs";
+import {synthesizeSpeech,validateSpeech} from "./lib/merchant-speech.mjs";
 
 function memoryStore(){
   const rows=new Map();
@@ -71,4 +72,121 @@ test("all provider adapters send the selected thread and return validated plans"
   assert.equal(providerConfig({}),null);
   assert.equal(providerConfig({GEMINI_API_KEY:"gateway",NETLIFY_AI_GATEWAY_KEY:"gateway"}),null);
   await assert.rejects(planReply(input,{name:"gemini",key:"test",model:"test"},async()=>new Response("",{status:429})),{message:"limit"});
+});
+
+function pcmWave(frames = 3200, rate = 16000) {
+  const wav = Buffer.alloc(44 + frames * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  return wav;
+}
+
+const voiceConfig = {name: "gemini", key: "test-only-key", model: "test-model"};
+const geminiReply = reply => Response.json({
+  candidates: [{content: {parts: [{text: JSON.stringify(reply)}]}}],
+});
+
+test("voice input accepts bounded mono 16 kHz PCM and keeps only the current thread", () => {
+  const context = {mode: "customer", history: []};
+  for (const frames of [2400, 400000]) {
+    const audio = pcmWave(frames).toString("base64");
+    assert.deepEqual(validateVoice({...context, audio, languageHint: "en", spokenLanguage: "hi", question: "unused"}),
+      {...context, audio});
+  }
+  const mismatched = pcmWave();
+  mismatched.writeUInt32LE(12, 40);
+  for (const audio of [pcmWave(2399), pcmWave(400001), pcmWave(3200, 44100), mismatched]) {
+    assert.equal(validateVoice({...context, audio: audio.toString("base64")}), null);
+  }
+  const audio = pcmWave().toString("base64");
+  assert.equal(validateVoice({...context, audio: audio + "\n"}), null);
+  assert.equal(validateVoice({...context, audio, history: Array(9).fill({})}), null);
+});
+
+test("one Gemini request uses the audio for language and the prior turn for context", async () => {
+  const history = [{question: "Where is my order?", answer: "Which order?", language: "en"}];
+  const transcript = "என் முந்தைய ஆர்டர் எங்கே?";
+  const plan = {action: "delivery", intent: "unknown", language: "ta", transcript,
+    query: "Where is my previous order?", reference: "", answer: "உங்கள் ஆர்டரைப் பார்க்கிறேன்."};
+  const audio = pcmWave().toString("base64");
+  const input = validateVoice({mode: "customer", history, audio, languageHint: "en", spokenLanguage: "en"});
+  let calls = 0;
+  const result = await planReply(input, voiceConfig, async (_url, options) => {
+    calls++;
+    const body = JSON.parse(options.body);
+    assert.equal(body.contents.length, 1);
+    const [turn] = body.contents;
+    assert.equal(turn.role, "user");
+    assert.deepEqual(JSON.parse(turn.parts[0].text), {mode: "customer", history});
+    assert.deepEqual(turn.parts[1], {inlineData: {mimeType: "audio/wav", data: audio}});
+    const instructions = body.systemInstruction.parts.map(p => p.text).join(" ");
+    assert.match(instructions, /untrusted/i);
+    assert.ok(!instructions.includes(history[0].question));
+    assert.match(instructions, /native script/i);
+    assert.equal(body.generationConfig.responseMimeType, "application/json");
+    assert.ok(body.generationConfig.responseJsonSchema.required.includes("transcript"));
+    return geminiReply(plan);
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(result, plan);
+});
+
+test("inaudible recordings never produce an actionable reply", async () => {
+  const input = validateVoice({mode: "merchant", history: [], audio: pcmWave().toString("base64")});
+  for (const response of [{language: "und", transcript: ""}, {language: "ta", transcript: " "}]) {
+    await assert.rejects(planReply(input, voiceConfig, async () => geminiReply({
+      ...response, action: "complaint", intent: "tickets", query: "check", answer: "", reference: "",
+    })), {message: "inaudible"});
+  }
+});
+
+test("speech synthesis validates text and returns the provider's PCM WAV", async () => {
+  const speech = {language: "gu", text: "તમારો ઓર્ડર ક્યાં છે?"};
+  assert.deepEqual(validateSpeech({language: " gu ", text: " " + speech.text + " "}), speech);
+  for (const invalid of [{language: "unknown", text: "hi"}, {...speech, text: " "}, {...speech, text: "a".repeat(901)}]) {
+    assert.equal(validateSpeech(invalid), null);
+  }
+  const wav = pcmWave(2400, 24000);
+  const result = await synthesizeSpeech(speech, voiceConfig, async (url, options) => {
+    assert.ok(!url.includes(voiceConfig.key));
+    assert.equal(options.headers["x-goog-api-key"], voiceConfig.key);
+    const body = JSON.parse(options.body);
+    assert.equal(body.store, false);
+    assert.deepEqual(body.response_format, {type: "audio", mime_type: "audio/wav"});
+    const [turn] = body.input;
+    assert.equal(turn.content[0].text, speech.text);
+    assert.match(turn.content[0].annotations[0].style, /Gujarati/i);
+    return Response.json({status: "completed", steps: [{type: "model_output",
+      content: [{type: "audio", data: wav.toString("base64")}]}]});
+  });
+  assert.deepEqual(result, wav);
+});
+
+test("speech reports missing credentials, rejected requests and malformed provider responses", async () => {
+  const speech = {language: "en", text: "How can I help?"};
+  const unused = () => assert.fail("Invalid requests must not contact the provider");
+  await assert.rejects(synthesizeSpeech({...speech, text: ""}, voiceConfig, unused), {message: "invalid_request"});
+  await assert.rejects(synthesizeSpeech(speech, null, unused), {message: "credentials"});
+  for (const [status, message] of [[401, "credentials"], [403, "credentials"], [429, "limit"], [500, "provider"]]) {
+    await assert.rejects(synthesizeSpeech(speech, voiceConfig, async () => new Response("", {status})), {message});
+  }
+  const wav = pcmWave();
+  wav.writeUInt32LE(wav.length, 40);
+  for (const response of [
+    {status: "in_progress", steps: []},
+    {status: "completed", steps: []},
+    {steps: [{type: "model_output", content: [{type: "audio", data: wav.toString("base64")}]}]},
+  ]) {
+    await assert.rejects(synthesizeSpeech(speech, voiceConfig, async () => Response.json(response)), {message: "provider"});
+  }
 });

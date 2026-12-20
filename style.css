@@ -960,7 +960,7 @@ button svg {
 .secondaryActions i svg {
   width: 20px;
 }
-.dock button {
+.dock form button {
   display: grid;
   place-items: center;
   width: 40px;
@@ -973,7 +973,7 @@ button svg {
     inset 0 1px 2px #ffffff7a,
     0 3px 9px var(--glow);
 }
-.dock button:active {
+.dock form button:active {
   scale: 0.9;
   box-shadow: 0 0 0 8px var(--glow);
 }
@@ -2307,7 +2307,51 @@ main.summary h3 {
   min-height: 36px;
 }
 .saathi .page {
-  padding-bottom: calc(var(--nav) + 90px);
+  padding-bottom: calc(var(--nav) + 90px + var(--voice-space, 0px));
+}
+.saathi .page:has(.voiceStatus) {
+  --voice-space: 84px;
+}
+.voiceStatus {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 6px 6px 6px 14px;
+  background: var(--panel);
+  color: var(--accent);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 1.45;
+  box-shadow: 0 3px 12px #08284c0d;
+}
+.voiceStatus[data-phase="error"] {
+  color: var(--ink);
+}
+.voiceStatus > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.voiceStatus > button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+}
+.voiceStatus > button:is(:hover, :focus-visible) {
+  background: var(--well);
+}
+.dock form button[aria-pressed="true"] {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 .saathi:after {
   height: calc(var(--nav) + 90px);

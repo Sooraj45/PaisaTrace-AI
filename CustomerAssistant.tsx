@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUp, Mic, Volume2, VolumeX, X, Square } from "lucide-react";
 import { MerchantMicrophone, primeVoice, speakReply, stopSpeaking, type VoicePhase, type VoiceTurn } from "./merchantVoice";
-import { chatPlan, formatRecord, languageHint, languageOrder, localCopy, type Action, type Exchange } from "./merchantAssistant";
+import { chatPlan, formatRecord, languageHint, localCopy, type Action, type Exchange } from "./merchantAssistant";
 import { langs } from "./translations";
 import "./customerAssistant.css";
 
@@ -56,7 +56,7 @@ export default function CustomerAssistant() {
     let lang = turn?.language || languageHint(question, language);
     let answer = "", source = "", caseId: string | undefined;
     try {
-      const plan = quick ? null : await chatPlan("customer",question,snapshot.turns,lang,turn?.language).catch(()=>null);
+      const plan = quick ? null : turn?.plan ?? await chatPlan("customer",question,snapshot.turns,lang,turn?.language).catch(()=>null);
       if (!alive.current) return;
       lang = turn?.language || plan?.language || lang;
       const action = quick || plan?.action || fallbackAction(turn?.question || question);
@@ -80,18 +80,18 @@ export default function CustomerAssistant() {
         answer=formatRecord(data,lang,action);
       }
       if (!alive.current) return;
-      save({...snapshot,pending:undefined,turns:[...snapshot.turns,{s:question,answer,language:lang,source,caseId}].slice(-80)});
-      if (audible.current) void speakReply(answer,lang,1,()=>setNotice("Tap Listen to replay the answer."));
+      const voiceTurn = !!turn?.plan;
+      save({...snapshot,pending:undefined,turns:[...snapshot.turns,{s:question,answer,language:lang,source,caseId,voiceTurn}].slice(-80)});
+      if (audible.current) void speakReply(answer,lang,1,()=>setNotice("Tap the speaker to replay the answer."), voiceTurn);
     } catch (e) {
       if (alive.current) { setNotice(localCopy((e as Error).message==="needReceipt"?"needReceipt":"error",lang)); setDraft(question); choose(quick || null); }
     } finally { lock.current=false; if(alive.current) setBusy(false); }
   }
   const listen = () => {
     if (busy) return;
-    const preferred = navigator.languages.find(locale => languageOrder.includes(locale.split("-")[0]));
-    microphone.current?.start(last?.language || preferred || "en", turn => {
+    microphone.current?.start(language, turn => {
       void ask(turn.transcript, turn, selected || undefined);
-    });
+    }, { mode: "customer", history:session.turns });
   };
   return <main className="customerAssistant">
     <header><img src={import.meta.env.BASE_URL+"saathi-icon.png"} alt=""/><div><strong>Saathi</strong><small>{localCopy("supportLink",language)}</small></div>
@@ -101,20 +101,20 @@ export default function CustomerAssistant() {
     <section className="customerMessages" aria-label="Conversation">
       {!session.turns.length && <h1>{localCopy("hello",language)}</h1>}
       {session.turns.map((m,i)=><article key={i}><p className="customerQuestion">{m.s}</p><div className="customerReply" lang={m.language}><p>{m.answer}</p>
-        <button onClick={()=>{try{primeVoice();}catch{} void speakReply(m.answer,m.language,1,()=>setNotice("Audio playback unavailable."));}}><Volume2 size={15}/> {langs[m.language]}</button></div></article>)}
+        <button onClick={()=>void speakReply(m.answer,m.language,1,()=>setNotice("Audio playback unavailable."),m.voiceTurn)}><Volume2 size={15}/> {langs[m.language]}</button></div></article>)}
       {busy && <p role="status">Saathi is checking…</p>}<div ref={end}/>
     </section>
     <footer>
       <div className="customerTopics">{(["order","payment","delivery"] as Action[]).map(action=><button key={action} disabled={busy} onClick={()=>void ask(localCopy(action,language),undefined,action)}>{localCopy(action,language)}</button>)}
         <button disabled={busy} onClick={()=>{choose("complaint");input.current?.focus();}}>Report a problem</button></div>
       {selected && <small>Describe the problem for the shop. <button onClick={()=>choose(null)}>Cancel</button></small>}
-      {voiceState.phase!=="idle" && <div role="status">{voiceState.message}
+      {voiceState.phase!=="idle" && <div className="voiceStatus" data-phase={voiceState.phase}><span role="status">{voiceState.message}</span>
         <button aria-label={voiceState.phase==="error"?"Dismiss microphone message":"Cancel recording"} onClick={()=>microphone.current?.cancel()}><X size={16}/></button></div>}
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={e=>{e.preventDefault();if(draft.trim())void ask(draft,undefined,selected || undefined);else listen();}}>
         <input ref={input} maxLength={1000} aria-label="Your question" placeholder="Ask Saathi" value={draft} onChange={e=>setDraft(e.target.value)}/>
-        <button disabled={busy} aria-label={draft.trim()?"Send":voiceState.phase==="listening"?"Finish recording":"Speak"}>{draft.trim()?<ArrowUp/>:voiceState.phase==="listening"?<Square/>:<Mic/>}</button>
-      </form><small>AI chat uses your question and recent messages. Your browser handles speech recognition.</small>
+        <button disabled={busy || (!draft.trim() && ["permission","processing"].includes(voiceState.phase))} aria-label={draft.trim()?"Send":voiceState.phase==="listening"?"Finish recording":"Speak"}>{draft.trim()?<ArrowUp/>:voiceState.phase==="listening"?<Square/>:<Mic/>}</button>
+      </form><small>Gemini processes your voice, replies and recent messages.</small>
     </footer>
   </main>;
 }
