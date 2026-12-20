@@ -4,10 +4,19 @@
   "buildCommand": "npm run build && node stage-vercel.mjs",
   "outputDirectory": ".vercel-site",
   "framework": null,
+  "redirects": [
+    {
+      "source": "/:path((?!api/).*)",
+      "has": [{ "type": "host", "value": "saathi-operations.vercel.app" }],
+      "destination": "https://saathi-operations.netlify.app/:path",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     { "source": "/operations", "destination": "/api/operations" }
   ],
   "functions": {
+    "api/tickets.js": { "includeFiles": "merchant/functions/tickets.mjs" },
     "api/operations.js": { "includeFiles": "dist/index.html" },
     "api/backup-deadline.js": {
       "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "saathi-handoff-deadlines" }]
