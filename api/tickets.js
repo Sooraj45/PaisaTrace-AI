@@ -95,8 +95,9 @@ async function activateBackup(ledger, ticket, processedBy, now) {
 function createTicket(ledger, body, owner) {
   let demoBankCredit;
   if (body.demoScenario !== undefined) {
-    check(body.demoScenario === "bank-credit-within-24h" && body.liveDemo === true, "Choose a supported public demo example.");
-    body = require("../lib/demo-bank-credit.cjs").bankCreditExample;
+    const {bankCreditExamples} = require("../lib/demo-bank-credit.cjs");
+    check(body.liveDemo === true && typeof body.demoScenario === "string" && Object.hasOwn(bankCreditExamples,body.demoScenario), "Choose a supported public demo example.");
+    body = bankCreditExamples[body.demoScenario];
     demoBankCredit = body.demoBankCredit;
   }
   check(body.liveDemo === undefined || typeof body.liveDemo === "boolean", "Choose a ticket destination.");
