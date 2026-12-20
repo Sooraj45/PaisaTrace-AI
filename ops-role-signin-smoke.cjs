@@ -39,6 +39,27 @@ async function checkLoginForm(page, view) {
   await noHorizontalOverflow(page,view);
 }
 
+async function checkMobileLanding(page, viewport) {
+  await page.setViewportSize(viewport);
+  await page.goto(base+'/saathi-login.html',{waitUntil:'domcontentloaded'});
+  const label=viewport.width+'×'+viewport.height+' illustrated sign-in';
+  await checkLoginForm(page,label);
+  assert.equal(await page.evaluate(()=>window.scrollY),0, label+' must begin at the top');
+  for (const selector of ['#email','#password','#go']) {
+    const box=await page.locator(selector).boundingBox();
+    assert.ok(box && box.width>0 && box.height>0 && box.x>=-1 && box.y>=-1 &&
+      box.x+box.width<=viewport.width+1 && box.y+box.height<=viewport.height+1,
+      label+' should show the complete '+selector+' without scrolling: '+JSON.stringify(box));
+  }
+  const stage=await page.locator('#stage').boundingBox();
+  assert.ok(stage,label+' should show the market immediately');
+  const visibleWidth=Math.min(stage.x+stage.width,viewport.width)-Math.max(stage.x,0);
+  const visibleHeight=Math.min(stage.y+stage.height,viewport.height)-Math.max(stage.y,0);
+  assert.ok(visibleWidth>=viewport.width*0.75 && visibleHeight>=96,
+    label+' should show the market artwork alongside the form: '+JSON.stringify(stage));
+  assert.equal(await page.getByRole('button',{name:/Explore the demo market/i}).count(),0);
+}
+
 async function checkMarket(page, ctx, checkRepair=false) {
   const stage=page.locator('#stage');
   const pay=stage.getByRole('button',{name:/send a payment/i});
@@ -116,25 +137,26 @@ async function run() {
 
     await page.getByRole('button',{name:'Log out',exact:true}).click();
     await page.locator('input[autocomplete=username]').waitFor();
-    await page.setViewportSize({width:390,height:844});
     await page.emulateMedia({reducedMotion:'reduce'});
-    await page.goto(base+'/saathi-login.html',{waitUntil:'domcontentloaded'});
-    await checkLoginForm(page,'mobile illustrated sign-in');
-    const marketToggle=page.getByRole('button',{name:/Explore the demo market/i});
-    assert.equal(await marketToggle.getAttribute('aria-expanded'),'false');
-    assert.equal(await page.locator('#stage').isVisible(),false);
-    await marketToggle.click();
-    assert.equal(await page.locator('#market-toggle').getAttribute('aria-expanded'),'true');
+    await checkMobileLanding(page,{width:320,height:568});
+    await checkMarket(page,ctx);
+    await checkMobileLanding(page,{width:390,height:844});
     await checkMarket(page,ctx,true);
-    await noHorizontalOverflow(page,'expanded mobile market');
-    await page.getByText('Simple view',{exact:true}).click();
+    const view=page.locator('#view-toggle');
+    await view.click();
     await checkLoginForm(page,'compact mobile sign-in');
     assert.equal(new URL(page.url()).searchParams.get('view'),'simple');
+    assert.equal(await page.locator('#stage').isVisible(),false);
     assert.equal(await page.getByRole('button',{name:/send a payment|break one|explore the demo market/i}).count(),0);
-    assert.ok(await page.getByText('Illustrated view',{exact:true}).isVisible());
+    assert.equal(await view.innerText(),'Illustrated view');
+    await view.click();
+    assert.equal(new URL(page.url()).searchParams.has('view'),false);
+    assert.ok(await page.locator('#stage').isVisible());
+    await view.click();
     await page.reload({waitUntil:'domcontentloaded'});
     await checkLoginForm(page,'direct simple sign-in');
-    console.log('PASS illustrated sign-in on desktop and mobile, market counter without signing in, and direct compact sign-in.');
+    assert.equal(await page.locator('#stage').isVisible(),false);
+    console.log('PASS mobile market and sign-in in the initial 320×568 and 390×844 viewports, simulated payment and repair, and compact sign-in.');
     const signedAgent=await signIn(page,'farah@demo');
     assert.equal(signedAgent.status(),200);
     await page.getByRole('heading',{level:1,name:'My tickets'}).waitFor();
