@@ -1,60 +1,16 @@
-const {get,head,put,BlobNotFoundError,BlobPreconditionFailedError}=require("@vercel/blob");
-const {createHash}=require("node:crypto");
+const {
+  readCustomers,writeCustomers,archivePhoto,loadPhoto,readStorageSummary,
+}=require("../lib/shared-client-store.cjs");
 const {readIdentity}=require("../lib/operations-session");
 const fixtures=require("../client-directory.json");
 const {activitySummary,isOpsAgent,recordShopActivity,restoreShopPhoto}=require("../shopActivity.mjs");
-const path="saathi-demo/v1/client-directory.json";
-const photoPrefix="saathi-demo/v1/store-photo-history/";
-
-async function archivePhoto(snapshot) {
-  if(snapshot.kind!=="photo")return snapshot;
-  const bytes=Buffer.from(snapshot.src.slice(snapshot.src.indexOf(",")+1),"base64");
-  const digest=createHash("sha256").update(bytes).digest("hex");
-  const key=photoPrefix+digest+".jpg";
-  try{
-    await put(key,bytes,{access:"private",contentType:"image/jpeg",addRandomSuffix:false,allowOverwrite:false});
-  }catch(error){
-    // A prior change or concurrent save can archive identical bytes first.
-    // Confirm the immutable blob exists before committing its reference.
-    const existing=await head(key);
-    if(existing.size!==bytes.byteLength)throw error;
-  }
-  return {kind:"photo",digest};
-}
-
-async function loadPhoto(snapshot) {
-  if(snapshot.kind!=="photo")return snapshot;
-  if(!/^[a-f0-9]{64}$/.test(snapshot.digest))throw Error("Invalid photo reference.");
-  const file=await get(photoPrefix+snapshot.digest+".jpg",{access:"private",useCache:false});
-  if(!file)throw Error("Archived photo unavailable.");
-  const bytes=await new Response(file.stream).arrayBuffer();
-  return {kind:"photo",src:"data:image/jpeg;base64,"+Buffer.from(bytes).toString("base64")};
-}
 
 async function mapComparison(comparison,fn){
   const [before,after]=await Promise.all([fn(comparison.before),fn(comparison.after)]);
   return {before,after};
 }
 
-async function readCustomers(write){
-  let etag;
-  if(write){
-    try{etag=(await head(path)).etag;}
-    catch(error){if(!(error instanceof BlobNotFoundError))throw error;}
-  }
-  const file=await get(path,{access:"private",useCache:false});
-  return {customers:file?await new Response(file.stream).json():fixtures.customers,etag};
-}
 const sticker = "UPI Sticker";
-async function writeCustomers(customers,etag){
-  try{
-    await put(path,JSON.stringify(customers),{access:"private",addRandomSuffix:false,allowOverwrite:Boolean(etag),...(etag?{ifMatch:etag}:{}),contentType:"application/json"});
-    return true;
-  }catch(error){
-    if(error instanceof BlobPreconditionFailedError || (!etag && /already exists|allowOverwrite/i.test(error.message)))return false;
-    throw error;
-  }
-}
 function publicCustomer({activity,...customer}){return customer;}
 
 async function restorePhoto(input,res){
@@ -126,11 +82,15 @@ function valid(input){
 module.exports=async function(req,res){
   res.setHeader("Cache-Control","private, no-store");
   if(process.env.SAATHI_APP!=="ops")return res.status(403).json({error:"Open the Operations demo."});
+  if(process.env.VERCEL && !process.env.SAATHI_NETLIFY){
+    return res.status(410).json({error:"Open https://saathi-operations.netlify.app/operations and sign in to view or update customers."});
+  }
   const identity=readIdentity(req);
   if(identity?.role!=="operator")return res.status(401).json({error:"Operator sign-in required."});
   try{
     const params=new URL(req.url,"https://localhost").searchParams;
     if(req.method==="GET"){
+      if(params.get("storage")==="summary")return res.json({storage:await readStorageSummary()});
       if(params.get("view")==="assistant"){
         const {customers}=await readCustomers(false);
         return res.json({customers:customers.map(({name,shop,city,products})=>({
