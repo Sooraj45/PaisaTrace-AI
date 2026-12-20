@@ -107,6 +107,7 @@ import { tr, langs } from "./translations";
 import { classifyIntent, type Intent } from "./semantic";
 import { answerLive } from "./liveFacts";
 import { replyLanguage, resolveFollowup } from "./chatQuestion";
+import { MerchantMicrophone, primeVoice, speakReply, stopSpeaking, type VoicePhase, type VoiceTurn } from "./merchantVoice";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-800.css";
@@ -146,6 +147,17 @@ if (openPhonePreview) {
 if (operationsSession && !location.hash) location.hash = signedIdentity?.access === "agent" ? "/ops/dashboard" : "/ops";
 const localModelAvailable = location.origin === "http://127.0.0.1:4817";
 const chatLanguages = ["en", "hi", "mr", "mix"];
+const voiceHint: Record<string, string> = {
+  en: "Speak in your language. Saathi can reply in nine languages.",
+  hi: "अपनी भाषा में बोलें। साथी नौ भाषाओं में जवाब दे सकता है।",
+  mr: "तुमच्या भाषेत बोला. साथी नऊ भाषांमध्ये उत्तर देऊ शकतो.",
+  gu: "તમારી ભાષામાં બોલો. સાથી નવ ભાષામાં જવાબ આપી શકે છે.",
+  ta: "உங்கள் மொழியில் பேசுங்கள். சாத்தி ஒன்பது மொழிகளில் பதிலளிக்கும்.",
+  kn: "ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಿ. ಸಾಥಿ ಒಂಬತ್ತು ಭಾಷೆಗಳಲ್ಲಿ ಉತ್ತರಿಸಬಲ್ಲದು.",
+  te: "మీ భాషలో మాట్లాడండి. సాథీ తొమ్మిది భాషల్లో సమాధానం ఇస్తుంది.",
+  bn: "আপনার ভাষায় বলুন। সাথী নয়টি ভাষায় উত্তর দিতে পারে।",
+  pa: "ਆਪਣੀ ਭਾਸ਼ਾ ਵਿੱਚ ਬੋਲੋ। ਸਾਥੀ ਨੌਂ ਭਾਸ਼ਾਵਾਂ ਵਿੱਚ ਜਵਾਬ ਦੇ ਸਕਦਾ ਹੈ।",
+};
 const localModelIntents = new Set([
   "transactions",
   "methods",
@@ -639,7 +651,7 @@ function App() {
     });
   }
   const setLang = (x: string) => {
-    window.speechSynthesis?.cancel();
+    stopSpeaking();
     msg(tr(x, "Done"));
     clearTimeout(timer);
     timer = setTimeout(() => msg(""), 1000);
@@ -735,50 +747,41 @@ function App() {
       auto,
     );
   }
+  const [voiceStatus, setVoiceStatus] = useState<{ phase: VoicePhase; message: string }>({ phase: "idle", message: "" });
+  const microphone = useRef<MerchantMicrophone | null>(null);
+  if (!microphone.current) microphone.current = new MerchantMicrophone((phase, message) => setVoiceStatus({ phase, message }));
+  useEffect(() => () => {
+    microphone.current?.cancel();
+    stopSpeaking();
+  }, [p, db.activeThread, u.id]);
+  useEffect(() => () => microphone.current?.dispose(), [p, u.id]);
   const voice = (text: string, force = false, language = l) => {
     if (db.mute && !force) return;
-    if (!window.speechSynthesis) return say("Voice unavailable");
-    speechSynthesis.cancel();
-    let a = new SpeechSynthesisUtterance(text);
-    a.lang = (language === "mix" ? "hi" : language) + "-IN";
-    a.onerror = (e) => {
-      if (e.error !== "interrupted" && e.error !== "canceled")
-        say("Voice unavailable");
-    };
-    a.rate = db.speed === "Slow" ? 0.8 : db.speed === "Fast" ? 1.2 : 1;
-    speechSynthesis.speak(a);
+    const rate = db.speed === "Slow" ? 0.8 : db.speed === "Fast" ? 1.2 : 1;
+    void speakReply(text, language, rate, () => say("Voice unavailable"));
   };
-  function listen(language = false) {
+  function listen(acceptDownload = false) {
+    if (inFlight.current) return;
+    void microphone.current?.start(acceptDownload, turn => { void ask(turn.transcript, undefined, turn); });
+  }
+  function listenForInterfaceLanguage() {
     let C =
       (window as any).SpeechRecognition ||
       (window as any).webkitSpeechRecognition;
     const fail = () => {
-      say(language ? "Language" : "Tap to type");
-      document.getElementById("question")?.focus();
+      say("Language");
     };
     if (!C) return fail();
     try {
       let a = new C();
-      a.lang = (language ? "en" : l === "mix" ? "hi" : l) + "-IN";
+      a.lang = "en-IN";
       a.onerror = fail;
       a.onresult = (e: any) => {
-        let s = e.results[0][0].transcript.toLowerCase();
-        if (language) {
-          let i = [
-            "english",
-            "hindi",
-            "marathi",
-            "gujarati",
-            "tamil",
-            "telugu",
-            "kannada",
-            "bengali",
-            "punjabi",
-            "hinglish",
-          ].findIndex((v) => s.includes(v));
-          if (i >= 0) setLang(Object.keys(langs)[i]);
-          else fail();
-        } else ask(s);
+        const spoken = e.results[0][0].transcript.toLowerCase();
+        const options = ["english", "hindi", "marathi", "gujarati", "tamil", "telugu", "kannada", "bengali", "punjabi", "hinglish"];
+        const index = options.findIndex(name => spoken.includes(name));
+        if (index >= 0) setLang(Object.keys(langs)[index]);
+        else fail();
       };
       a.start();
       say("Listening…");
@@ -1474,23 +1477,25 @@ function App() {
   }
 
   const inFlight = useRef(false);
-  async function ask(input: string, topic?: Intent) {
+  async function ask(input: string, topic?: Intent, turn?: VoiceTurn) {
     const s = input.trim();
     if (!s || inFlight.current) return;
-    if (!chatLanguages.includes(l) && (topic || /[\u0980-\u0d7f]/u.test(s))) {
+    if (!turn && microphone.current?.phase !== "idle") microphone.current?.cancel();
+    if (!turn && !chatLanguages.includes(l) && (topic || /[\u0980-\u0d7f]/u.test(s))) {
       return askLegacyLocale(s);
     }
-    const lang =
-      topic && ["en", "hi", "mr"].includes(l) ? l : replyLanguage(s, l);
+    const lang = turn?.language ??
+      (topic && ["en", "hi", "mr"].includes(l) ? l : replyLanguage(s, l));
+    const question = turn?.question || s;
     const thread = db.activeThread || "original";
     const previous = historyItems[0];
-    const resolved = resolveFollowup(s, topic || classifyIntent(s), previous);
+    const resolved = resolveFollowup(question, topic || classifyIntent(question), previous);
     let intent = resolved.intent;
     let engine = topic ? "records" : "device";
     inFlight.current = true;
     think(true);
     try {
-      if (!topic && localModelAvailable && db.mode !== "Instant") {
+      if (!turn && !topic && localModelAvailable && db.mode !== "Instant") {
         try {
           const response = await fetch("/ask", {
             method: "POST",
@@ -1526,6 +1531,7 @@ function App() {
             intent,
             answer,
             language: lang,
+            ...(turn && { voiceTurn: true }),
             source: result.source,
             dest: result.path,
             engine,
@@ -2092,7 +2098,7 @@ function App() {
           {btn("Consent", () => go("profile"), "link")}
         </>,
         (v: any) => {
-          window.speechSynthesis?.cancel();
+          stopSpeaking();
           write("AI settings", (d) => {
             d.language = v.locale;
             d.users[0].language = v.locale;
@@ -2340,7 +2346,7 @@ function App() {
     return () => cancelAnimationFrame(frame);
   }, [p, currentThread, historyItems.length, thinking]);
   function selectThread(key: string) {
-    window.speechSynthesis?.cancel();
+    stopSpeaking();
     setDraft("");
     write(
       "Select chat",
@@ -2411,12 +2417,8 @@ function App() {
           </h2>
           <p>
             {t("What would you like to check?")}
-            {chatLanguages.includes(l) && (
-              <>
-                <br />
-                {t("Ask about the demo in English, Hindi or Marathi.")}
-              </>
-            )}
+            <br />
+            {voiceHint[l] || voiceHint.en}
           </p>
         </div>
       )}
@@ -2431,6 +2433,14 @@ function App() {
             <div className="answerText" lang={m.language}>
               {m.answer}
             </div>
+            {m.voiceTurn && (
+              <button className="link" type="button" onClick={() => {
+                try { primeVoice(); } catch { /* System voices can still play. */ }
+                voice(m.answer, true, m.language);
+              }} aria-label={t("Listen") + " · " + langs[m.language]}>
+                <Volume2 size={15} /> {langs[m.language]} · {t("Listen")}
+              </button>
+            )}
             <small>
               <span>
                 {t("Source")} · {t(m.source)}
@@ -2482,11 +2492,24 @@ function App() {
         </button>
       </div>
       <div className="dock">
+        {voiceStatus.phase !== "idle" && <div className="voiceStatus">
+          <span role="status" aria-live="polite">{voiceStatus.message}</span>
+          <div>
+            {voiceStatus.phase === "setup" && <button type="button" onClick={() => listen(true)}>Download &amp; start</button>}
+            {voiceStatus.phase === "uncertain" && <select aria-label="Language of this recording" defaultValue=""
+              onChange={e => microphone.current?.retryLanguage(e.target.value)}>
+              <option value="" disabled>Recording language</option>
+              {Object.keys(langs).filter(code => code !== "mix").map(code => <option key={code} value={code}>{langs[code]}</option>)}
+            </select>}
+            <button type="button" onClick={() => microphone.current?.cancel()}>{t(voiceStatus.phase === "error" ? "Close" : "Cancel")}</button>
+          </div>
+        </div>}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             if (thinking) return;
             if (draft.trim()) {
+              microphone.current?.cancel();
               ask(draft);
               setDraft("");
             } else listen();
@@ -2503,9 +2526,10 @@ function App() {
             placeholder={t("Ask about your demo data")}
           />
           <button
-            disabled={thinking}
+            disabled={thinking || (!draft.trim() && ["loading", "permission", "processing"].includes(voiceStatus.phase))}
             className={draft.trim() ? "sending" : "speaking"}
-            aria-label={draft.trim() ? t("Send") : t("Ask Saathi")}
+            aria-label={draft.trim() ? t("Send") : voiceStatus.phase === "listening" ? "Finish recording" : t("Ask Saathi")}
+            aria-pressed={draft.trim() ? undefined : voiceStatus.phase === "listening"}
           >
             {draft.trim() ? <ArrowUp /> : <Mic size={23} />}
           </button>
@@ -3461,7 +3485,7 @@ function App() {
             </button>
           ))}
         </div>
-        {btn("Speak language", () => listen(true), "link")}
+        {btn("Speak language", listenForInterfaceLanguage, "link")}
         {btn("Continue", () => go("onboarding"))}
       </>
     ),
@@ -4159,10 +4183,11 @@ function App() {
                     <Settings2 size={21} />
                   </button>
                   <button
-                    aria-label="Mute"
+                    aria-label={db.mute ? "Unmute voice replies" : "Mute voice replies"}
+                    aria-pressed={!!db.mute}
                     className="mute"
                     onClick={() => {
-                      window.speechSynthesis?.cancel();
+                      stopSpeaking();
                       write("Voice", (d) => (d.mute = !d.mute));
                     }}
                   >

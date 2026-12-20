@@ -1,9 +1,10 @@
+import { phrase, renderPhrase, type Phrase } from "./voicePhrases";
 import { date } from "./data";
 import { pilotFigures } from "./pilot";
 import type { Intent } from "./semantic";
 
 type Row = Record<string, any>;
-type Say = (en: string, hi: string, mr: string) => string;
+type Say = (en: Phrase, hi: string, mr: string) => string;
 type Answer = { text: string; source: string; path?: string };
 
 const money = (value: number) =>
@@ -222,7 +223,7 @@ function collections(
       );
     return answer(
       say(
-        `Successful collections were ${get(0)} today and ${get(-1)} yesterday.`,
+        phrase`Successful collections were ${get(0)} today and ${get(-1)} yesterday.`,
         `सफल भुगतानों से आज ${get(0)} और कल ${get(-1)} मिले।`,
         `यशस्वी व्यवहारांतून आज ${get(0)} आणि काल ${get(-1)} मिळाले.`,
       ),
@@ -250,7 +251,7 @@ function collections(
     const matches = rows.filter((r: Row) => r.status === status[0]);
     return answer(
       say(
-        `${prefix} · ${matches.length} ${status[2]} payments totalling ${money(total(matches))}.`,
+        phrase`${prefix} · ${matches.length} ${status[2]} payments totalling ${money(total(matches))}.`,
         `${prefix} · ${status[2]} भुगतान: ${matches.length}। कुल रकम ${money(total(matches))}।`,
         `${prefix} · ${status[2]} व्यवहार: ${matches.length}. एकूण रक्कम ${money(total(matches))}.`,
       ),
@@ -266,7 +267,7 @@ function collections(
     if (!denom)
       return answer(
         say(
-          `${prefix} · No successful payments in these records.`,
+          phrase`${prefix} · No successful payments in these records.`,
           `${prefix} · रिकॉर्ड में कोई सफल भुगतान नहीं है।`,
           `${prefix} · नोंदीत यशस्वी व्यवहार नाहीत.`,
         ),
@@ -293,13 +294,8 @@ function collections(
     const describe = (m: Row) => {
       const byValue = Math.round((100 * m.amount) / denom) + "%";
       const byNumber = ((100 * m.count) / allPaid.length).toFixed(1) + "%";
-      return `${display(m.name, say)} · ${money(m.amount)} (${say(byValue + " of value", "कुल रकम का " + byValue, "एकूण रकमेच्या " + byValue)}) · ${say(
-        m.count +
-          "/" +
-          allPaid.length +
-          " payments (" +
-          byNumber +
-          " by count)",
+      return `${display(m.name, say)} · ${money(m.amount)} (${say(phrase`${byValue} of value`, "कुल रकम का " + byValue, "एकूण रकमेच्या " + byValue)}) · ${say(
+        phrase`${m.count}/${allPaid.length} payments (${byNumber} by count)`,
         m.count + "/" + allPaid.length + " भुगतान (संख्या का " + byNumber + ")",
         m.count + "/" + allPaid.length + " व्यवहार (संख्येच्या " + byNumber + ")",
       )}`;
@@ -313,7 +309,7 @@ function collections(
   if (!rows.length)
     return answer(
       say(
-        `${prefix} · No matching payments in your demo records.`,
+        phrase`${prefix} · No matching payments in your demo records.`,
         `${prefix} · आपके डेमो रिकॉर्ड में ऐसा भुगतान नहीं है।`,
         `${prefix} · तुमच्या डेमो नोंदीत असा व्यवहार नाही.`,
       ),
@@ -344,7 +340,7 @@ function collections(
   if (/average|औसत|सरासरी/.test(q) && paid.length)
     return answer(
       say(
-        `${prefix} · Average successful payment: ${money(total(paid) / paid.length)}.`,
+        phrase`${prefix} · Average successful payment: ${money(total(paid) / paid.length)}.`,
         `${prefix} · सफल भुगतान की औसत रकम ${money(total(paid) / paid.length)} है।`,
         `${prefix} · यशस्वी व्यवहाराची सरासरी रक्कम ${money(total(paid) / paid.length)} आहे.`,
       ),
@@ -365,7 +361,7 @@ function collections(
   }
   return answer(
     say(
-      `${prefix} · You received ${amount} from ${paid.length} successful payments. Pending: ${pending}.`,
+      phrase`${prefix} · You received ${amount} from ${paid.length} successful payments. Pending: ${pending}.`,
       `${prefix} · ${paid.length} सफल भुगतानों से ${amount} मिले। लंबित भुगतान: ${pending}।`,
       `${prefix} · ${paid.length} यशस्वी व्यवहारांतून ${amount} मिळाले. प्रलंबित व्यवहार: ${pending}.`,
     ),
@@ -421,7 +417,7 @@ function settlementAnswer(db: Row, u: Row, q: string, say: Say) {
   return result(
     [
       say(
-        `Gross ${gross}, net settlement ${net}. Difference: ${gap}.`,
+        phrase`Gross ${gross}, net settlement ${net}. Difference: ${gap}.`,
         `कुल रकम ${gross}, शुद्ध सेटलमेंट ${net}। अंतर ${gap} है।`,
         `एकूण रक्कम ${gross}, निव्वळ सेटलमेंट ${net}. फरक ${gap} आहे.`,
       ),
@@ -484,7 +480,7 @@ function billAnswer(db: Row, u: Row, q: string, say: Say) {
   if (bills.length > 1)
     lines.unshift(
       say(
-        `${bills.length} matching bills totalling ${amount}.`,
+        phrase`${bills.length} matching bills totalling ${amount}.`,
         `इन ${bills.length} बिलों की कुल रकम ${amount} है।`,
         `या ${bills.length} बिलांची एकूण रक्कम ${amount} आहे.`,
       ),
@@ -533,12 +529,12 @@ function ledgerAnswer(db: Row, u: Row, q: string, overdue: boolean, say: Say) {
   }
   const summary = overdue
     ? say(
-        `${rows.length} customers have unpaid khata entries older than three days.`,
+        phrase`${rows.length} customers have unpaid khata entries older than three days.`,
         `${rows.length} ग्राहकों की उधारी तीन दिन से ज़्यादा पुरानी है।`,
         `${rows.length} ग्राहकांची उधारी तीन दिवसांपेक्षा जुनी आहे.`,
       )
     : say(
-        `Outstanding khata balance: ${amount}.`,
+        phrase`Outstanding khata balance: ${amount}.`,
         `खाते में कुल बकाया ${amount} है।`,
         `खात्यात एकूण ${amount} येणे आहे.`,
       );
@@ -567,7 +563,7 @@ function savingAnswer(db: Row, u: Row, q: string, say: Say) {
       target = money(Number(g.target)),
       remaining = money(Math.max(0, g.target - g.saved));
     return say(
-      `${name}: ${saved} saved toward ${target}; ${remaining} left. Target date ${g.deadline}.`,
+      phrase`${name}: ${saved} saved toward ${target}; ${remaining} left. Target date ${g.deadline}.`,
       `${name} के लिए ${target} में से ${saved} जमा हैं। ${remaining} और चाहिए। लक्ष्य तारीख ${g.deadline}।`,
       `${name}साठी ${target} पैकी ${saved} जमा झाले आहेत. आणखी ${remaining} हवे आहेत. लक्ष्य तारीख ${g.deadline}.`,
     );
@@ -599,7 +595,7 @@ function ticketAnswer(db: Row, u: Row, q: string, say: Say) {
   if (lines.length > 1)
     lines.unshift(
       say(
-        `${rows.length} matching support tickets.`,
+        phrase`${rows.length} matching support tickets.`,
         `आपकी ${rows.length} शिकायतें मिलीं।`,
         `तुमच्या ${rows.length} तक्रारी सापडल्या.`,
       ),
@@ -638,7 +634,7 @@ function pilotAnswer(db: Row, q: string, say: Say) {
   const afterPct = ((100 * after.pay) / volume(after)).toFixed(1) + "%";
   const share = paired.length
     ? say(
-        `Saathi payment share went from ${beforePct} to ${afterPct} for ${paired.length} matched merchants.`,
+        phrase`Saathi payment share went from ${beforePct} to ${afterPct} for ${paired.length} matched merchants.`,
         `${paired.length} व्यापारियों के भुगतान की कुल रकम में साथी का हिस्सा ${beforePct} से ${afterPct} हुआ।`,
         `${paired.length} व्यापाऱ्यांच्या एकूण व्यवहार रकमेत साथीचा वाटा ${beforePct} वरून ${afterPct} झाला.`,
       )
@@ -650,13 +646,13 @@ function pilotAnswer(db: Row, q: string, say: Say) {
   const completed = users.filter((u) => u.bill !== null).length,
     repeat = mature.filter(returned).length;
   const first = say(
-    `First bill completed: ${completed} of ${users.length} first-time users.`,
+    phrase`First bill completed: ${completed} of ${users.length} first-time users.`,
     `पहला बिल भरने वाले नए उपयोगकर्ता: ${users.length} में से ${completed}।`,
     `पहिले बिल भरलेले नवीन वापरकर्ते: ${users.length} पैकी ${completed}.`,
   );
   const returns = mature.length
     ? say(
-        `Week 4 returns: ${repeat} of ${mature.length} eligible participants (${((100 * repeat) / mature.length).toFixed(1)}%).`,
+        phrase`Week 4 returns: ${repeat} of ${mature.length} eligible participants (${((100 * repeat) / mature.length).toFixed(1)}%).`,
         `चौथे हफ्ते में ${mature.length} पात्र प्रतिभागियों में से ${repeat} वापस आए (${((100 * repeat) / mature.length).toFixed(1)}%)।`,
         `चौथ्या आठवड्यात ${mature.length} पात्र सहभागींपैकी ${repeat} परत आले (${((100 * repeat) / mature.length).toFixed(1)}%).`,
       )
@@ -669,7 +665,7 @@ function pilotAnswer(db: Row, q: string, say: Say) {
     (member: Row) => member.kind === "Merchant",
   ).length;
   const enrollment = say(
-    `${shops} merchants enrolled. ${paired.length} have comparable before-and-after payment records.`,
+    phrase`${shops} merchants enrolled. ${paired.length} have comparable before-and-after payment records.`,
     `${shops} व्यापारी पायलट में जुड़े। इनमें से ${paired.length} के लिए पहले और बाद के भुगतान रिकॉर्ड की तुलना की जा सकती है।`,
     `${shops} व्यापाऱ्यांनी पायलटमध्ये नोंदणी केली. त्यापैकी ${paired.length} व्यापाऱ्यांच्या आधीच्या आणि नंतरच्या व्यवहारांची तुलना करता येते.`,
   );
@@ -723,7 +719,7 @@ function ashaFirstBill(db: Row, u: Row, say: Say): Answer {
     const amount = money(Number(electricity.amount));
     return result(
       say(
-        `Yes. Asha’s demo electricity bill of ${amount} is marked paid.`,
+        phrase`Yes. Asha’s demo electricity bill of ${amount} is marked paid.`,
         `हाँ। आशा का ${amount} का डेमो बिजली बिल चुकाया हुआ दर्ज है।`,
         `हो. आशाचे ${amount} चे डेमो वीजबिल भरल्याची नोंद आहे.`,
       ),
@@ -734,7 +730,7 @@ function ashaFirstBill(db: Row, u: Row, say: Say): Answer {
   if (typeof participant?.bill === "number")
     return result(
       say(
-        `Yes. The demo pilot recorded Asha’s first bill payment on day ${participant.bill}.`,
+        phrase`Yes. The demo pilot recorded Asha’s first bill payment on day ${participant.bill}.`,
         `हाँ। डेमो पायलट में आशा ने दिन ${participant.bill} पर पहला बिल चुकाया।`,
         `हो. डेमो पायलटच्या दिवस ${participant.bill} ला आशाने पहिले बिल भरल्याची नोंद आहे.`,
       ),
@@ -759,7 +755,7 @@ export function answerLive(
   lang: string,
 ): Answer {
   const say: Say = (en, hi, mr) =>
-    lang === "hi" ? hi : lang === "mr" ? mr : en;
+    lang === "hi" ? hi : lang === "mr" ? mr : renderPhrase(en, lang);
   const q = lower(question),
     u = db.users[0];
   const personal = u.businessType === "Just paying bills";
@@ -870,7 +866,7 @@ export function answerLive(
         offers
           .map((o: Row) =>
             say(
-              `Demo credit offer: ${money(Number(o.amount))} for ${o.tenureMonths} months. ${o.rateNote}. Status: ${display(o.status, say)}.`,
+              phrase`Demo credit offer: ${money(Number(o.amount))} for ${o.tenureMonths} months. ${o.rateNote}. Status: ${display(o.status, say)}.`,
               `डेमो लोन ऑफ़र: ${money(Number(o.amount))}, अवधि ${o.tenureMonths} महीने। दर: ${o.rateNote}। स्थिति: ${display(o.status, say)}।`,
               `डेमो कर्ज ऑफर: ${money(Number(o.amount))}, मुदत ${o.tenureMonths} महिने. दर: ${o.rateNote}. स्थिती: ${display(o.status, say)}.`,
             ),

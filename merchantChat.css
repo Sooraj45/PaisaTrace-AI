@@ -207,3 +207,16 @@
   .merchant-workspace main.saathi header > button:not(.profileButton),
   .merchant-workspace main.saathi header .locale { min-width: 34px; width: 34px; }
 }
+
+.merchant-workspace .voiceStatus {
+  margin-bottom: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface, Canvas);
+  color: var(--ink, CanvasText);
+  font-size: .85rem;
+}
+.voiceStatus > div { display: flex; gap: 8px; margin-top: 6px; }
+.voiceStatus button { border-radius: 9px; padding: 6px 10px; }
+.dock button[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
