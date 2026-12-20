@@ -1,5 +1,7 @@
 # The merchant site's Netlify base directory is merchant/. The app and lockfile live one level up.
 [build]
+  # Shared merchant UI and dependencies also live outside this site's base.
+  ignore = "exit 1"
   command = "cd .. && npm ci --legacy-peer-deps && npm run build && node stage-vercel.mjs merchant"
   publish = "../.vercel-site"
   functions = "functions"
