@@ -38,6 +38,46 @@ test("automatic merchant support", async t => {
     settlement: { id: "S-" + randomUUID(), date: "2026-12-20", gross: 8450, expected: 8450, net: 8300, status: "Paid",
       breakdown: { mdr: 50, gst: 0, refunds: 100, chargebacks: 0, holds: 0, adjustment: 0 } }, ...extra });
   const get = (result, id) => result.tickets.find(t => t.id === id);
+  await t.test("a high-value correction needs a scoped review and a separate completion receipt", async () => {
+    const sample={action:"create",liveDemo:true,demoScenario:"high-value-approval"};
+    const response=await merchant(sample), ticketId=response.ticketId;
+    const pending=get(response,ticketId);
+    assert.equal(pending.automation.payment.amountPaise,1250000);
+    assert.equal(pending.status,"Received");
+    const transcript=response.messages.filter(m=>m.ticketId===ticketId && !m.internal);
+    assert.deepEqual(transcript.slice(-3).map(m=>m.kind),["saathi_auto_reply","expert_connection","expert_received"]);
+    assert.match(transcript.at(-2).text,/connecting you with Neha/);
+    assert.match(transcript.at(-1).text,/Neha.*support inbox/);
+    assert.equal(get(await client("demo","neha@demo")(),ticketId).status,"Received");
+    const review={action:"reviewCorrection",ticketId,expectedVersion:1,decision:"approve",checks:["identity","amount","bank"],text:"Reviewed the calculation."};
+    await merchant(review,403);
+    await client("demo","farah@demo")(review,404);
+    await admin({...review,checks:["identity"]},400);
+    await admin({ticketId,expectedVersion:1,status:"Resolved",text:"Resolve"},409);
+    await admin({ticketId,expectedVersion:1,status:"Checking",text:"Refund",patch:{refund:12500}},409);
+    const assigned=client("demo","neha@demo");
+    const once={...review,requestId:randomUUID()};
+    const approved=get(await assigned(once),ticketId);
+    assert.equal(approved.automation.payment.status,"support_approved");
+    assert.equal(approved.status,"Checking"); assert.equal(approved.settlement.net,17000);
+    assert.equal(get(await assigned(once),ticketId).version,2);
+    await admin(review,409);
+    const complete={action:"reviewCorrection",ticketId,expectedVersion:2,decision:"complete",receiptChecked:true,text:"Demo correction recorded."};
+    await admin(complete,400);
+    await admin({...complete,receipt:"DEMO-CORRECTION",receiptChecked:false},400);
+    const resolved=await assigned({...complete,receipt:"DEMO-CORRECTION"});
+    assert.equal(get(resolved,ticketId).status,"Resolved");
+    assert.equal(get(resolved,ticketId).settlement.net,17000);
+    assert.equal(get(resolved,ticketId).automation.payment.reviewReceipt,"DEMO-CORRECTION");
+    assert.deepEqual(resolved.messages.filter(m=>m.ticketId===ticketId && m.kind==="support_approval_review").map(m=>m.actor),["Neha","Neha"]);
+    const visible=await merchant();
+    assert.equal(visible.messages.some(m=>m.internal),false);
+    assert.ok(visible.messages.some(m=>m.ticketId===ticketId && m.text.includes("DEMO-CORRECTION")));
+    const second=await unrelated(sample);
+    const declined=get(await admin({...review,ticketId:second.ticketId,decision:"decline",text:"The separate credit already accounts for this amount."}),second.ticketId);
+    assert.equal(declined.status,"Resolved");assert.equal(declined.automation.payment.status,"support_declined");
+    assert.equal(declined.refund,undefined);
+  });
   await t.test("the public bank walkthrough has one simulated receipt and no private financial authority", async () => {
     const sample = {action:"create", liveDemo:true, demoScenario:"bank-credit-within-24h"};
     const response = await merchant({...sample, demoBankCredit:{amount:1,utr:"override"}});
@@ -98,7 +138,7 @@ test("automatic merchant support", async t => {
   });
   await t.test("merchant can reopen, staff can reply, and confirmation still closes a case", async () => {
     const reopened = await merchant({ action: "reopen", ticketId: id, expectedVersion: 1, text: "I still need help." });
-    assert.equal(get(reopened, id).status, "Checking"); assert.equal(get(reopened, id).automation.state, "needs_review");
+    assert.equal(get(reopened, id).status, "Received"); assert.equal(get(reopened, id).automation.state, "needs_review");
     await merchant({ action: "reopen", ticketId: id, expectedVersion: 1, text: "Again" }, 409);
     const staff = await admin({ ticketId: id, expectedVersion: 2, status: "Resolved", text: "Agent reviewed the original receipt." });
     assert.equal(get(staff, id).status, "Resolved");
@@ -116,7 +156,7 @@ test("automatic merchant support", async t => {
       { settlement: { ...create().settlement, breakdown: undefined } },
     ]) {
       const response = await merchant(create(extra)), ticket = get(response, response.ticketId);
-      assert.equal(ticket.status, "Checking"); assert.equal(ticket.automation.state, "needs_review");
+      assert.equal(ticket.status, "Received"); assert.equal(ticket.automation.state, "needs_review");
       assert.equal(ticket.refund, undefined); assert.equal(ticket.adjusted, undefined);
     }
     await merchant(create({ settlement: { ...create().settlement, breakdown: { mdr: 50 } } }), 400);
@@ -134,7 +174,7 @@ test("automatic merchant support", async t => {
     for (const correction of [1000.01, 2000]) {
       const response = await merchant(create({ settlement: { ...create().settlement, net: 8300 - correction } }));
       const ticket = get(response, response.ticketId);
-      assert.equal(ticket.status, "Checking"); assert.equal(ticket.automation.issue, "approval_limit");
+      assert.equal(ticket.status, "Received"); assert.equal(ticket.automation.issue, "approval_limit");
       assert.equal(ticket.automation.payment.status, "needs_approval");
       assert.equal(ticket.refund, undefined); assert.equal(ticket.adjusted, undefined);
     }
@@ -146,7 +186,7 @@ test("automatic merchant support", async t => {
       assert.match(response.messages.find(m => m.ticketId === response.ticketId && m.automated).text, pattern);
     }
     const response = await merchant(create({ settlement: undefined, reason: "Other", note: "How do I get a refund and change my bank account?" }));
-    assert.equal(get(response, response.ticketId).status, "Checking");
+    assert.equal(get(response, response.ticketId).status, "Received");
   });
   let fetches = 0;
   const originalFetch = global.fetch;
@@ -206,7 +246,7 @@ test("automatic merchant support", async t => {
         assert.equal(checked.verifiedTrace.bankCredit?.accountNumber,undefined);
         if (variant==="different settlement") assert.equal(checked.verifiedTrace.bankCredit,undefined);
         else assert.equal(checked.verifiedTrace.bankCredit.accountLast4,"2345");
-        assert.equal(checked.status,variant==="matches" ? "Resolved" : "Checking");
+        assert.equal(checked.status,variant==="matches" ? "Resolved" : "Received");
       }
     });
     await t.test("a verified private correction waits for connection, then provider confirmation using one idempotency key", async () => {
@@ -263,7 +303,7 @@ test("automatic merchant support", async t => {
       global.fetch = async (url, options) => { keys.push(options.headers["Idempotency-Key"]); throw Error("Confirmation was lost"); };
       for (let i = 0; i < 3; i++) await tickets.processAutomaticPayments();
       const current = get(await merchant(), target.id);
-      assert.equal(current.status, "Checking"); assert.equal(current.automation.state, "needs_review");
+      assert.equal(current.status, "Received"); assert.equal(current.automation.state, "needs_review");
       assert.equal(current.automation.payment.status, "unconfirmed");
       assert.equal(current.adjusted, undefined); assert.equal(new Set(keys).size, 1);
       await tickets.processAutomaticPayments(); assert.equal(keys.length, 3);

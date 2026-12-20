@@ -41,6 +41,7 @@ export default function OpsMyTickets({agent,tickets,loading,openTicket,filter="O
       </button></li>;
     })}</ul> : <p className="ops-mine-empty" role="status"><Inbox size={22} aria-hidden="true"/>{loading ? "Loading shared tickets…" :
       outgoing ? "No overdue outgoing handoffs." : filter === "Awaiting acceptance" ? "No handoffs waiting for "+agent+"." :
+      filter === "Received" ? "No newly received tickets for "+agent+"." :
       filter === "Overdue" ? "No overdue tickets assigned to "+agent+"." :
       filter === "Completed today" ? "No tickets completed today for "+agent+"." :
       filter === "Completed" ? "No completed tickets for "+agent+"." : "No open tickets assigned to "+agent+"."}</p>}

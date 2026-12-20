@@ -1,4 +1,5 @@
 .oa-root {display:grid;gap:20px;min-width:0;color:var(--op-ink)}
+.ops-app .oa-review-help {margin:0;padding:12px 20px;background:#f1f7fb;font-size:13px;line-height:1.5;color:#365772}
 .ops-app .oa-root :is(h2,h3,p),.ops-app .oa-summary p {margin:0}
 .oa-root button {font:inherit;box-shadow:none}
 .oa-hero {display:flex;align-items:center;gap:18px;padding:26px;border:1px solid #cce2ee;border-radius:18px;background:radial-gradient(ellipse at 95% 0,#d5f3ff,transparent 60%),linear-gradient(115deg,#f9fdff,#eef8fd)}

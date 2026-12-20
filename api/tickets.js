@@ -3,6 +3,7 @@ const { readIdentity } = require("../lib/operations-session");
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const active = status => status === "Received" || status === "Checking";
 const agents = require("../ops-team.json").map(member=>member.name);
+const reviewPolicy = require("../support-review.json");
 const supervisor = "Supervisor";
 const acceptanceWindow = ticket => ticket.demoSla ? 60000 : 1800000;
 const acceptanceDeadline = (ticket, handoff) => handoff.acceptDueAt ?? handoff.createdAt + acceptanceWindow(ticket);
@@ -145,8 +146,45 @@ function createTicket(ledger, body, owner) {
     slaDueAt: now + (body.demoSla ? 60000 : 86400000), ...(body.demoSla ? {demoSla: true} : {}),
   };
   ledger.tickets.unshift(ticket);
-  addMessage(ledger, ticket, "system", "Received");
+  addMessage(ledger, ticket, "system", "Ticket submitted");
   require("../lib/ticket-automation.cjs").start(ledger, ticket);
+  return ticket.id;
+}
+function reviewCorrection(ledger, ticket, body, audience) {
+  check(audience.role === "ops", "An Operations reviewer must record this decision.", 403);
+  check(active(ticket.status) && ticket.version === body.expectedVersion, "This case changed. Review its latest records.", 409);
+  const payment = ticket.automation.payment;
+  const decision = body.decision;
+  const completing = decision === "complete";
+  check(["approve","decline","complete"].includes(decision), "Choose a review decision.");
+  check(payment.status === (completing ? "support_approved" : "needs_approval"), "The approval stage has changed.", 409);
+  const note = string(body.text,"merchant reply",1000);
+  check(!note.includes("[explain the evidence]"), "Add the reason for your decision.");
+  const display = "₹" + money(payment.amountPaise).toLocaleString("en-IN");
+  let receipt;
+  if (completing) {
+    receipt = string(body.receipt,"correction receipt reference",80);
+    check(/^[A-Za-z0-9:_-]+$/.test(receipt) && body.receiptChecked === true, "Match the correction receipt and enter its reference.");
+  } else {
+    check(Array.isArray(body.checks) && body.checks.length === reviewPolicy.checks.length &&
+      reviewPolicy.checks.every(c=>body.checks.includes(c.id)), "Complete all three review checks.");
+    if (decision === "approve") check(ticket.liveDemo || (ticket.verifiedTrace && ticket.automation.source === "verified_records"),
+      "A private approval requires verified evidence.",409);
+  }
+  const outcome = decision === "approve" ? "Correction approved · awaiting receipt" :
+    completing ? (ticket.liveDemo ? "Demo correction receipt recorded" : "Correction receipt recorded by support") : "Correction declined";
+  ticket.updatedAt = Math.max(Date.now(),ticket.updatedAt+1);
+  ticket.version++;
+  ticket.status = decision === "approve" ? "Checking" : "Resolved";
+  payment.status = decision === "approve" ? "support_approved" : completing ? "support_completed" : "support_declined";
+  if (receipt) payment.reviewReceipt = receipt;
+  ticket.automation.state = completing || decision === "decline" ? "support_reviewed" : "support_approved";
+  ticket.automation.summary = outcome;
+  addMessage(ledger,ticket,"support",outcome+" · "+display+(receipt ? " · "+receipt : "")+"\n"+note);
+  ledger.messages.push({id:randomUUID(),ticketId:ticket.id,createdAt:ticket.updatedAt,sender:"support",internal:true,
+    actor:audience.actor,kind:"support_approval_review",decision,amountPaise:payment.amountPaise,
+    ...(completing ? {receipt,receiptChecked:true} : {checks:reviewPolicy.checks.map(c=>c.id)}),
+    text:audience.actor+" · "+outcome+" · "+display+" · "+(receipt || "Merchant and references, deduction calculation, bank credit and prior corrections checked.")});
   return ticket.id;
 }
 function updateTicket(ledger, body, audience, handoffId) {
@@ -172,6 +210,7 @@ function updateTicket(ledger, body, audience, handoffId) {
     ticket.automation = {...ticket.automation,state:"needs_review",reopenedAt:ticket.updatedAt,
       summary:role === "merchant" ? "The merchant requested a support review" : "Support reopened the automated resolution"};
     addMessage(ledger,ticket,role === "merchant" ? "merchant" : "support",string(body.text,"review request",1600));
+    if (role === "merchant") require("../lib/ticket-automation.cjs").connectExpert(ledger,ticket);
     ledger.messages.push({id:randomUUID(),ticketId:ticket.id,createdAt:ticket.updatedAt,sender:"system",internal:true,
       kind:"saathi_auto_reopened",text:ticket.automation.summary,actor:role === "merchant" ? "Merchant" : body.actor});
     return ticket.id;
@@ -195,7 +234,8 @@ function updateTicket(ledger, body, audience, handoffId) {
   const resolvingOwnCase = role === "ops" && handoff?.takenOver && ticket.assignedTo === supervisor &&
     body.status === "Resolved" && !body.appendOnly && !body.internal && !Object.keys(body.patch || {}).length;
   if (role === "ops" && body.actor === supervisor && handoff) {
-    check(body.action === "redirectHandoff" || resolvingOwnCase, "This handoff requires action from its assigned agent.", 403);
+    const reviewingOwnCase = body.action === "reviewCorrection" && handoff.takenOver && ticket.assignedTo === supervisor;
+    check(body.action === "redirectHandoff" || resolvingOwnCase || reviewingOwnCase, "This handoff requires action from its assigned agent.", 403);
   }
   if (body.action === "acceptHandoff") {
     check(role === "ops", "This action requires the Operations portal.", 403);
@@ -250,6 +290,14 @@ function updateTicket(ledger, body, audience, handoffId) {
         : "Overdue escalation · " + body.actor + " → " + next + " · " + reason});
     return ticket.id;
   }
+  const highValue = ticket.automation?.issue === "approval_limit" &&
+    ticket.automation.payment?.amountPaise > reviewPolicy.thresholdPaise && !ticket.refund && !ticket.adjusted;
+  if (body.action === "reviewCorrection") {
+    check(highValue, "This case has no high-value approval.", 409);
+    return reviewCorrection(ledger,ticket,body,audience);
+  }
+  if (role === "ops" && highValue && (body.patch?.refund !== undefined || body.status === "Resolved"))
+    throw new RequestError(409,"Use the high-value approval checklist on the ticket.");
   const patch = body.patch ?? {};
   check(typeof patch === "object" && !Array.isArray(patch) &&
     Object.keys(patch).every(key => ["refund","assignedTo","priority"].includes(key)), "Unsupported ticket update.");
@@ -294,6 +342,7 @@ function updateTicket(ledger, body, audience, handoffId) {
       }
     }
   }
+  const merchantNeedsExpert = role === "merchant" && active(status) && ["queued","approved_payment"].includes(ticket.automation?.state);
   if (["queued","approved_payment"].includes(ticket.automation?.state))
     ticket.automation = {...ticket.automation,state:"needs_review",summary:role === "ops" ? "A support agent is handling this case" : "The merchant added details for a support review",humanHandledAt:Date.now()};
   ticket.status = status;
@@ -301,6 +350,7 @@ function updateTicket(ledger, body, audience, handoffId) {
   ticket.updatedAt = Math.max(Date.now(), ticket.updatedAt + 1);
   ticket.version++;
   addMessage(ledger, ticket, role === "ops" ? "support" : "merchant", text, internal);
+  if (merchantNeedsExpert) require("../lib/ticket-automation.cjs").connectExpert(ledger,ticket);
   return ticket.id;
 }
 
@@ -524,6 +574,7 @@ module.exports.processAutomaticPayments = async function processAutomaticPayment
         addMessage(ledger,ticket,"support",message);
         Object.assign(ledger.messages.at(-1),{automated:true,kind:"saathi_auto_reply"});
       }
+      if(canFinish && ticket.automation.state==="needs_review") assistant.connectExpert(ledger,ticket);
       ledger.messages.push({id:randomUUID(),ticketId:ticket.id,createdAt:ticket.updatedAt,sender:"system",internal:true,
         kind:"saathi_auto_review",automated:true,text:"Payment correction result · "+receipt.status+" · "+assistant.rupees(payment.amountPaise)+(receipt.operationId?" · "+receipt.operationId:"")});
       if(await commitLedger(ledger,etag))break;

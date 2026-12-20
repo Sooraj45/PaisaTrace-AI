@@ -1,5 +1,6 @@
 import { pilotEvent, seedPilot, pilotDay } from "./pilot";
 import { automationState, automationPaymentState } from "./ticketAutomation";
+import {ticketConversation} from "./ticketConversation";
 import OpsPortal from "./OpsPortal";
 import { checkSettlement } from "./settlementCheck";
 import operationsTeam from "./ops-team.json" with { type: "json" };
@@ -2606,7 +2607,8 @@ function App() {
           expectedVersion: target.version,
           actor: ops ? actor : undefined,
         };
-        if (patch.reopenAuto) await shared.mutate("PATCH",{...request,action:"reopen",text});
+        if (patch.correctionReview) await shared.mutate("PATCH",{...request,action:"reviewCorrection",text,...patch.correctionReview});
+        else if (patch.reopenAuto) await shared.mutate("PATCH",{...request,action:"reopen",text});
         else if (patch.takeOver) await shared.mutate("PATCH",{...request,action:"takeOver"});
         else if (accept)
           await shared.mutate("PATCH", { ...request, action: "acceptHandoff" });
@@ -2921,7 +2923,6 @@ function App() {
           <p>
             {t(x.reason)} · {money(x.amount)}
           </p>
-          {x.note}
           {isSharedTicket(x.id) && (
             <p>{t(x.liveDemo ? "Shared with the public Operations demo" : "Private support ticket")}</p>
           )}
@@ -2962,14 +2963,13 @@ function App() {
           </details>
         </section>
         <section className="ticketThread">
-          {db.messages
-            .filter((v: any) => v.ticketId === x.id && !v.internal)
+          {ticketConversation(x,db.messages,false)
             .map((v: any, i: number) => (
               <p key={i}>
                 <small>
-                  {v.automated ? "Saathi AI" : v.sender} · {time(v.createdAt)}
+                  {v.automated ? "Saathi AI" : v.sender==="merchant" ? x.merchant : v.sender} · {time(v.createdAt)}
                 </small>
-                {t(v.text)}
+                {v.sender==="merchant" ? v.text : t(v.text)}
               </p>
             ))}
           {x.automation && <div className="merchant-auto-review">

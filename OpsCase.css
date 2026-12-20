@@ -85,6 +85,13 @@
 .oc-root .oc-soft { color:#1c5072; background:white; border:1px solid #cddee9; }
 .oc-root .oc-handoff { color:#8b480e; background:#fff6e9; border-color:#e6c7a0; }
 .oc-root .oc-eventhead small { color:#6153a0; margin-right:auto; }
+.oc-review>p,.oc-review form>p {font-size:13px;line-height:1.5;color:var(--oc-muted);margin:10px 0}
+.oc-review fieldset {margin:15px 0;padding:10px 14px;border:1px solid #d9e6ed;border-radius:10px}
+.oc-review legend {padding:0 5px;font-size:13px;font-weight:650}
+.oc-root label.oc-review-check {display:flex;align-items:center;gap:9px;margin:7px 0;font-size:13px;font-weight:500}
+.oc-root .oc-review-check input {width:17px;height:17px;min-height:0;flex:none;margin:0;padding:0;accent-color:#086799}
+.oc-timeline .oc-speaker-merchant>div,.oc-timeline .oc-speaker-bot>div {border-radius:10px;padding:10px 12px;background:#eff7ff}
+.oc-timeline .oc-speaker-bot>div {background:#edf8f5}
 .oc-root .oc-timeline li p { overflow-wrap:anywhere; }
 .oc-root button:disabled { opacity:.5; cursor:default; }
 .oc-root .oc-primary:hover:not(:disabled) { background:#064e80; filter:none; }

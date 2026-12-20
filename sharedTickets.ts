@@ -181,10 +181,10 @@ export function withSharedTickets(db: any, inbox: Snapshot, role: Role | null) {
       };
     }) : [];
   const automationAudit = role !== "merchant" ? inbox.messages
-    .filter(m=>m.internal && ["saathi_auto_review","saathi_auto_reopened"].includes(m.kind))
-    .map(m=>({action:(m.kind==="saathi_auto_reopened" ? "Automatic answer reopened" : "Saathi automatic check")+" · "+m.ticketId,
+    .filter(m=>m.internal && ["saathi_auto_review","saathi_auto_reopened","support_approval_review"].includes(m.kind))
+    .map(m=>({action:(m.kind==="support_approval_review" ? "Support correction review" : m.kind==="saathi_auto_reopened" ? "Automatic answer reopened" : "Saathi automatic check")+" · "+m.ticketId,
       createdAt:m.createdAt,time:new Date(m.createdAt).toLocaleString("en-IN"),user:m.actor||"Saathi",
-      detail:m.text,source:"Shared ticket automation"})) : [];
+      detail:m.text,source:m.kind==="support_approval_review" ? "Operations review" : "Shared ticket automation"})) : [];
   const sharedAudit = [...handoffs,...automationAudit];
   const credits = new Map<string,number>();
   if (role === "merchant") for (const t of inbox.tickets) {

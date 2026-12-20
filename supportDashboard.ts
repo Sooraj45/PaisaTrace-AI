@@ -8,7 +8,7 @@ export type SupportTicket = {
     acceptDueAt?: number; backupAgent?: string; returnTo?: string; returnedFrom?: string; supervisorReview?: boolean };
 };
 export type SupportMessage = { id: string; ticketId: string; createdAt: number; text: string; sender: string; internal?: boolean };
-export const supportFilters = ["Open", "Overdue", "Awaiting acceptance", "Needs follow-up", "Completed today", "Completed"] as const;
+export const supportFilters = ["Open", "Received", "Overdue", "Awaiting acceptance", "Needs follow-up", "Completed today", "Completed"] as const;
 export type SupportFilter = typeof supportFilters[number];
 export const supportFilter = (value: string | null): SupportFilter =>
   supportFilters.includes(value as SupportFilter) ? value as SupportFilter : "Open";
@@ -27,6 +27,7 @@ export function supportGroups(tickets: SupportTicket[], agent: string, now: numb
     !ticket.handoff.supervisorReview && ticket.assignedTo === ticket.handoff.toAgent);
   return {
     Open: active,
+    Received: active.filter(ticket=>ticket.status==="Received"),
     Overdue: active.filter(ticket => !!ticket.slaDueAt && ticket.slaDueAt <= now),
     "Awaiting acceptance": active.filter(supportPending),
     "Needs follow-up": sent.filter(ticket => { const due = handoffDueAt(ticket); return due > 0 && due <= now; }),

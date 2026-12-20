@@ -3,7 +3,9 @@ import { ArrowUpRight, Banknote, Check, ChevronDown, Clock3, Flag, ListChecks, L
 import OpsPaymentFlow, {type CasePayment, type CaseSettlement, type DemoBankCredit, type VerifiedTrace} from "./OpsPaymentFlow";
 import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
 import "./OpsCase.css";
-import {automationSource,automationState,automationPaymentState,type TicketAutomation} from "./ticketAutomation";
+import {automationSource,automationState,automationPaymentState,isHighValueReview,type TicketAutomation} from "./ticketAutomation";
+import OpsCorrectionReview from "./OpsCorrectionReview";
+import {ticketConversation} from "./ticketConversation";
 import {Bot} from "lucide-react";
 
 type Ticket = {
@@ -154,9 +156,10 @@ function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Tic
   const settlement = live ? ticket.settlement : db.settlements.find(s => s.id && s.id === ticket.settlementId && (s.merchantId || "M0") === ticket.merchantId);
   const payments = live ? [] : db.transactions.filter(t => t.merchantId === ticket.merchantId &&
     (settlement?.id ? t.settlementId === settlement.id : t.id === ticket.referenceId));
-  const messages = db.messages.filter(m => m.ticketId === ticket.id).sort((a,b)=>a.createdAt-b.createdAt);
+  const messages = ticketConversation(ticket,db.messages,true);
   const high = ticket.priority === "High";
-  const refundEligible = !!settlement && ticket.amount > 0 && !ticket.refund && !ticket.adjusted && !ticket.automation?.payment?.idempotencyKey;
+  const guidedReview = isHighValueReview(ticket);
+  const refundEligible = !guidedReview && !!settlement && ticket.amount > 0 && !ticket.refund && !ticket.adjusted && !ticket.automation?.payment?.idempotencyKey;
   const formChanged = !!task && (ticket.version !== task.snapshot.version || ticket.updatedAt !== task.snapshot.updatedAt || ticket.status !== task.snapshot.status);
   const ask = (type:CaseAction) => {
     setError(""); setReason(""); setDetail(""); setHandoffAgent(""); setBackupAgent(""); setAmount(String(ticket.amount || "")); setTask({type, snapshot:ticket});
@@ -202,10 +205,20 @@ function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Tic
     <section className="oc-card oc-summary">
       <div className="oc-summary-intro">
         <div className="oc-title"><h2>{ticket.reason || ticket.category || "Merchant enquiry"}</h2><div className="oc-statuses"><span className="oc-status">{ticket.status}</span>{high && <span className="oc-high"><Flag size={12}/>High priority</span>}</div></div>
-        {ticket.note && <p className="oc-original-note">{ticket.note}</p>}
       </div>
       <div className="oc-facts">{facts.map(({label,value,sub,Icon})=><div key={label}><Icon size={16}/><div><small>{label}</small><strong>{value}</strong>{sub && <span>{sub}</span>}</div></div>)}</div>
     </section>
+    {ticket.status==="Received" && messages.some(m=>m.kind==="expert_received") && <section className="oc-card oc-review">
+      <h2><Bot size={18}/>Saathi handed this case to support</h2>
+      <p>{ticket.merchant} reported “{ticket.reason}”. {ticket.automation?.summary}. Assigned to {ticket.assignedTo}.</p>
+      <div className="oc-actions"><button type="button" className="oc-soft" onClick={()=>document.getElementById("case-conversation")?.scrollIntoView({block:"start"})}>Read case conversation</button>
+        {canWork && routineActions && <button type="button" className="oc-primary" disabled={pending} onClick={()=>update(ticket,"Checking",actor+" has started reviewing your ticket.")}>Start review</button>}</div>
+    </section>}
+    {guidedReview && ticket.automation?.payment && <OpsCorrectionReview key={ticket.id+":"+ticket.version} ticketId={ticket.id}
+      settlementId={ticket.verifiedTrace?.settlement.id || ticket.settlementId} payment={ticket.automation.payment} demo={!!ticket.liveDemo}
+      editable={canWork && !task} pending={pending} requestRecords={()=>{
+        ask("request");setDetail("Please share the settlement statement, the bank credit reference and any earlier correction receipt for "+(ticket.settlementId || ticket.id)+".");
+      }} submit={(correctionReview,note)=>update(ticket,ticket.status,note,{correctionReview})}/>}
     {(ticket.category==="Settlement" || settlement || ticket.referenceId || ticket.verifiedTrace || ticket.amount>0 || ["Amount short","Missing payment","Deduction unclear"].includes(ticket.reason || "")) &&
       <OpsPaymentFlow ticket={ticket} settlement={settlement} payments={payments} shared={live}
         requestEvidence={canWork && routineActions && !task && !pending ? ()=>{
@@ -236,14 +249,18 @@ function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Tic
     </section>}
     <div className="oc-grid">
       <div className="oc-stack">
-        <section className="oc-card">
+        <section className="oc-card" id="case-conversation">
           <h2><MessageCircle size={18} aria-hidden="true"/>Case conversation</h2>
           <ol className="oc-timeline">
             <li><span className="oc-eventicon"><ReceiptText size={14}/></span><div><div className="oc-eventhead"><strong>Ticket opened</strong><time>{at(ticket.createdAt)}</time></div><p>{ticket.merchant}</p></div></li>
             {messages.map((m,i)=>{
               const internal = isInternal(m);
               const handoffEvent = m.kind === "supervisor_takeover" ? "Supervisor took ownership" : m.kind === "supervisor_assignment_overdue" ? "Supervisor assignment overdue" : m.kind === "supervisor_review" ? "Supervisor notified" : m.kind === "supervisor_assigned" ? "Assigned by supervisor" : m.kind === "handoff_returned" ? "Ticket returned to sender" : m.kind === "handoff_backup_activated" ? "Backup assigned automatically" : m.kind === "handoff_redirected" ? "Handoff reassigned" : m.kind === "escalation" ? "Overdue escalation" : m.kind === "handoff_accepted" ? "Handoff accepted" : "";
-              return <li key={m.id || i}><span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{m.kind === "handoff_accepted" ? <Check size={14}/> : handoffEvent ? <ArrowUpRight size={14}/> : internal ? <LockKeyhole size={14}/> : <MessageCircle size={14}/>}</span><div><div className="oc-eventhead"><strong>{handoffEvent || (m.automated ? "Saathi AI" : internal ? "Team only" : m.sender === "merchant" ? "Merchant" : "Merchant support")}</strong>{(handoffEvent || internal) && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
+              const merchant = m.sender === "merchant" && !internal;
+              const speaker = handoffEvent || (m.automated ? "Saathi AI" : internal ? "Support team" : merchant ? "Merchant · "+ticket.merchant : m.sender==="system" ? "System" : "Merchant support");
+              return <li key={m.id || i} className={merchant ? "oc-speaker-merchant" : m.automated && !internal ? "oc-speaker-bot" : undefined}>
+                <span className={"oc-eventicon " + (internal ? "oc-private" : "")}>{internal ? <LockKeyhole size={14}/> : merchant ? <Store size={14}/> : m.automated ? <Bot size={14}/> : <MessageCircle size={14}/>}</span>
+                <div><div className="oc-eventhead"><strong>{speaker}</strong>{(handoffEvent || internal) && <small>Team only</small>}<time>{at(m.createdAt)}</time></div><p>{m.text}</p></div></li>;
             })}
           </ol>
           {canWork && routineActions && !task && <form className="oc-compose" onSubmit={async e => {
@@ -294,7 +311,7 @@ function CaseDetail({db, ticket, actor, change, superAdmin}: Props & {ticket:Tic
             {formChanged && <p role="alert">This case changed. Cancel and review it before continuing.</p>}
             <div className="oc-actions"><button type="submit" className="oc-primary" disabled={pending || formChanged || (task.type === "resolve" && (!reason.trim() || !detail.trim())) || (task.type === "request" && !detail.trim()) || (task.type === "escalate" && (!overdue || !handoffAgent || !detail.trim()))}>{task.type === "escalate" ? "Confirm escalation" : task.type === "resolve" ? "Confirm resolution" : task.type === "refund" ? "Confirm refund" : "Send request"}</button><button type="button" className="oc-soft" disabled={pending} onClick={()=>{setTask(null);setError("");}}>Cancel</button></div>
           </form> : <div className="oc-actionlist">
-            <button className="oc-primary" disabled={pending} onClick={()=>ask("resolve")}><TicketCheck size={15}/>Resolve ticket</button>
+            {!guidedReview && <button className="oc-primary" disabled={pending} onClick={()=>ask("resolve")}><TicketCheck size={15}/>Resolve ticket</button>}
             {routineActions && refundEligible && <button className="oc-soft" disabled={pending} onClick={()=>ask("refund")}><Banknote size={15}/>Approve refund</button>}
             {routineActions && <button className="oc-soft" disabled={pending} onClick={()=>ask("request")}><MessageSquareText size={15}/>Request more info</button>}
             {actor !== "Supervisor" && overdue && myCase && <button className="oc-soft oc-handoff" disabled={pending} onClick={()=>ask("escalate")}><ArrowUpRight size={15}/>Escalate overdue ticket</button>}

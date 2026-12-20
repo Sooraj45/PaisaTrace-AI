@@ -1,0 +1,8 @@
+{
+  "thresholdPaise": 1000000,
+  "checks": [
+    {"id": "identity", "label": "Match the payment and settlement IDs to the merchant."},
+    {"id": "amount", "label": "Recalculate the expected net after fees, tax, refunds and adjustments."},
+    {"id": "bank", "label": "Check the bank credit and UTR, including any earlier correction."}
+  ]
+}
