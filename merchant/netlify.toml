@@ -1,0 +1,30 @@
+# The merchant site's Netlify base directory is merchant/. The app and lockfile live one level up.
+[build]
+  command = "cd .. && npm ci --legacy-peer-deps && npm run build && node stage-vercel.mjs merchant"
+  publish = "../.vercel-site"
+  functions = "functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NPM_FLAGS = "--legacy-peer-deps"
+  VITE_SAATHI_LIVE_ROLE = "merchant"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/operations"
+  to = "https://saathi-operations.netlify.app/operations"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "/saathi-login.html"
+  to = "https://saathi-operations.netlify.app/saathi-login.html"
+  status = 302
+  force = true
+
+[[headers]]
+  for = "/dist/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
