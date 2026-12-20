@@ -496,10 +496,10 @@ function tip(s,txt,cls=''){const e=document.createElement('div'),b=document.crea
 /* game */
 const C0=new T.Vector3(0,3.1,.3),mid=s=>s.g.position.clone().setY(1.8);let nexts=0;
 const hop=s=>tw(.5,(k,t)=>{s.b.position.y=Math.sin(t*Math.PI)*.5;s.b.scale.y=1+Math.sin(t*9)*.12*(1-t)},lin,0,()=>{s.b.position.y=0;s.b.scale.y=1});
-function received(s,fixed){note(s.name[0]+s.name.slice(1).toLowerCase(),s.amt,fixed);show('ok',fixed?'Issue fixed':'Payment received',s.amt);boom();puff(new T.Vector3(0,5.2,.6),fixed?70:22);tip(s,(fixed?'Fixed ':'+')+rs(s.amt),'good')}
-function pay(s){if(s.state=='bad')return fix(s);if(s.state!='ok')return;s.state='pay';hop(s);fly(mid(s),C0,()=>{s.state='ok';received(s)})}
-function brk(s){if(!s||s.state!='ok')return;s.state='bad';s.t=now;show('bad','Payment stuck',s.amt);s.el=tip(s,rs(s.amt)+' stuck. Tap to fix','stuck');tw(.5,k=>s.alarm.scale.setScalar(.001+1.5*k),back)}
-function fix(s){s.state='fix';s.el.firstChild.textContent='Saathi is on it';fly(C0,s.top.clone().applyMatrix4(s.g.matrix),()=>{s.el.remove();s.state='ok';tw(.3,k=>s.alarm.scale.setScalar(1.501-1.5*k));hop(s);puff(s.g.position.clone().setY(3.5),40);fly(mid(s),C0,()=>received(s,true))},true,1.1)}
+function received(s,fixed){show('ok',fixed?'Issue fixed':'Payment received',s.amt);boom();puff(new T.Vector3(0,5.2,.6),fixed?70:22);tip(s,(fixed?'Fixed ':'+')+rs(s.amt),'good')}
+function pay(s){if(s.state=='bad')return fix(s);if(s.state!='ok')return;s.state='pay';note(s.name,s.amt,false);hop(s);fly(mid(s),C0,()=>{s.state='ok';received(s)})}
+function brk(s){if(!s||s.state!='ok')return;s.state='bad';show('bad','Payment stuck',s.amt);s.el=tip(s,rs(s.amt)+' stuck. Tap to fix','stuck');tw(.5,k=>s.alarm.scale.setScalar(.001+1.5*k),back);setTimeout(()=>{if(s.state==='bad')fix(s)},1200)}
+function fix(s){s.state='fix';note(s.name,s.amt,true);if(marketFailed)return;s.el.firstChild.textContent='Saathi is on it';fly(C0,s.top.clone().applyMatrix4(s.g.matrix),()=>{s.el.remove();s.state='ok';tw(.3,k=>s.alarm.scale.setScalar(1.501-1.5*k));hop(s);puff(s.g.position.clone().setY(3.5),40);fly(mid(s),C0,()=>received(s,true))},true,1.1)}
 const free=()=>{for(let i=0;i<6;i++){const s=shops[(nexts++*5+1)%6];if(s.state=='ok')return s}};
 
 
@@ -519,7 +519,7 @@ function aim(){const k=dk,d=dist*zoom,e=.43;const ox=wide?225:0,oy=wide?-H0*.088
 
 function draw(dt){if(marketFailed||!isMarketVisible()||!W0||!H0)return;now+=dt;tick();rot+=(goal-rot)*Math.min(1,dt*3.2);W.rotation.y=rot+(still||dk?0:Math.sin(now*.35)*.07);
   if(!still){auto.rotation.y=-now*.3;stroll();
-    shops.forEach((s,i)=>{s.man.rotation.y=Math.sin(now*.9+i*2)*.06;const bad=s.state=='bad'||s.state=='fix';s.b.rotation.z=bad?Math.sin(now*28)*.025:0;if(bad)s.alarm.rotation.y=now*4;if(s.state=='bad'&&now-s.t>1.5)fix(s)});
+    shops.forEach((s,i)=>{s.man.rotation.y=Math.sin(now*.9+i*2)*.06;const bad=s.state=='bad'||s.state=='fix';s.b.rotation.z=bad?Math.sin(now*28)*.025:0;if(bad)s.alarm.rotation.y=now*4});
   }
   for(let i=0;i<N;i++){const b=bits[i];if(b.l>0){b.l-=dt;b.v.y-=9*dt;b.p.addScaledVector(b.v,dt);D.position.copy(b.p);D.rotation.set(now*5+i,now*4+i,0);D.scale.setScalar(Math.max(.001,Math.min(1,b.l*2)))}else D.scale.setScalar(0);D.updateMatrix();conf.setMatrixAt(i,D.matrix)}conf.instanceMatrix.needsUpdate=true;
   sky.material.uniforms.t.value=now;sky.material.uniforms.r.value.set(W0,H0);drift();aim();R.render(S,cam);for(const s of shops)if(s.el&&s.el.isConnected)place(s.el,s);
@@ -543,7 +543,7 @@ if(!lg.complete)lg.onload=paint;
 let previousFrame=0;
 function animate(time){
   if(marketFailed)return;
-  const dt=Math.min(.05,(time-previousFrame)/1000);
+  const dt=Math.min(.25,(time-previousFrame)/1000);
   previousFrame=time;
   if(!document.hidden && isMarketVisible() && (!still || tws.length))draw(dt);
   requestAnimationFrame(animate);
@@ -551,7 +551,7 @@ function animate(time){
 requestAnimationFrame(animate);
 return {
   send(){const s=free(); if(s)pay(s);},
-  breakOne(){const s=free(); if(s){brk(s);if(still)setTimeout(()=>{if(s.state==='bad')fix(s)},900);}}
+  breakOne(){brk(free());}
 };
 }
 </script>
