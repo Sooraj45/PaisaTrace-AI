@@ -1,10 +1,5 @@
 const { randomUUID } = require("node:crypto");
 const { readIdentity } = require("../lib/operations-session");
-const { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } = require("@vercel/blob");
-
-// Shared by the two Vercel projects. Only synthetic tickets raised in the live
-// demo go here. Browser fixtures and real payment systems are never imported.
-const ledgerPath = "saathi-demo/v1/shared-tickets.json";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const active = status => status === "Received" || status === "Checking";
 const agents = require("../ops-team.json").map(member=>member.name);
@@ -32,22 +27,7 @@ function amount(value, label) {
 }
 
 async function readLedger(willWrite) {
-  // Use the object metadata's ETag for the write precondition. A private
-  // download may have a representation-specific HTTP ETag (e.g. compression).
-  // Read the metadata BEFORE the body: an intervening write then fails our
-  // conditional put, even if the body already includes that intervening write.
-  let etag = null;
-  if (willWrite) {
-    try {
-      etag = (await head(ledgerPath)).etag;
-      if (!etag) throw new Error("Shared store did not supply a metadata ETag");
-    } catch (error) {
-      if (!(error instanceof BlobNotFoundError)) throw error;
-    }
-  }
-  const result = await get(ledgerPath, { access: "private", useCache: false });
-  if (!result) return { ledger: { tickets: [], messages: [], receipts: {} }, etag: null };
-  return { ledger: await new Response(result.stream).json(), etag };
+  return require("../lib/shared-ticket-store.cjs").readLedger(willWrite);
 }
 function snapshot(ledger, role, owner) {
   const selected = ledger.tickets.filter(t => role === "ops" || t.owner === owner);
@@ -262,17 +242,8 @@ function updateTicket(ledger, body, role, owner, handoffId) {
 }
 
 async function commitLedger(ledger, etag) {
-  const content = JSON.stringify(ledger);
-  check(Buffer.byteLength(content) <= 3500000, "The shared demo store has reached its workspace limit.", 507);
-  try {
-    await put(ledgerPath, content, { access: "private", contentType: "application/json",
-      addRandomSuffix: false, allowOverwrite: !!etag, ...(etag ? { ifMatch: etag } : {}) });
-    return true;
-  } catch (error) {
-    // Both first creation and subsequent replacements can race with a peer.
-    if (error instanceof BlobPreconditionFailedError || (!etag && /already exists|allowOverwrite|overwrite existing/i.test(error.message))) return false;
-    throw error;
-  }
+  check(Buffer.byteLength(JSON.stringify(ledger)) <= 3500000, "The shared demo store has reached its workspace limit.", 507);
+  return require("../lib/shared-ticket-store.cjs").commitLedger(ledger, etag);
 }
 
 async function serve(req) {
@@ -299,13 +270,17 @@ async function serve(req) {
     }
   }
   else check(typeof owner === "string" && uuidPattern.test(owner), "Merchant demo session required.", 401);
+  if (method === "GET" && new URL(req.url, "http://local").searchParams.get("storage") === "summary") {
+    check(role === "ops" && process.env.SAATHI_NETLIFY === "1", "Operator sign-in required.", 403);
+    return { storage: await require("../lib/shared-ticket-store.cjs").readStorageSummary() };
+  }
   if (method === "POST") check(role === "merchant" && body.action === "create", "Only merchants can raise tickets.", 403);
   if (method !== "GET") check(typeof body.requestId === "string" && uuidPattern.test(body.requestId), "Request identifier required.");
   const handoffId = body.action === "escalate" || body.action === "redirectHandoff" ? randomUUID() : undefined;
   for (let attempt = 0; attempt < 6; attempt++) {
     if (attempt) await new Promise(resolve => setTimeout(resolve, 80 * 2 ** (attempt - 1) + Math.random() * 50));
     let {ledger, etag} = await readLedger(method !== "GET");
-    // Reads leave time for the queue worker, then catch up after missed delivery.
+    // Reads leave time for the scheduled function, then catch up after missed delivery.
     // A mutation always uses the actual deadline before checking its version.
     const grace = method === "GET" ? 30000 : 0;
     if (method === "GET" && ledger.tickets.some(ticket => backupIsDue(ticket, Date.now() - grace))) {
@@ -342,19 +317,39 @@ async function serve(req) {
   throw new RequestError(409, "The queue changed. Refresh and try again.", "queue_changed");
 }
 
+async function forwardLegacyMerchant(req, res) {
+  check(process.env.VERCEL_ENV === "production", "Use the production merchant site for shared tickets.", 403);
+  check(!process.env.SAATHI_APP || process.env.SAATHI_APP === "merchant",
+    "Open https://saathi-operations.netlify.app/operations and sign in to manage tickets.", 410);
+  const { default: merchantTickets } = await import("../merchant/functions/tickets.mjs");
+  const headers = new Headers();
+  for (const name of ["content-type", "content-length", "x-saathi-merchant"]) {
+    if (req.headers[name]) headers.set(name, req.headers[name]);
+  }
+  const body = !["GET", "HEAD"].includes(req.method) && req.body !== undefined
+    ? (typeof req.body === "string" || Buffer.isBuffer(req.body) ? req.body : JSON.stringify(req.body)) : undefined;
+  const upstream = await merchantTickets(new Request(new URL(req.url, "https://paisatrace-ai.vercel.app"), {
+    method: req.method, headers, body,
+  }));
+  for (const [name, value] of upstream.headers) res.setHeader(name, value);
+  return res.status(upstream.status).end(await upstream.text());
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   if (!["GET", "POST", "PATCH"].includes(req.method)) res.setHeader("Allow", "GET, POST, PATCH");
   try {
+    if (process.env.VERCEL && !process.env.SAATHI_NETLIFY) return await forwardLegacyMerchant(req, res);
     return res.status(200).json(await serve(req));
   } catch (error) {
     if (error instanceof RequestError) return res.status(error.status).json({ error: error.message, code: error.code });
+    if (error.status === 507) return res.status(507).json({ error: "The shared demo store has reached its workspace limit." });
     console.error("Saathi private ticket store unavailable", error.name);
     return res.status(503).json({ error: "The shared ticket service is unavailable. Please try again." });
   }
 };
 
-// Called by the queue consumer even when all demo sessions are closed.
+// Called by the Netlify scheduled function even when all demo sessions are closed.
 module.exports.processBackupDeadline = async function processBackupDeadline(ticketId, handoffId) {
   for (let attempt = 0; attempt < 6; attempt++) {
     const {ledger, etag} = await readLedger(true);
