@@ -12,13 +12,16 @@
       ? "https://saathi-operations.netlify.app/"
       : "dist/index.html?preview#/ops";
     const previewParams = new URLSearchParams(location.search);
-    const merchantOpsHash = hostedMerchant &&
-      /^#\/ops(?:[/?]|$)/.test(location.hash) && !previewParams.has("judge");
-    if (previewParams.has("ops") || merchantOpsHash) {
+    function openRequestedOps() {
+      const merchantOpsHash = hostedMerchant &&
+        /^#\/ops(?:[/?]|$)/.test(location.hash) && !previewParams.has("judge");
+      if (!previewParams.has("ops") && !merchantOpsHash) return;
       const destination = new URL(opsURL, location.href);
       if (merchantOpsHash) destination.hash = location.hash;
       location.replace(destination.href);
     }
+    openRequestedOps();
+    window.addEventListener("hashchange", openRequestedOps);
   </script>
   <style>
     * {
