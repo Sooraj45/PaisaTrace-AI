@@ -93,6 +93,12 @@ async function activateBackup(ledger, ticket, processedBy, now) {
       ticket.assignedTo + ", the backup selected by " + previous.fromAgent + "."});
 }
 function createTicket(ledger, body, owner) {
+  let demoBankCredit;
+  if (body.demoScenario !== undefined) {
+    check(body.demoScenario === "bank-credit-within-24h" && body.liveDemo === true, "Choose a supported public demo example.");
+    body = require("../lib/demo-bank-credit.cjs").bankCreditExample;
+    demoBankCredit = body.demoBankCredit;
+  }
   check(body.liveDemo === undefined || typeof body.liveDemo === "boolean", "Choose a ticket destination.");
   check(body.language === undefined || ["en","hi","mr"].includes(body.language), "Choose a supported support language.");
   const referenceId = string(body.referenceId, "transaction reference", 80, true);
@@ -132,6 +138,7 @@ function createTicket(ledger, body, owner) {
     id: "TKT-L-" + randomUUID().replace(/-/g, "").slice(0, 16).toUpperCase(),
     version: 1, owner, ...(body.liveDemo === true ? {liveDemo: true} : {}), merchantId, merchant, city, category: settlement ? "Settlement" : "Other",
     reason, note, referenceId, payment, language: body.language || "en", settlementId: settlement?.id, settlement,
+    ...(demoBankCredit && {demoBankCredit}),
     amount: settlement ? money(Math.max(0, paise(settlement.expected) - paise(settlement.net))) : 0,
     status: "Received", priority: "Normal", assignedTo: "Neha", createdAt: now, updatedAt: now,
     slaDueAt: now + (body.demoSla ? 60000 : 86400000), ...(body.demoSla ? {demoSla: true} : {}),

@@ -38,6 +38,22 @@ test("automatic merchant support", async t => {
     settlement: { id: "S-" + randomUUID(), date: "2026-12-20", gross: 8450, expected: 8450, net: 8300, status: "Paid",
       breakdown: { mdr: 50, gst: 0, refunds: 100, chargebacks: 0, holds: 0, adjustment: 0 } }, ...extra });
   const get = (result, id) => result.tickets.find(t => t.id === id);
+  await t.test("the public bank walkthrough has one simulated receipt and no private financial authority", async () => {
+    const sample = {action:"create", liveDemo:true, demoScenario:"bank-credit-within-24h"};
+    const response = await merchant({...sample, demoBankCredit:{amount:1,utr:"override"}});
+    const ticket = get(await admin(),response.ticketId);
+    assert.equal(ticket.demoBankCredit.amount,8300);
+    assert.equal(ticket.demoBankCredit.utr,"DEMO-UTR-8300-20261220");
+    assert.equal(ticket.demoBankCredit.settlementId,ticket.settlement.id);
+    assert.equal(Date.parse(ticket.demoBankCredit.receivedAt)-Date.parse(ticket.payment.paidAt), (20*60+45)*60_000);
+    assert.equal(ticket.verifiedTrace,undefined);
+    assert.equal(ticket.automation.payment,undefined);
+    assert.equal(get(await operator(),ticket.id),undefined);
+    assert.equal((await merchant(sample)).ticketId,ticket.id);
+    await merchant({...sample,liveDemo:false},400);
+    const normal = await merchant(create({demoBankCredit:ticket.demoBankCredit}));
+    assert.equal(get(normal,normal.ticketId).demoBankCredit,undefined);
+  });
   await t.test("tickets retain only the referenced payment fields and ignore client bank claims", async () => {
     const payment = {id:"TX-sample",amount:340,status:"Success",method:"UPI",createdAt:"2026-12-20",
       customerName:"private",accountNumber:"123456789",utr:"untrusted"};

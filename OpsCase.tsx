@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Banknote, Check, ChevronDown, Clock3, Flag, ListChecks, LockKeyhole, MessageCircle, MessageSquareText, ReceiptText, Send, Store, TicketCheck, UserRound } from "lucide-react";
-import OpsPaymentFlow, {type CasePayment, type CaseSettlement, type VerifiedTrace} from "./OpsPaymentFlow";
+import OpsPaymentFlow, {type CasePayment, type CaseSettlement, type DemoBankCredit, type VerifiedTrace} from "./OpsPaymentFlow";
 import { handoffDueAt, useHandoffClock } from "./useHandoffDeadlines";
 import "./OpsCase.css";
 import {automationSource,automationState,automationPaymentState,type TicketAutomation} from "./ticketAutomation";
@@ -12,7 +12,7 @@ type Ticket = {
   note?: string; status: string; priority?: string; assignedTo?: string; settlementId?: string;
   amount: number; refund?: number; adjusted?: number; createdAt: number; updatedAt: number; slaDueAt?: number; demoSla?:boolean; version?:number;
   handoff?: {id:string; fromAgent:string; toAgent:string; backupAgent?:string; returnTo?:string; returnedFrom?:string; supervisorReview?:boolean; takenOver?:boolean; state:"pending"|"accepted"; createdAt:number; acceptDueAt?:number; acceptedAt?:number};
-  settlement?: CaseSettlement; payment?:CasePayment; verifiedTrace?:VerifiedTrace; referenceId?:string; liveDemo?:boolean;
+  settlement?: CaseSettlement; payment?:CasePayment; verifiedTrace?:VerifiedTrace; demoBankCredit?:DemoBankCredit; referenceId?:string; liveDemo?:boolean;
 };
 type Conversation = {id?: string; ticketId: string; createdAt: number; sender: string; text: string; internal?: boolean; visibility?: string; kind?:string;automated?:boolean};
 type Props = {

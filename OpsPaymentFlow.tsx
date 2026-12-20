@@ -19,8 +19,9 @@ export type CaseSettlement = LineItems & {id?:string;merchantId?:string;date?:st
 export type CasePayment = {id:string;amount:number;method?:string;status:string;createdAt?:string;paidAt?:string};
 export type VerifiedTrace = {checkedAt:string;settlement:CaseSettlement;payment?:CasePayment;
   bankCredit?:{amount:number;receivedAt:string;utr?:string;bankName?:string;accountLast4?:string}};
+export type DemoBankCredit = NonNullable<VerifiedTrace["bankCredit"]> & {settlementId:string};
 type Case = {id:string;merchant:string;amount:number;referenceId?:string;settlementId?:string;liveDemo?:boolean;
-  adjusted?:number;payment?:CasePayment;verifiedTrace?:VerifiedTrace};
+  adjusted?:number;payment?:CasePayment;verifiedTrace?:VerifiedTrace;demoBankCredit?:DemoBankCredit};
 type Props = {ticket:Case;settlement?:CaseSettlement;payments:CasePayment[];shared:boolean;requestEvidence?:()=>void};
 type Tone = "good"|"bad"|"wait";
 const known = (n:unknown):n is number => typeof n === "number" && Number.isFinite(n);
@@ -43,8 +44,10 @@ export default function OpsPaymentFlow({ticket,settlement,payments,shared,reques
   const s = verified?.settlement || settlement;
   const ref = ticket.referenceId;
   const payment = verified ? verified.payment : ticket.payment || payments.find(p=>p.id===ref) || (payments.length===1 ? payments[0] : undefined);
-  const bank = verified?.bankCredit;
-  const source = verified ? "Verified gateway and bank records" : shared ? ticket.liveDemo ? "Merchant-submitted demo records" : "Merchant-submitted records" : "Demo workspace records";
+  const demoBank = shared && ticket.liveDemo && !verified && ticket.demoBankCredit && ticket.demoBankCredit.settlementId===s?.id
+    ? ticket.demoBankCredit : undefined;
+  const bank = verified?.bankCredit || demoBank;
+  const source = demoBank ? "Demo walkthrough · Simulated bank receipt" : verified ? "Verified gateway and bank records" : shared ? ticket.liveDemo ? "Merchant-submitted demo records" : "Merchant-submitted records" : "Demo workspace records";
   const entries = verified || shared ? s?.breakdown : s;
   const complete = s && entries && known(s.gross) && known(s.net) && items.every(([key])=>known(entries[key])) &&
     (known(entries.adjustment) || (!shared && !verified && entries.adjustment === undefined));
@@ -78,7 +81,7 @@ export default function OpsPaymentFlow({ticket,settlement,payments,shared,reques
         <Facts rows={[["Settlement ID",s?.id || ticket.settlementId || "Not supplied"],["Settlement date",when(s?.date)],["Batch gross",money(s?.gross)],["Batch net",money(s?.net)]]}/>
       </li>
       <li><h3><Landmark size={16}/>Merchant bank</h3>
-        <Marker tone={bank ? bankGap ? "bad" : "good" : "wait"}>{bank ? bankGap ? "Credit differs from net" : "Credit confirmed" : "Credit unconfirmed"}</Marker>
+        <Marker tone={bank ? bankGap ? "bad" : "good" : "wait"}>{bank ? bankGap ? "Credit differs from net" : demoBank ? "Demo credit confirmed" : "Credit confirmed" : "Credit unconfirmed"}</Marker>
         <Facts rows={[["Bank credit for batch",bank ? money(bank.amount) : "Unknown"],["Credited on",when(bank?.receivedAt)],["Destination",bank && (bank.bankName || bank.accountLast4) ? [bank.bankName,bank.accountLast4 && "•••• "+bank.accountLast4].filter(Boolean).join(" ") : "Not on record"],["Bank reference (UTR)",bank?.utr || "Not on record"]]}/>
         {bankGap!==undefined && bankGap!==0 && <p>Bank credit is {money(Math.abs(bankGap))} {bankGap>0 ? "below" : "above"} the settlement net.</p>}
       </li>
