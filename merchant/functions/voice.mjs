@@ -26,7 +26,7 @@ export default async function transcribe(request) {
       wav.readUInt16LE(34) !== 16 || wav.toString("ascii", 36, 40) !== "data" ||
       wav.readUInt32LE(40) !== wav.length - 44) return json({ error: "recording" }, 422);
   const key = process.env.GEMINI_API_KEY;
-  if (!key) return json({ error: "unavailable" }, 503);
+  if (!key) return json({ error: "unconfigured" }, 503);
   const base = (process.env.GOOGLE_GEMINI_BASE_URL || "https://generativelanguage.googleapis.com").replace(/\/$/, "");
   const model = process.env.SAATHI_VOICE_MODEL || "gemini-flash-lite-latest";
   try {
@@ -43,7 +43,7 @@ export default async function transcribe(request) {
           }, required: ["language", "transcript", "english"] } },
       }),
     });
-    if (!response.ok) return json({ error: "unavailable" }, response.status === 429 ? 429 : 503);
+    if (!response.ok) return json({ error: "provider_" + response.status }, response.status === 429 ? 429 : 503);
     const body = await response.json();
     const value = JSON.parse(body.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text).join("") || "{}");
     if (!value.language || value.language === "und") return json({ error: "inaudible" }, 422);
