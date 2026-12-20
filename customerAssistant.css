@@ -1,0 +1,20 @@
+.customerAssistant { box-sizing:border-box; height:100dvh; max-width:46rem; margin:auto; display:flex; flex-direction:column; background:#f3f8fc; color:#123052; font: 1rem/1.45 Inter,system-ui,sans-serif; }
+.customerAssistant header,.customerAssistant footer { position:static; width:auto; height:auto; padding:14px 16px; background:white; border:1px solid #d9e5ef; }
+.customerAssistant header,.customerAssistant form,.customerTopics { display:flex; align-items:center; gap:8px; }
+.customerAssistant header img { width:38px; height:38px; border-radius:12px; }
+.customerAssistant header div { flex:1; }
+.customerAssistant header small,.customerAssistant footer small { display:block; color:#52677a; font-size:.77rem; }
+.customerAssistant button { display:inline-flex; align-items:center; gap:4px; padding:7px 10px; border:1px solid #c9dbe9; border-radius:12px; background:white; color:#075d94; }
+.customerAssistant button:disabled { opacity:.55; }
+.customerMessages { flex:1; overflow:auto; margin:0; border:0; border-radius:0; background:transparent; padding:16px; }
+.customerMessages h1 { font-size:1.35rem; max-width:28rem; margin:6vh 0 0; }
+.customerMessages article { display:flex; flex-direction:column; gap:8px; margin:12px 0; background:transparent; padding:0; border:0; }
+.customerQuestion,.customerReply { border-radius:14px; padding:10px 14px; max-width:88%; white-space:pre-wrap; overflow-wrap:anywhere; }
+.customerQuestion { align-self:flex-end; background:#08679e; color:white; margin:0; }
+.customerReply { align-self:flex-start; background:white; border:1px solid #deebf5; }
+.customerReply p { margin:0 0 6px; }
+.customerReply button { font-size:.76rem; }
+.customerTopics { flex-wrap:wrap; margin-bottom:8px; }
+.customerAssistant form { border:1px solid #a6c5dc; border-radius:16px; padding:5px; margin:6px 0; }
+.customerAssistant form input { border:0; flex:1; min-width:0; height:38px; padding:4px 8px; }
+.customerAssistant footer { padding-bottom:max(12px,env(safe-area-inset-bottom)); }

@@ -106,7 +106,9 @@ import { addDecember20PendingPayments, addDecemberDemoPayments, decemberDemoEnd,
 import { tr, langs } from "./translations";
 import { classifyIntent, type Intent } from "./semantic";
 import { answerLive } from "./liveFacts";
-import { replyLanguage, resolveFollowup } from "./chatQuestion";
+import { resolveFollowup } from "./chatQuestion";
+import { chatPlan, languageHint, localCopy } from "./merchantAssistant";
+import CustomerAssistant from "./CustomerAssistant";
 import { MerchantMicrophone, primeVoice, speakReply, stopSpeaking, type VoicePhase, type VoiceTurn } from "./merchantVoice";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
@@ -1481,20 +1483,44 @@ function App() {
     const s = input.trim();
     if (!s || inFlight.current) return;
     if (!turn && microphone.current?.phase !== "idle") microphone.current?.cancel();
-    if (!turn && !chatLanguages.includes(l) && (topic || /[\u0980-\u0d7f]/u.test(s))) {
+    const hosted = sharedRole === "merchant" && !judgeMode && !linkedDemoSite;
+    if (!turn && !chatLanguages.includes(l) && (topic || (!hosted && /[\u0980-\u0d7f]/u.test(s)))) {
       return askLegacyLocale(s);
     }
-    const lang = turn?.language ??
-      (topic && ["en", "hi", "mr"].includes(l) ? l : replyLanguage(s, l));
+    let lang = turn?.language ??
+      (topic && ["en", "hi", "mr"].includes(l) ? l : languageHint(s,historyItems[0]?.language || l));
     const question = turn?.question || s;
     const thread = db.activeThread || "original";
     const previous = historyItems[0];
-    const resolved = resolveFollowup(question, topic || classifyIntent(question), previous);
+    let resolved = resolveFollowup(question, topic || classifyIntent(question), previous);
     let intent = resolved.intent;
     let engine = topic ? "records" : "device";
     inFlight.current = true;
     think(true);
     try {
+      let direct: { text: string; source: string; path?: string } | undefined;
+      if (hosted && !topic) {
+        const plan = await chatPlan("merchant",s,historyItems.slice(0,6).reverse(),lang,turn?.language).catch(()=>null);
+        if (plan) {
+          engine = plan.provider;
+          lang = turn?.language || plan.language;
+          if (plan.action === "merchant_records" || plan.action === "payment" || plan.action === "case_status") {
+            intent = plan.action === "payment" ? "transactions" : plan.action === "case_status" ? "tickets" : plan.intent;
+            resolved = { question: plan.query || question, intent };
+          } else if (plan.action === "conversation") {
+            direct = { text: plan.answer, source: "Saathi" };
+          } else if (plan.action === "complaint") {
+            try {
+              const caseResult = await shared.mutate("POST", { action:"create", merchantId:u.id, merchant:u.store || "Demo merchant", city:u.city || "",
+                reason:"Merchant enquiry", note:s, language:["en","hi","mr"].includes(lang)?lang:"en", liveDemo:false });
+              if (!caseResult.ticketId) throw Error("ticket");
+              direct = { text: localCopy("complaint",lang)+"\n"+caseResult.ticketId, source:"Tickets", path:"tickets/"+caseResult.ticketId };
+            } catch { direct = { text:localCopy("error",lang), source:"Tickets", path:"tickets" }; }
+          } else {
+            direct = { text:localCopy("needReceipt",lang), source:"Saathi", path:"customer" };
+          }
+        } else engine = "local-fallback";
+      }
       if (!turn && !topic && localModelAvailable && db.mode !== "Instant") {
         try {
           const response = await fetch("/ask", {
@@ -1521,9 +1547,9 @@ function App() {
       await write(
         "Saathi",
         (d) => {
-          const result = answerLive(d, resolved.question, intent, lang);
+          const result = direct || answerLive(withSharedTickets(d, shared.inbox, role), resolved.question, intent, lang);
           const answer =
-            d.lengthMode === "Short" ? result.text.split("\n")[0] : result.text;
+            !direct && d.lengthMode === "Short" ? result.text.split("\n")[0] : result.text;
           d.chat.unshift({
             thread,
             s,
@@ -2420,6 +2446,7 @@ function App() {
             <br />
             {voiceHint[l] || voiceHint.en}
           </p>
+          {role === "merchant" && !linkedDemoSite && <small>AI chat uses your question and recent messages.</small>}
         </div>
       )}
       {historyItems.slice().reverse().map((m: any, i: number) => (
@@ -2446,7 +2473,9 @@ function App() {
                 {t("Source")} · {t(m.source)}
               </span>
               <b>
-                {m.engine ? t("Demo data") : m.ai ? "Qwen 3" : "Demo"}
+                {["openai","anthropic","gemini"].includes(m.engine) ?
+                  (m.engine === "openai" ? "OpenAI" : m.engine === "gemini" ? "Gemini" : "Claude") + (m.source === "Saathi" ? "" : " · " + t("Demo data"))
+                  : m.engine === "local-fallback" ? t("Demo data") + " · Local answer" : m.engine ? t("Demo data") : m.ai ? "Qwen 3" : "Demo"}
                 {m.engine === "qwen" && " · Qwen 3"}
               </b>
             </small>
@@ -2478,6 +2507,8 @@ function App() {
         chips
       )}
       <div className="helpLine">
+        {sharedRole === "merchant" && !judgeMode && !linkedDemoSite &&
+          <button type="button" onClick={() => go("customer")}>{localCopy("supportLink",l)}</button>}
         {topics.length > 4 &&
           historyItems.length === 0 &&
           btn(
@@ -4367,8 +4398,13 @@ function App() {
     </main>
   );
 }
+function AppEntry() {
+  const route = useLocation();
+  if (route.pathname === "/customer" && !dedicatedOperations) return <CustomerAssistant key={route.search}/>;
+  return <App />;
+}
 if (!openPhonePreview) createRoot(document.getElementById("root")!).render(
   <HashRouter>
-    <App />
+    <AppEntry />
   </HashRouter>,
 );
