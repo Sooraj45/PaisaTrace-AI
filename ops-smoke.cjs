@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { readFile } = require("node:fs/promises");
 const { chromium } = require("playwright-core");
+const { signInOps } = require("./ops-test-signin.cjs");
 
 // Run: node ops-smoke.cjs [static-site-root]. All writes use an isolated demo session.
 async function run(base) {
@@ -42,20 +43,17 @@ async function run(base) {
     };
     await merchant.goto(app + "#/tickets/" + id);
     await merchant.getByText(id, {exact: false}).first().waitFor();
-    await page.goto(new URL("?ops", base).href);
-    const open = button("Open demo workspace");
-    await open.click();
+    await page.goto(app + "#/ops");
+    await signInOps(page,"admin@demo");
     await heading("Operations overview");
     await page.reload();
     await heading("Operations overview");
 
     await button("Log out").click();
-    await open.waitFor();
-    await page.getByText("Sign in with demo credentials", {exact:true}).click();
-    await page.getByLabel(/email/i).fill("ops@demo");
+    await page.getByLabel("Login ID",{exact:true}).fill("admin@demo");
     await page.getByLabel(/password/i).fill("wrong");
     await button("Sign in").click();
-    await page.getByRole("alert").filter({hasText:/check the demo email and password/i}).waitFor();
+    await page.getByRole("alert").filter({hasText:/check your demo login ID and password/i}).waitFor();
     await page.getByLabel(/password/i).fill("demo");
     await button("Sign in").click();
     await heading("Operations overview");
@@ -221,6 +219,27 @@ async function run(base) {
     await button("Open navigation").click();
     await page.getByRole("navigation",{name:"Operations navigation"}).getByRole("button",{name:"Overview",exact:true}).click();
     await heading("Operations overview");
+    await button("Open navigation").click();
+    await button("Log out").click();
+    await signInOps(page,"neha@demo");
+    await heading("Assigned to Neha");
+    assert.equal(await page.locator(".ops-current-user").innerText(),"Neha");
+    assert.equal(await page.getByRole("combobox",{name:"Demo agent"}).count(),0);
+    await page.goto(app + "#/ops/team");
+    await page.waitForURL(url => url.hash === "#/ops/my-tickets");
+    const otherTicket = "TKT-24815"; // Assigned to Amit in the sample ledger.
+    await screen("/"+otherTicket, "Ticket unavailable");
+    await button("Open my tickets").click();
+    await screen("/saathi", "Saathi AI");
+    await heading("Hello, Neha!");
+    await page.getByRole("textbox",{name:"Ask Saathi a question…"}).fill("Look up "+otherTicket);
+    await button("Send question").click();
+    await page.getByText("I couldn't find "+otherTicket+" in this workspace.", {exact:false}).waitFor();
+    await page.getByRole("link",{name:"My tickets"}).click();
+    await heading("Assigned to Neha");
+    await page.reload();
+    await heading("Assigned to Neha");
+    console.log("PASS agent identity, restricted routes, scoped assistant and mobile session persistence");
     assert.deepEqual(errors, []);
     console.log("PASS pilot figures, audit activity, mobile layout and browser errors");
   } finally {

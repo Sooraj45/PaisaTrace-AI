@@ -98,6 +98,9 @@ const server = http.createServer(async (req, res) => {
   if (pathname === "/saathi-icon.png" || pathname === "/dist/saathi-icon.png") {
     return send(200, fs.readFileSync("public/saathi-icon.png"), "image/png");
   }
+  if (pathname === "/saathi-market.webp" || pathname === "/saathi-three.min.js") {
+    return send(200, fs.readFileSync("public" + pathname), pathname.endsWith(".webp") ? "image/webp" : "text/javascript");
+  }
   const path = {
     "/": "preview.html",
     "/preview.html": "preview.html",

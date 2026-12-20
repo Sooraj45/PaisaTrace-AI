@@ -3,6 +3,7 @@ const { randomUUID } = require("node:crypto");
 const path = require("node:path");
 const fs = require("node:fs/promises");
 const { chromium } = require("playwright-core");
+const { signInOps } = require("./ops-test-signin.cjs");
 
 // Run with two explicit site roots. This creates and closes one labelled demo case.
 // node cross-project-smoke.cjs https://merchant.example/ https://ops.example/
@@ -58,9 +59,7 @@ async function run(merchantRoot, opsRoot) {
     assert.ok(merchantFrame, "Expected the S0 settlement detail in the phone");
     const settlementUrl = merchantFrame.url();
 
-    await ops.getByLabel("Email address").fill(process.env.SAATHI_OPERATOR_EMAIL || "ops@demo");
-    await ops.locator("#password").fill(process.env.SAATHI_OPERATOR_PASSWORD);
-    await ops.getByRole("button", { name: /^Sign in to workspace/ }).click();
+    await signInOps(ops, process.env.SAATHI_OPERATOR_EMAIL || "ops@demo", process.env.SAATHI_OPERATOR_PASSWORD);
     await ops.getByRole("button", { name: /^Ticket queue/ }).click();
     const search = ops.getByRole("searchbox", { name: "Search tickets" });
     await search.waitFor();

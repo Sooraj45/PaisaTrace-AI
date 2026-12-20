@@ -1,22 +1,25 @@
 const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
+const { signInOps } = require("./ops-test-signin.cjs");
 
-// Runs against an explicit Ops demo URL and creates one labelled synthetic customer.
+// Uses two protected operator sessions and creates one labelled synthetic customer in shared test storage.
 async function run(site) {
+  if (!site || !process.env.SAATHI_OPERATOR_PASSWORD) throw new Error("Pass the Operations URL and set SAATHI_OPERATOR_PASSWORD for the shared test directory.");
   const origin = new URL(site).origin;
   const browser = await chromium.launch({channel: process.env.BROWSER_CHANNEL || "msedge"});
   const position = {latitude:18.515632, longitude:73.853742, accuracy:8};
-  const name = "GPS Demo " + new Date().toISOString().replace(/[-:]/g,"").slice(4,13);
+  const name = "GPS Demo " + randomUUID().slice(0,8);
   try {
     const session = await browser.newContext({geolocation:position,permissions:["geolocation"],viewport:{width:1280,height:960}});
     const page = await session.newPage();
     const errors = [];
     page.on("pageerror",e=>errors.push(e.message));
     async function openDirectory(p) {
-      await p.goto(origin+"/#/ops/clients");
-      await p.getByRole("button",{name:"Open demo workspace"}).click();
-      await p.locator(".cl-list button").first().waitFor();
+      await p.goto(origin+"/operations#/ops/clients");
+      await signInOps(p, process.env.SAATHI_OPERATOR_EMAIL || "ops@demo", process.env.SAATHI_OPERATOR_PASSWORD);
+      await p.getByRole("button",{name:"Add customer",exact:true}).waitFor();
     }
     const byButton=(p,label)=>p.getByRole("button",{name:label,exact:true});
     await openDirectory(page);
@@ -55,9 +58,10 @@ async function run(site) {
     const cdp=await mobile.newCDPSession(phone);
     await cdp.send("Browser.setPermission",{permission:{name:"geolocation"},setting:"denied",origin,browserContextId:(await cdp.send("Target.getTargetInfo")).targetInfo.browserContextId});
     await openDirectory(phone);
-    assert.equal(await phone.locator(".cl-list button").filter({hasText:name}).count(),0);
+    const picker=phone.getByRole("combobox",{name:"Select customer"});
+    assert.equal(await picker.locator("option").filter({hasText:name}).count(),0);
     await phone.getByLabel("Location",{exact:true}).selectOption("Pune");
-    await phone.locator(".cl-list button").filter({hasText:name}).click();
+    await picker.selectOption(customer.id);
     await phone.getByText(adjusted.lat.toFixed(6)+", "+adjusted.lng.toFixed(6)).waitFor();
     await byButton(phone,"Edit").click();
     const prior=await phone.getByLabel("Latitude",{exact:true}).inputValue();

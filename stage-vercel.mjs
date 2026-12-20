@@ -41,6 +41,9 @@ if (target === "merchant") {
     ...new Set(styles.map(([, url]) => `<link rel="preload" as="style" href="${url}">`)),
   ].join("\n");
   const login = await readFile(path.join(root, "public", "saathi-login.html"), "utf8");
+  for (const asset of ["saathi-market.webp", "saathi-three.min.js"]) {
+    await copyFile(path.join(root, "public", asset), path.join(output, asset));
+  }
   await writeFile(path.join(output, "saathi-login.html"), login.replace('<template id="dashboard-assets"></template>', `<template id="dashboard-assets">${preloads}</template>`));
   await writeFile(staticApp, appHtml.replace("<head>", '<head><meta name="saathi-operations-required">'));
   // Stay on this origin so the operator and linked merchant view share demo records.
