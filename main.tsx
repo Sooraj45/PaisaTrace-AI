@@ -109,7 +109,7 @@ import { answerLive } from "./liveFacts";
 import { resolveFollowup } from "./chatQuestion";
 import { chatPlan, languageHint, localCopy } from "./merchantAssistant";
 import CustomerAssistant from "./CustomerAssistant";
-import { MerchantMicrophone, primeVoice, speakReply, stopSpeaking, type VoicePhase, type VoiceTurn } from "./merchantVoice";
+import { MerchantMicrophone, speakReply, stopSpeaking, type VoicePhase, type VoiceTurn } from "./merchantVoice";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-800.css";
@@ -149,17 +149,6 @@ if (openPhonePreview) {
 if (operationsSession && !location.hash) location.hash = signedIdentity?.access === "agent" ? "/ops/dashboard" : "/ops";
 const localModelAvailable = location.origin === "http://127.0.0.1:4817";
 const chatLanguages = ["en", "hi", "mr", "mix"];
-const voiceHint: Record<string, string> = {
-  en: "Speak in your language. Saathi can reply in nine languages.",
-  hi: "अपनी भाषा में बोलें। साथी नौ भाषाओं में जवाब दे सकता है।",
-  mr: "तुमच्या भाषेत बोला. साथी नऊ भाषांमध्ये उत्तर देऊ शकतो.",
-  gu: "તમારી ભાષામાં બોલો. સાથી નવ ભાષામાં જવાબ આપી શકે છે.",
-  ta: "உங்கள் மொழியில் பேசுங்கள். சாத்தி ஒன்பது மொழிகளில் பதிலளிக்கும்.",
-  kn: "ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಮಾತನಾಡಿ. ಸಾಥಿ ಒಂಬತ್ತು ಭಾಷೆಗಳಲ್ಲಿ ಉತ್ತರಿಸಬಲ್ಲದು.",
-  te: "మీ భాషలో మాట్లాడండి. సాథీ తొమ్మిది భాషల్లో సమాధానం ఇస్తుంది.",
-  bn: "আপনার ভাষায় বলুন। সাথী নয়টি ভাষায় উত্তর দিতে পারে।",
-  pa: "ਆਪਣੀ ਭਾਸ਼ਾ ਵਿੱਚ ਬੋਲੋ। ਸਾਥੀ ਨੌਂ ਭਾਸ਼ਾਵਾਂ ਵਿੱਚ ਜਵਾਬ ਦੇ ਸਕਦਾ ਹੈ।",
-};
 const localModelIntents = new Set([
   "transactions",
   "methods",
@@ -751,20 +740,22 @@ function App() {
   }
   const [voiceStatus, setVoiceStatus] = useState<{ phase: VoicePhase; message: string }>({ phase: "idle", message: "" });
   const microphone = useRef<MerchantMicrophone | null>(null);
-  if (!microphone.current) microphone.current = new MerchantMicrophone((phase, message) => setVoiceStatus({ phase, message }));
+  if (!microphone.current) microphone.current = new MerchantMicrophone((phase, message) => {
+    setVoiceStatus({ phase, message });
+    if (phase === "error") document.getElementById("question")?.focus();
+  });
   useEffect(() => () => {
     microphone.current?.cancel();
     stopSpeaking();
   }, [p, db.activeThread, u.id]);
-  useEffect(() => () => microphone.current?.dispose(), [p, u.id]);
   const voice = (text: string, force = false, language = l) => {
     if (db.mute && !force) return;
     const rate = db.speed === "Slow" ? 0.8 : db.speed === "Fast" ? 1.2 : 1;
     void speakReply(text, language, rate, () => say("Voice unavailable"));
   };
-  function listen(acceptDownload = false) {
+  function listen() {
     if (inFlight.current) return;
-    void microphone.current?.start(acceptDownload, turn => { void ask(turn.transcript, undefined, turn); });
+    microphone.current?.start(l, turn => { void ask(turn.transcript, undefined, turn); });
   }
   function listenForInterfaceLanguage() {
     let C =
@@ -2443,8 +2434,10 @@ function App() {
           </h2>
           <p>
             {t("What would you like to check?")}
-            <br />
-            {voiceHint[l] || voiceHint.en}
+            {chatLanguages.includes(l) && <>
+              <br />
+              {t("Ask about the demo in English, Hindi or Marathi.")}
+            </>}
           </p>
           {role === "merchant" && !linkedDemoSite && <small>AI chat uses your question and recent messages.</small>}
         </div>
@@ -2461,10 +2454,8 @@ function App() {
               {m.answer}
             </div>
             {m.voiceTurn && (
-              <button className="link" type="button" onClick={() => {
-                try { primeVoice(); } catch { /* System voices can still play. */ }
-                voice(m.answer, true, m.language);
-              }} aria-label={t("Listen") + " · " + langs[m.language]}>
+              <button className="link" type="button" onClick={() => voice(m.answer, true, m.language)}
+                aria-label={t("Listen") + " · " + langs[m.language]}>
                 <Volume2 size={15} /> {langs[m.language]} · {t("Listen")}
               </button>
             )}
@@ -2526,12 +2517,6 @@ function App() {
         {voiceStatus.phase !== "idle" && <div className="voiceStatus">
           <span role="status" aria-live="polite">{voiceStatus.message}</span>
           <div>
-            {voiceStatus.phase === "setup" && <button type="button" onClick={() => listen(true)}>Download &amp; start</button>}
-            {voiceStatus.phase === "uncertain" && <select aria-label="Language of this recording" defaultValue=""
-              onChange={e => microphone.current?.retryLanguage(e.target.value)}>
-              <option value="" disabled>Recording language</option>
-              {Object.keys(langs).filter(code => code !== "mix").map(code => <option key={code} value={code}>{langs[code]}</option>)}
-            </select>}
             <button type="button" onClick={() => microphone.current?.cancel()}>{t(voiceStatus.phase === "error" ? "Close" : "Cancel")}</button>
           </div>
         </div>}
@@ -2557,7 +2542,7 @@ function App() {
             placeholder={t("Ask about your demo data")}
           />
           <button
-            disabled={thinking || (!draft.trim() && ["loading", "permission", "processing"].includes(voiceStatus.phase))}
+            disabled={thinking}
             className={draft.trim() ? "sending" : "speaking"}
             aria-label={draft.trim() ? t("Send") : voiceStatus.phase === "listening" ? "Finish recording" : t("Ask Saathi")}
             aria-pressed={draft.trim() ? undefined : voiceStatus.phase === "listening"}

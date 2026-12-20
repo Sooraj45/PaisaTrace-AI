@@ -43,6 +43,7 @@ export default function CustomerAssistant() {
   if (!microphone.current) microphone.current = new MerchantMicrophone((phase,message) => voiceUpdate({phase,message}));
   useEffect(() => { alive.current=true; return () => {alive.current=false; microphone.current?.dispose(); stopSpeaking();}; },[]);
   useEffect(() => { end.current?.scrollIntoView({block:"end"}); },[session.turns.length,busy]);
+  useEffect(() => { if (voiceState.phase === "error") input.current?.focus(); }, [voiceState.phase]);
   const last = session.turns.at(-1);
   const language = last?.language || "en";
   async function ask(text:string, turn?: VoiceTurn, quick?: Action) {
@@ -85,7 +86,13 @@ export default function CustomerAssistant() {
       if (alive.current) { setNotice(localCopy((e as Error).message==="needReceipt"?"needReceipt":"error",lang)); setDraft(question); choose(quick || null); }
     } finally { lock.current=false; if(alive.current) setBusy(false); }
   }
-  const listen = (download=false) => { if(!busy) void microphone.current?.start(download,turn=>{void ask(turn.transcript,turn,selected || undefined);}); };
+  const listen = () => {
+    if (busy) return;
+    const preferred = navigator.languages.find(locale => languageOrder.includes(locale.split("-")[0]));
+    microphone.current?.start(last?.language || preferred || "en", turn => {
+      void ask(turn.transcript, turn, selected || undefined);
+    });
+  };
   return <main className="customerAssistant">
     <header><img src={import.meta.env.BASE_URL+"saathi-icon.png"} alt=""/><div><strong>Saathi</strong><small>{localCopy("supportLink",language)}</small></div>
       <button aria-label={speaking?"Mute replies":"Unmute replies"} onClick={()=>{audible.current=!speaking;setSpeaking(!speaking);stopSpeaking();}}>{speaking?<Volume2/>:<VolumeX/>}</button>
@@ -102,14 +109,12 @@ export default function CustomerAssistant() {
         <button disabled={busy} onClick={()=>{choose("complaint");input.current?.focus();}}>Report a problem</button></div>
       {selected && <small>Describe the problem for the shop. <button onClick={()=>choose(null)}>Cancel</button></small>}
       {voiceState.phase!=="idle" && <div role="status">{voiceState.message}
-        {voiceState.phase==="setup" && <button onClick={()=>listen(true)}>Download &amp; start</button>}
-        {voiceState.phase==="uncertain" && <select defaultValue="" aria-label="Recording language" onChange={e=>microphone.current?.retryLanguage(e.target.value)}><option value="" disabled>Language</option>{languageOrder.map(k=><option key={k} value={k}>{langs[k]}</option>)}</select>}
-        <button aria-label="Cancel recording" onClick={()=>microphone.current?.cancel()}><X size={16}/></button></div>}
+        <button aria-label={voiceState.phase==="error"?"Dismiss microphone message":"Cancel recording"} onClick={()=>microphone.current?.cancel()}><X size={16}/></button></div>}
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={e=>{e.preventDefault();if(draft.trim())void ask(draft,undefined,selected || undefined);else listen();}}>
         <input ref={input} maxLength={1000} aria-label="Your question" placeholder="Ask Saathi" value={draft} onChange={e=>setDraft(e.target.value)}/>
-        <button disabled={busy || (!draft.trim() && ["loading","permission","processing"].includes(voiceState.phase))} aria-label={draft.trim()?"Send":voiceState.phase==="listening"?"Finish recording":"Speak"}>{draft.trim()?<ArrowUp/>:voiceState.phase==="listening"?<Square/>:<Mic/>}</button>
-      </form><small>AI chat uses your question and recent messages. Microphone recordings stay on this device.</small>
+        <button disabled={busy} aria-label={draft.trim()?"Send":voiceState.phase==="listening"?"Finish recording":"Speak"}>{draft.trim()?<ArrowUp/>:voiceState.phase==="listening"?<Square/>:<Mic/>}</button>
+      </form><small>AI chat uses your question and recent messages. Your browser handles speech recognition.</small>
     </footer>
   </main>;
 }

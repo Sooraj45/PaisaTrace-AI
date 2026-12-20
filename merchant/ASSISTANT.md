@@ -15,7 +15,7 @@ In the [Merchant Netlify environment settings](https://app.netlify.com/projects/
 | `SAATHI_AI_DAILY_LIMIT` | Daily provider-call allowance across the site, default 500 per UTC day. Failed provider attempts also count. |
 | `SAATHI_COMMERCE_SYNC_TOKEN` | A separate high-entropy secret for the seller's server to create orders, record events and read customer requests. Generate one using a password manager. |
 
-`GET /api/assistant` reports whether the selected key is configured. A successful conversational reply verifies provider access and billing. The server sends the current question and up to six recent exchanges to the selected provider. The Merchant app omits previous ledger-answer text. Voice recordings are processed locally. New chats and customer sessions have separate histories. Rate limits, limited context and a server-side daily counter bound provider usage. Configure provider billing alerts as appropriate.
+`GET /api/assistant` reports whether the selected key is configured. A successful conversational reply verifies provider access and billing. The server sends the current question and up to six recent exchanges to the selected provider. The Merchant app omits previous ledger-answer text. When you use the microphone, your browser transcribes your speech and Saathi receives the resulting text. Speech availability and audio processing depend on your browser. New chats and customer sessions have separate histories. Rate limits, limited context and a server-side daily counter bound provider usage. Configure provider billing alerts as appropriate.
 
 ## Create an order and issue its private receipt
 
