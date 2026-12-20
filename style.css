@@ -2414,6 +2414,11 @@ main.summary h3 {
   gap: 12px;
   animation: rise 0.32s var(--ease);
 }
+.chatEnd {
+  height: 1px;
+  flex-shrink: 0;
+  scroll-margin-bottom: 100px;
+}
 .bubble {
   align-self: flex-end;
   border-radius: 20px 20px 5px 20px;

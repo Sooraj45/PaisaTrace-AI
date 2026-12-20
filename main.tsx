@@ -1555,7 +1555,6 @@ function App() {
         <button
           key={label}
           onClick={() => {
-            window.scrollTo(0, 0);
             label === "Weekly summary"
               ? go("summary")
               : ask(t(label), topicIntents[label]);
@@ -2321,6 +2320,14 @@ function App() {
   const historyItems = visibleMessages.filter(
     (m: any) => m.thread === currentThread,
   );
+  const chatEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (p !== "saathi" || (!historyItems.length && !thinking)) return;
+    const frame = requestAnimationFrame(() => {
+      chatEnd.current?.scrollIntoView({ block: "end", behavior: "auto" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [p, currentThread, historyItems.length, thinking]);
   function selectThread(key: string) {
     window.speechSynthesis?.cancel();
     setDraft("");
@@ -2402,18 +2409,10 @@ function App() {
           </p>
         </div>
       )}
-      {thinking && (
-        <div className="thinking">
-          <Avatar />
-          <i />
-          <i />
-          <i />
-        </div>
-      )}
-      {historyItems.map((m: any, i: number) => (
+      {historyItems.slice().reverse().map((m: any, i: number) => (
         <div
           className="exchange"
-          key={m.thread + "-" + (historyItems.length - i)}
+          key={m.thread + "-" + (i + 1)}
         >
           {m.s && <div className="bubble">{m.s}</div>}
           <section className="answer">
@@ -2439,6 +2438,15 @@ function App() {
           </section>
         </div>
       ))}
+      {thinking && (
+        <div className="thinking" role="status" aria-label={t("Thinking…")}>
+          <Avatar />
+          <i />
+          <i />
+          <i />
+        </div>
+      )}
+      <div ref={chatEnd} className="chatEnd" aria-hidden="true" />
 
       {historyItems.length ? (
         <details className="otherTopics">
@@ -2468,7 +2476,6 @@ function App() {
             e.preventDefault();
             if (thinking) return;
             if (draft.trim()) {
-              window.scrollTo(0, 0);
               ask(draft);
               setDraft("");
             } else listen();
