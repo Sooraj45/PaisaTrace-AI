@@ -19,11 +19,12 @@ function latestSnapshot(known: Snapshot, incoming: Snapshot): Snapshot {
 const merchantKey = "saathi-ticket-owner-v1";
 const cacheKey = "saathi-merchant-inbox-v1";
 const configured = (import.meta as any).env?.VITE_SAATHI_LIVE_ROLE;
-export const sharedRole: Role | null = configured === "merchant" || configured === "ops" ? configured :
+export const sharedRole: Role | null = document.documentElement.dataset.saathiApp === "merchant" ? "merchant" :
+  configured === "merchant" || configured === "ops" ? configured :
   document.querySelector('meta[name="saathi-operations-session"][content="live-operator"]') ? "ops" :
   location.hostname === "paisatrace-ai.vercel.app" ? "merchant" :
   location.hostname === "saathi-operations.vercel.app" ? "ops" : null;
-export const merchantURL = "https://paisatrace-ai.vercel.app/";
+export const merchantURL = sharedRole === "merchant" ? location.origin + "/" : "https://paisatrace-ai.vercel.app/";
 export const operationsURL = "https://saathi-operations.netlify.app/";
 export const isSharedTicket = (id: string) => id.startsWith("TKT-L-");
 

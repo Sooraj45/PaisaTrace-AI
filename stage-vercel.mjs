@@ -9,6 +9,8 @@ if (process.argv.length > 3 || !["merchant", "ops"].includes(target)) {
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const output = path.resolve(root, ".vercel-site");
+const opsMarketAssets = ["saathi-market.webp", "saathi-three.min.js"];
+const opsLoginFiles = ["saathi-login.html", ...opsMarketAssets].map(file => path.join(root, "dist", file));
 const publicFiles = ["preview.html", "Saathi-judge-Indian-English.mp4", "Saathi-judge-Indian-English.srt"];
 await Promise.all(["dist/index.html", ...publicFiles].map(file => access(path.join(root, file))));
 
@@ -24,12 +26,24 @@ if (previous) {
 }
 await mkdir(output);
 await Promise.all([
-  cp(path.join(root, "dist"), path.join(output, "dist"), { recursive: true }),
+  cp(path.join(root, "dist"), path.join(output, "dist"), {
+    recursive: true,
+    filter: source => target === "ops" || !opsLoginFiles.includes(source),
+  }),
   ...publicFiles.map(file => copyFile(path.join(root, file), path.join(output, file))),
   copyFile(path.join(root, "public", "saathi-icon.png"), path.join(output, "saathi-icon.png")),
 ]);
 
 if (target === "merchant") {
+  const hostedMerchant = process.env.NETLIFY === "true" || process.env.VERCEL === "1" ||
+    process.env.VITE_SAATHI_LIVE_ROLE === "merchant";
+  if (hostedMerchant) {
+    for (const entry of ["preview.html", "dist/index.html"]) {
+      const file = path.join(output, entry);
+      const html = await readFile(file, "utf8");
+      await writeFile(file, html.replace(/<html\b/i, '<html data-saathi-app="merchant"'));
+    }
+  }
   await copyFile(path.join(output, "preview.html"), path.join(output, "index.html"));
 } else {
   const staticApp = path.join(output, "dist/index.html");
@@ -41,7 +55,7 @@ if (target === "merchant") {
     ...new Set(styles.map(([, url]) => `<link rel="preload" as="style" href="${url}">`)),
   ].join("\n");
   const login = await readFile(path.join(root, "public", "saathi-login.html"), "utf8");
-  for (const asset of ["saathi-market.webp", "saathi-three.min.js"]) {
+  for (const asset of opsMarketAssets) {
     await copyFile(path.join(root, "public", asset), path.join(output, asset));
   }
   await writeFile(path.join(output, "saathi-login.html"), login.replace('<template id="dashboard-assets"></template>', `<template id="dashboard-assets">${preloads}</template>`));

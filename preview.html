@@ -6,13 +6,14 @@
   /><title>Saathi · Prototype</title>
   <link rel="icon" type="image/png" href="./saathi-icon.png">
   <script>
-    const opsURL =
-      location.hostname === "paisatrace-ai.vercel.app"
-        ? "https://saathi-operations.netlify.app/"
-        : "dist/index.html?preview#/ops";
+    const hostedMerchant = document.documentElement.dataset.saathiApp === "merchant" ||
+      location.hostname === "paisatrace-ai.vercel.app";
+    const opsURL = hostedMerchant
+      ? "https://saathi-operations.netlify.app/"
+      : "dist/index.html?preview#/ops";
     const previewParams = new URLSearchParams(location.search);
-    const merchantOpsHash = location.hostname === "paisatrace-ai.vercel.app" &&
-      /^#\/ops(?:\/|$)/.test(location.hash) && !previewParams.has("judge");
+    const merchantOpsHash = hostedMerchant &&
+      /^#\/ops(?:[/?]|$)/.test(location.hash) && !previewParams.has("judge");
     if (previewParams.has("ops") || merchantOpsHash) {
       const destination = new URL(opsURL, location.href);
       if (merchantOpsHash) destination.hash = location.hash;
