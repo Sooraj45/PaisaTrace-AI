@@ -7,6 +7,7 @@ import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { pilotFigures, seedPilot } from "./pilot";
+import { isPaymentFollowUp, type OpsQueueScope } from "./OpsQueue";
 import "./OpsOverview.css";
 
 type Ticket = {
@@ -25,7 +26,7 @@ type Ticket = {
 
 type Props = {
   db: { tickets: Ticket[]; pilot?: ReturnType<typeof seedPilot> };
-  openQueue: (scope?: "all" | "open" | "overdue" | "resolved-today") => void;
+  openQueue: (scope?: OpsQueueScope) => void;
   openTicket: (id: string) => void;
   openPilot: () => void;
 };
@@ -85,7 +86,7 @@ export default function OpsOverview({ db, openQueue, openTicket, openPilot }: Pr
   const avgHours = durations.length ? durations.reduce((n, t) => n + t.updatedAt - t.createdAt, 0) / durations.length / 3_600_000 : 0;
   const { mature, returned } = pilotFigures(db.pilot || seedPilot());
   const returns = mature.filter(returned).length;
-  const priority = [...active].sort((a, b) =>
+  const priority = active.filter(isPaymentFollowUp).sort((a, b) =>
     (a.slaDueAt || Infinity) - (b.slaDueAt || Infinity) || a.createdAt - b.createdAt
   ).slice(0, 4);
   const activity = getActivity(db.tickets, now, range);
@@ -147,8 +148,8 @@ export default function OpsOverview({ db, openQueue, openTicket, openPilot }: Pr
         </section>
       </div>
       <section className="ov-card ov-triage" aria-labelledby="ov-triage-title">
-        <div className="ov-card-heading"><div><h2 id="ov-triage-title">Priority queue</h2><p>Open tickets ordered by response deadline</p></div>
-          <button className="ov-link" onClick={() => openQueue("open")}>View queue <ArrowRight size={15}/></button>
+        <div className="ov-card-heading"><div><h2 id="ov-triage-title">Payment follow-ups</h2><p>Open payment, settlement, refund and chargeback cases by response deadline</p></div>
+          <button className="ov-link" onClick={() => openQueue("payment-follow-ups")}>View payment tickets <ArrowRight size={15}/></button>
         </div>
         {priority.length ? <div className="ov-table-clip"><table>
           <thead><tr><th>Merchant</th><th>Issue</th><th>Amount</th><th>Response deadline</th><th aria-label="Open ticket"/></tr></thead>
@@ -164,7 +165,7 @@ export default function OpsOverview({ db, openQueue, openTicket, openPilot }: Pr
               <td><button className="ov-open" aria-label={"View " + ticket.id} onClick={() => openTicket(ticket.id)}><ChevronRight size={16}/></button></td>
             </tr>;
           })}</tbody>
-        </table></div> : <p className="ov-empty">The queue is clear. There are no open tickets.</p>}
+        </table></div> : <p className="ov-empty">There are no open payment cases.</p>}
       </section>
     </div>
   );

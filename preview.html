@@ -8,12 +8,15 @@
   <script>
     const hostedMerchant = document.documentElement.dataset.saathiApp === "merchant" ||
       location.hostname === "paisatrace-ai.vercel.app";
+    const localPreview = location.origin === "http://127.0.0.1:4817";
     const opsURL = hostedMerchant
       ? "https://saathi-operations.netlify.app/"
-      : "dist/index.html?preview#/ops";
+      : localPreview ? "/operations#/ops" : "dist/index.html?preview#/ops";
     const previewParams = new URLSearchParams(location.search);
+    const iphone17Pro = previewParams.get("device") === "iphone17pro";
+    if (iphone17Pro) document.documentElement.dataset.device = "iphone17pro";
     function openRequestedOps() {
-      const merchantOpsHash = hostedMerchant &&
+      const merchantOpsHash = (hostedMerchant || localPreview) &&
         /^#\/ops(?:[/?]|$)/.test(location.hash) && !previewParams.has("judge");
       if (!previewParams.has("ops") && !merchantOpsHash) return;
       const destination = new URL(opsURL, location.href);
@@ -134,6 +137,21 @@
       height: 95px;
       box-shadow: none;
       transform: rotate(180deg);
+    }
+    :root[data-device="iphone17pro"] main {
+      width: 432px;
+      height: 904px;
+      border-radius: 66px;
+      background: linear-gradient(145deg, #486382, #192f4b 24%, #10243b 73%, #6b84a1);
+      box-shadow: 0 32px 65px -10px #12396146, inset 0 0 0 1px #8198af;
+    }
+    :root[data-device="iphone17pro"] section {
+      border-color: #080e17;
+      border-radius: 61px;
+    }
+    :root[data-device="iphone17pro"] main::before,
+    :root[data-device="iphone17pro"] main::after {
+      background: #294563;
     }
 
     :root[data-theme="dark"] body {
@@ -266,10 +284,10 @@
       }
     }
     @media (max-width: 570px) {
-      body {
+      :root:not([data-device="iphone17pro"]) body {
         display: block;
       }
-      main {
+      :root:not([data-device="iphone17pro"]) main {
         width: 100%;
         height: 100dvh;
         border-radius: 0;
@@ -278,18 +296,18 @@
         background: none;
         box-shadow: none;
       }
-      main:before,
-      main:after,
-      header,
-      footer,
+      :root:not([data-device="iphone17pro"]) main:before,
+      :root:not([data-device="iphone17pro"]) main:after,
+      :root:not([data-device="iphone17pro"]) header,
+      :root:not([data-device="iphone17pro"]) footer,
       aside {
         display: none;
       }
-      section {
+      :root:not([data-device="iphone17pro"]) section {
         border: 0;
         border-radius: 0;
       }
-      iframe {
+      :root:not([data-device="iphone17pro"]) iframe {
         height: 100%;
       }
     }
@@ -361,10 +379,16 @@
   </aside>
   <script>
     const phone = document.querySelector("iframe");
+    if (iphone17Pro) document.title = "Saathi · iPhone 17 Pro preview";
     document.getElementById("operations-link").href = opsURL;
     const phonePage = new URL("dist/index.html?preview", location.href);
-    phonePage.hash = location.hash || (previewParams.has("chat") ? "/saathi" : "/intro");
+    phonePage.hash = location.hash || (previewParams.has("chat") ? "/saathi" : iphone17Pro ? "/home" : "/intro");
     phone.src = phonePage.href;
+    window.addEventListener("hashchange", () => {
+      if (!location.hash || /^#\/ops(?:[/?]|$)/.test(location.hash)) return;
+      phonePage.hash = location.hash;
+      phone.src = phonePage.href;
+    });
     const controls = document.querySelector("aside details");
     const narrow = matchMedia("(max-width: 890px)");
     controls.open = !narrow.matches;
@@ -404,7 +428,7 @@
     function fit() {
       document.documentElement.style.setProperty(
         "--s",
-        Math.min((innerWidth - 16) / 420, (innerHeight - 26) / 880, 1.15),
+        Math.min((innerWidth - 16) / (iphone17Pro ? 432 : 420), (innerHeight - 26) / (iphone17Pro ? 904 : 880), 1.15),
       );
     }
     onresize = fit;

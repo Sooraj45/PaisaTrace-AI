@@ -126,11 +126,17 @@ async function run(base) {
     await ask("How much did I collect by card today?", (a) =>
       assert.match(a, /card/i),
     );
+    const cardYesterday = await page.evaluate(() => {
+      const yesterday = new Date(Date.now() + 19800000 - 86400000).toISOString().slice(0, 10);
+      return JSON.parse(localStorage.getItem("saathi-v1")).transactions
+        .filter(payment => payment.createdAt === yesterday && payment.method === "Card" && payment.status === "Success")
+        .reduce((total, payment) => total + payment.amount, 0);
+    });
     await ask("And yesterday?", (a) => {
       assert.match(a, /yesterday/i);
       assert.match(a, /card/i);
-      assert.match(a, /₹0|no (?:successful|matching) payments/i);
-      assert.doesNotMatch(a, /₹510/);
+      if (cardYesterday) assert.ok(a.replace(/,/g, "").includes("₹" + cardYesterday));
+      else assert.match(a, /₹0|no (?:successful|matching) payments/i);
     });
     await visit("profile");
     await page.locator("summary").filter({ hasText: "Consent" }).click();

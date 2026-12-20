@@ -67,7 +67,7 @@ async function run(merchantRoot, opsRoot) {
 
     const merchant = merchantPage.frameLocator('iframe[title="Saathi (Prototype)"]');
     await button(merchant, "Check deposit").click();
-    await merchant.getByRole("button", { name: /Difference ₹150/ }).click();
+    await merchant.getByRole("button", { name: /Recorded deductions ₹150/ }).click();
     const frame = merchantPage.frames().find(f => f.url().includes("#/settlements/S0"));
     assert.ok(frame, "Expected the phone mockup to open the sample settlement.");
     await button(merchant, "This is wrong").click();

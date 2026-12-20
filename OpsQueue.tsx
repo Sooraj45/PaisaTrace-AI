@@ -3,7 +3,7 @@ import { ArrowDownUp, Bookmark, Check, ChevronDown, ChevronLeft, ChevronRight, C
 import { isSharedTicket } from "./sharedTickets";
 import "./OpsQueue.css";
 
-export type OpsQueueScope = "all" | "live" | "open" | "overdue" | "resolved-today";
+export type OpsQueueScope = "all" | "live" | "open" | "overdue" | "resolved-today" | "payment-follow-ups";
 type TicketRow = {
   id: string; merchant: string; merchantId: string; city: string;
   reason: string; category: string; priority: string; status: string;
@@ -25,9 +25,9 @@ type QueueProps = {
   openTicket: (id: string) => void;
 };
 const scopeNames: Record<OpsQueueScope, string> = {
-  all: "All tickets", live: "Live tickets", open: "Open", overdue: "Overdue", "resolved-today": "Resolved today",
+  all: "All tickets", live: "Live tickets", open: "Open", overdue: "Overdue", "resolved-today": "Resolved today", "payment-follow-ups": "Payment follow-ups",
 };
-const scopeIcons = {all: Ticket, live: ArrowDownUp, open: Inbox, overdue: Clock3, "resolved-today": CircleCheck};
+const scopeIcons = {all: Ticket, live: ArrowDownUp, open: Inbox, overdue: Clock3, "resolved-today": CircleCheck, "payment-follow-ups": CircleAlert};
 const filterLabels = { status: "Status", priority: "Priority", category: "Category", city: "City", assignedTo: "Agent" };
 type Facet = keyof typeof filterLabels;
 const facetValue = (ticket: TicketRow, key: Facet) => ticket[key] || (key === "assignedTo" ? "Unassigned" : "");
@@ -41,11 +41,16 @@ const amountFormat = new Intl.NumberFormat("en-IN", {
 });
 const dayInIndia = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" });
 const isOpen = (ticket: TicketRow) => ticket.status === "Received" || ticket.status === "Checking";
+export function isPaymentFollowUp(ticket: { status: string; category?: string; reason?: string }) {
+  return (ticket.status === "Received" || ticket.status === "Checking") &&
+    (ticket.reason === "Missing payment" || ["Settlement", "Refund", "Chargeback"].includes(ticket.category || ""));
+}
 const canAssign = (ticket: TicketRow) => isOpen(ticket) && !ticket.handoff;
 const deadline = (ticket: TicketRow) => isOpen(ticket) && ticket.slaDueAt ? ticket.slaDueAt : Infinity;
 function inScope(ticket: TicketRow, scope: OpsQueueScope, now: number, day: string) {
   if (scope === "live") return isSharedTicket(ticket.id);
   if (scope === "open") return isOpen(ticket);
+  if (scope === "payment-follow-ups") return isPaymentFollowUp(ticket);
   if (scope === "overdue") return deadline(ticket) < now;
   if (scope === "resolved-today") {
     return (ticket.status === "Resolved" || ticket.status === "Closed") && !!ticket.updatedAt && dayInIndia.format(ticket.updatedAt) === day;

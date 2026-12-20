@@ -50,7 +50,7 @@ async function run(merchantRoot, opsRoot) {
     await Promise.all([merchantPage.goto(merchantRoot), ops.goto(opsRoot)]);
     const merchant = merchantPage.frameLocator('iframe[title="Saathi (Prototype)"]');
     await button(merchant, "Check deposit").click();
-    await merchant.getByRole("button", { name: /Difference ₹150/ }).click();
+    await merchant.getByRole("button", { name: /Recorded deductions ₹150/ }).click();
     await merchant.getByText(/^S0 · /).waitFor();
     const baseline = Number((await merchant.locator("section h1").innerText()).replace(/[^\d.]/g, ""));
     assert.ok(baseline > 0, "Expected a positive demo settlement");

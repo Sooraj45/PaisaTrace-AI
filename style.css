@@ -1966,6 +1966,39 @@ details[open]:not(.prefs details) > summary:after {
   color: var(--positive);
   margin-top: 14px;
 }
+.deposit-match { margin-top: 16px; padding: 12px; border: 1px solid #cfe0ee; border-radius: 12px; }
+.deposit-match > div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
+.deposit-match b { flex: none; }
+.deposit-filters { display: flex; flex-wrap: wrap; gap: 7px; margin: 14px 0; }
+.deposit-filters button {
+  min-height: 42px; padding: 7px 11px; border: 1px solid #cfe0ee; border-radius: 9px;
+  background: transparent; color: inherit; font: inherit; font-size: .82rem;
+}
+.deposit-filters button[aria-pressed="true"] { background: #0b4771; border-color: #0b4771; color: white; }
+.deposit-filters button:focus-visible { outline: 2px solid #168bd1; outline-offset: 2px; }
+.deposit-filters b { margin-inline-start: 3px; }
+.deposit-next-actions { margin: 16px 0; }
+.payment-period { display: flex; gap: 6px; margin-bottom: 12px; }
+.payment-period button, .payment-month button {
+  border: 1px solid #cfe0ee; border-radius: 8px; background: transparent;
+  color: inherit; font: inherit;
+}
+.payment-period button { min-height: 38px; padding: 4px 14px; }
+.payment-period button[aria-pressed="true"],
+.payment-month button[aria-pressed="true"] { background: #0b4771; border-color: #0b4771; color: white; }
+.payment-month {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px; margin-top: 12px;
+}
+.payment-weekday { font-size: .68rem; text-align: center; padding-bottom: 3px; }
+.payment-month button {
+  min-width: 0; min-height: 40px; display: grid; place-content: center;
+  gap: 2px; padding: 3px 0; line-height: 1;
+}
+.payment-month button b { font-size: .8rem; }
+.payment-month button small { font-size: .61rem; white-space: nowrap; }
+.payment-month button:disabled { opacity: .4; }
+.payment-month-note { margin: 9px 0 0; font-size: .74rem; }
 .mixPanel {
   text-align: center;
 }

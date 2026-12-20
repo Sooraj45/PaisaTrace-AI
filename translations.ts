@@ -315,6 +315,26 @@ Object.keys(langs).forEach((l, i) => {
   ];
   const labels = paymentLabels[i].split("|");
   paymentLabels[0].split("|").forEach((k, j) => (translation[k] = labels[j]));
+  const depositLabels: Record<string, string> = {
+    hi: "जमा जाँचें|जमा का विवरण|कटौतियों के बाद अपेक्षित|अस्पष्ट अंतर|हाल की जमा|दर्ज कटौतियाँ|जमा छाँटें|सभी जमा|जाँच बाकी|सहायता में|रिकॉर्ड से मेल|जमा की अगली कार्रवाइयाँ|भुगतान उपकरण|लंबित भुगतान|कोई लंबित भुगतान नहीं|भुगतान छाँटें|डेमो भुगतान लिंक बनाएँ",
+    mr: "जमा तपासा|जमेचा तपशील|कपातीनंतर अपेक्षित|न समजलेला फरक|अलीकडील जमा|नोंदवलेल्या कपाती|जमा गाळा|सर्व जमा|तपासणी बाकी|मदत सुरू|नोंदींशी जुळते|जमेसाठी पुढील कृती|पेमेंट उपकरणे|प्रलंबित पेमेंट|प्रलंबित पेमेंट नाहीत|पेमेंट गाळा|डेमो पेमेंट लिंक तयार करा",
+    mix: "Deposit check karein|Deposit ka hisaab|Katauti ke baad expected|Samajh na aaya farq|Sabse naya deposit|Record ki gayi katauti|Deposits filter karein|Sabhi deposits|Review baaki|Support mein|Records se match|Deposit ke agle steps|Payment equipment|Pending payments|Koi pending payment nahi|Payments filter karein|Demo payment link banayein",
+  };
+  const depositCopy = depositLabels[l]?.split("|");
+  if (depositCopy) {
+    "Review deposit|Deposit breakdown|Expected after deductions|Unexplained difference|Latest deposit|Recorded deductions|Filter deposits|All deposits|Needs review|In support|Matches records|Deposit follow-ups|Payment equipment|Pending payments|No pending payments|Filter payments|Create demo payment link"
+      .split("|").forEach((k, j) => (translation[k] = depositCopy[j]));
+  }
+  const ticketLabels: Record<string, string> = {
+    hi: "मेरे टिकट|दर्ज किए गए टिकट|सभी टिकट|टिकट छाँटें|कोई टिकट नहीं मिला|खुले",
+    mr: "माझी तिकिटे|नोंदवलेली तिकिटे|सर्व तिकिटे|तिकिटे गाळा|एकही तिकीट आढळले नाही|खुली",
+    mix: "Mere tickets|Raise kiye gaye tickets|Saare tickets|Tickets filter karein|Koi ticket nahi mila|Open",
+  };
+  const ticketCopy = ticketLabels[l]?.split("|");
+  if (ticketCopy) {
+    "My tickets|Tickets raised|All tickets|Filter tickets|No tickets match this view|Open tickets"
+      .split("|").forEach((key, index) => (translation[key] ||= ticketCopy[index]));
+  }
   resources[l] = { translation };
 });
 i18n.init({

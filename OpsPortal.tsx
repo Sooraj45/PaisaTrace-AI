@@ -36,7 +36,13 @@ const sections = [
 ];
 const open = (t: any) => t.status === "Received" || t.status === "Checking";
 const queueScope = (value: string|null): OpsQueueScope =>
-  value === "live" || value === "overdue" || value === "open" || value === "resolved-today" ? value : "all";
+  value === "live" || value === "overdue" || value === "open" || value === "resolved-today" || value === "payment-follow-ups" ? value : "all";
+function queueRoute(scope:OpsQueueScope,agent:string) {
+  const params=new URLSearchParams();
+  if(scope!=="all") params.set("scope",scope);
+  if(agent) params.set("agent",agent);
+  return "ops/queue"+(params.size ? "?"+params : "");
+}
 const agentSections = new Set(["dashboard", "my-tickets", "saathi", "clients"]);
 const demoIds = ["admin@demo", ...roster.map(({name}) => name.toLowerCase()+"@demo")];
 const fmtDate = (n: number) => new Date(n).toLocaleDateString("en-IN", {day:"numeric", month:"short", year:"numeric", timeZone:"Asia/Kolkata"});
@@ -237,9 +243,10 @@ export default function OpsPortal({db:workspace,path,go,auth,identity,onLogin,on
     return ()=>{document.removeEventListener("keydown",handleKey);desktop.removeEventListener("change",closeOnResize);};
   },[menu]);
   const location = useLocation(), back = useNavigate();
-  const queueQuery = new URLSearchParams(location.pathname === "/ops/queue" ? location.search : "");
-  const [scope,setScope] = useState<OpsQueueScope>(()=>queueScope(queueQuery.get("scope")));
-  const [agentFilter,setAgentFilter] = useState(()=>queueQuery.get("agent") || "");
+  const queueQuery = new URLSearchParams(location.pathname === "/ops/queue" ? location.search :
+    location.state?.from === "/ops/queue" ? location.state.fromSearch : "");
+  const scope = queueScope(queueQuery.get("scope"));
+  const agentFilter = queueQuery.get("agent") || "";
   const myTicketFilter = supportFilter(new URLSearchParams(location.search).get("view"));
   const openMyTickets = (filter:SupportFilter="Open")=>navigate("ops/my-tickets?view="+encodeURIComponent(filter));
   const [, , section="", ticketId=""] = path.split("/");
@@ -255,7 +262,10 @@ export default function OpsPortal({db:workspace,path,go,auth,identity,onLogin,on
     go(view);
     if (menu) requestAnimationFrame(() => pageTitle.current?.focus({preventScroll:true}));
   };
-  const openQueue = (next:OpsQueueScope="all",agent="")=>{setAgentFilter(agent);setScope(next);navigate("ops/queue");};
+  const openQueue = (next:OpsQueueScope="all",agent="")=>navigate(queueRoute(next,agent));
+  const setScope = (next:OpsQueueScope) => {
+    if(next!==scope) back("/"+queueRoute(next,agentFilter),{replace:true,state:location.state});
+  };
   const openTicket = (id:string)=>navigate("ops/"+id);
   function openAssistantSource(route:string) {
     const [screen,query] = route.split("?");

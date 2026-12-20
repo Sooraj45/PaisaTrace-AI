@@ -127,7 +127,7 @@ async function run(merchantSite, opsSite, automaticBackup) {
     merchantPage = merchant;
     const phone = merchant.frameLocator('iframe[title="Saathi (Prototype)"]');
     await button(phone, "Check deposit").click();
-    await phone.getByRole("button", {name:/Difference ₹150/}).click();
+    await phone.getByRole("button", {name:/Recorded deductions ₹150/}).click();
     const frame = merchant.frames().find(f => f.url().includes("#/settlements/S0"));
     assert.ok(frame);
     await button(phone, "This is wrong").click();

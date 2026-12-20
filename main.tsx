@@ -1,5 +1,6 @@
 import { pilotEvent, seedPilot, pilotDay } from "./pilot";
 import OpsPortal from "./OpsPortal";
+import { checkSettlement } from "./settlementCheck";
 import operationsTeam from "./ops-team.json" with { type: "json" };
 import {
   sharedRole,
@@ -51,7 +52,6 @@ import {
   BanknoteArrowDown,
   Landmark,
   Link as LinkIcon,
-  Gift,
   NotebookTabs,
   Files,
   LifeBuoy,
@@ -100,7 +100,7 @@ import {
   Flame,
   Tv,
 } from "lucide-react";
-import { seed, date, id } from "./data";
+import { addDecember20PendingPayments, addDecemberDemoPayments, decemberDemoEnd, seed, date, id } from "./data";
 import { tr, langs } from "./translations";
 import { classifyIntent, type Intent } from "./semantic";
 import { answerLive } from "./liveFacts";
@@ -137,7 +137,7 @@ const openPhonePreview = !dedicatedOperations && !judgeMode && window === window
   location.pathname.endsWith("/dist/index.html") && new URLSearchParams(location.search).has("workspace");
 if (openPhonePreview) {
   const preview = new URL("../", location.href);
-  if (location.hash && location.hash !== "#/home") preview.hash = location.hash;
+  if (location.hash) preview.hash = location.hash;
   if (!location.hash && new URLSearchParams(location.search).has("chat")) preview.searchParams.set("chat", "");
   location.replace(preview.href);
 }
@@ -207,6 +207,11 @@ function read() {
         if (!existing.has(member.name)) saved.agents.push({...member,id:"ops-"+member.name.toLowerCase()});
       }
       saved.teamRosterVersion = fresh.teamRosterVersion;
+    }
+    const addedDecember = addDecemberDemoPayments(saved.transactions, saved.settlements);
+    const addedPending = addDecember20PendingPayments(saved.transactions);
+    if (addedDecember || addedPending) {
+      store.setItem(key, JSON.stringify(saved));
     }
     return { ...fresh, ...saved };
   } catch {
@@ -368,9 +373,7 @@ const newestPaymentFirst = (a: Receipt, b: Receipt) =>
 const names: any = {
   paymentmix: "Payment mix",
   more: "More",
-  devices: "Soundbox",
-  reseller: "Reseller",
-  cashback: "Merchant Cashback",
+  devices: "Payment equipment",
   home: "Home",
   saathi: "Saathi",
   khata: "Khata",
@@ -417,6 +420,7 @@ function App() {
     path = locationInfo.pathname,
     [, route, rid] = path.split("/"),
     p = route || "intro",
+    currentRoute = path + locationInfo.search,
     l = p === "ops" ? "en" : localDB.language,
     t = (k: string) => tr(l, k),
     go = (s: string) => {
@@ -429,15 +433,13 @@ function App() {
         );
         return;
       }
-      if (!judgeMode && sharedRole === "ops" && p === "ops" && s === "home") {
-        window.location.assign(merchantURL);
-        return;
-      }
-      if (operationsSession && s === "home") {
+      if (!judgeMode && (operationsSession || sharedRole === "ops") && p === "ops" && s === "home") {
         window.location.assign(location.hostname === "127.0.0.1" ? "/app#/home" : merchantURL);
         return;
       }
-      if (path !== "/" + s) nav("/" + s, { state: { from: path } });
+      if (currentRoute !== "/" + s) {
+        nav("/" + s, { state: { from: path, fromSearch: locationInfo.search } });
+      }
     };
   const [theme, setTheme] = useState(() =>
     localStorage.getItem("saathi-appearance") === "dark" ? "dark" : "light",
@@ -554,11 +556,11 @@ function App() {
   useEffect(() => {
     if (!judgeMode && sharedRole === "merchant" && p === "ops")
       window.location.replace(
-        operationsURL + (path === "/ops" ? "" : "#" + path),
+        operationsURL + (currentRoute === "/ops" ? "" : "#" + currentRoute),
       );
     else if (!judgeMode && serverOperations && !operationsSession && p === "ops")
-      window.location.replace("/operations#" + path);
-  }, [path, p]);
+      window.location.replace("/operations#" + currentRoute);
+  }, [currentRoute, p]);
   const nextLocalBackup = localDB.tickets.reduce(
     (next: number, ticket: any) => Math.min(next, localBackupDeadline(ticket)),
     Infinity,
@@ -969,13 +971,13 @@ function App() {
       ? modal(
           <>
             <h2>
-              {money(x.amount)} {badge(x.status)}
+              {money(x.amount)} {badge(x.createdAt > todayDate ? "Sample" : x.status)}
             </h2>
             <p>{db.customers.find((c: any) => c.id === x.customerId)?.name}</p>
             <small>
               {x.id} · {t(x.method)} · {x.createdAt}
             </small>
-            {x.status === "Success" &&
+            {x.status === "Success" && x.createdAt <= todayDate &&
               row(
                 t("Settlements"),
                 x.settlementId,
@@ -983,12 +985,11 @@ function App() {
                 () => go("settlements/" + x.settlementId),
                 Landmark,
               )}
-            {btn(
+            {x.createdAt <= todayDate && btn(
               "Help & Support",
-              () =>
-                ticket(
-                  db.settlements.find((v: any) => v.id === x.settlementId),
-                ),
+              () => x.status === "Pending"
+                ? ticket(null, x.id)
+                : ticket(db.settlements.find((v: any) => v.id === x.settlementId)),
               "link",
             )}
           </>,
@@ -1083,7 +1084,7 @@ function App() {
     },
     "Continue",
   );
-  function ticket(s: any = null) {
+  function ticket(s: any = null, paymentReference?: string) {
     const shop = String(u.store || "Demo merchant").trim() || "Demo merchant";
     const city = String(u.city || "").trim();
     const active =
@@ -1117,13 +1118,13 @@ function App() {
               </small>
             </div>
           )}
-          {field("Reason", "", [
+          {field("Reason", paymentReference ? "Missing payment" : "", [
             "Amount short",
             "Deduction unclear",
             "Missing payment",
             "Other",
           ] as any)}
-          {field("Note", "", "text", { required: false, maxLength: 1200 })}
+          {field("Note", paymentReference ? paymentReference : "", "text", { required: false, maxLength: 1200 })}
           {role === "merchant" && (
             <details className="ticket-demo-timing">
               <summary>{t("Demo timing")}</summary>
@@ -1847,10 +1848,13 @@ function App() {
       ? [t("Khata") + " · " + due.length + " " + t("Due")]
       : []),
   ].join("\n");
-  function listing(data: any[], render: any, by = "status") {
+  function listing(data: any[], render: any, by: string | false = "status", options: {
+    searchText?: (item: any) => string;
+    emptyMessage?: string;
+  } = {}) {
     let a = data.filter(
       (x) =>
-        JSON.stringify(x).toLowerCase().includes(q.toLowerCase()) &&
+        (options.searchText ? options.searchText(x) : JSON.stringify(x)).toLowerCase().includes(q.trim().toLowerCase()) &&
         Object.keys(filters).every((k) => !filters[k] || x[k] === filters[k]),
     );
     if (rev) a.reverse();
@@ -1867,7 +1871,7 @@ function App() {
               onChange={(e) => query(e.target.value)}
             />
           </label>
-          {data[0]?.[by] && filterBy(data, by)}
+          {by && data[0]?.[by] && filterBy(data, by)}
           <button
             type="button"
             onClick={() => reverse(!rev)}
@@ -1890,6 +1894,8 @@ function App() {
           </div>
         ) : a.length ? (
           a.map(render)
+        ) : options.emptyMessage ? (
+          <p className="noReceipts" role="status">{t(options.emptyMessage)}</p>
         ) : (
           empty()
         )}
@@ -1960,7 +1966,7 @@ function App() {
     modal(
       form(
         <>
-          <h2>Request Money</h2>
+          <h2>{t("Create demo payment link")}</h2>
           {field("Amount", "", "number", { max: 100000 })}
           {field("Note", "", "text", { required: false })}
           {(db.links || []).map((x: any) => (
@@ -1994,28 +2000,8 @@ function App() {
             </>,
           );
         },
-        "Create demo link",
+        "Create demo payment link",
       ),
-    );
-  }
-  function order(k: string) {
-    modal(
-      <>
-        <h2>{k}</h2>
-        <p>
-          {u.store} · {u.city}
-        </p>
-        {db.orders?.includes(k)
-          ? badge("Request sent")
-          : btn("Request demo", () =>
-              confirm(k, () =>
-                write("Order", (d) => {
-                  d.orders ||= [];
-                  d.orders.push(k);
-                }),
-              ),
-            )}
-      </>,
     );
   }
   function SaveBanner() {
@@ -2038,7 +2024,27 @@ function App() {
   );
   const attention = db.alerts[0];
   const savingGoal = db.savings.find((g: any) => g.saved < g.target);
-  const bankGap = db.settlements[0].expected - db.settlements[0].net;
+  const deposits = db.settlements.filter((settlement: any) => settlement.date <= todayDate).map((settlement: any) => ({
+    settlement, check: checkSettlement(settlement, mine),
+  })) as {settlement: any; check: ReturnType<typeof checkSettlement>}[];
+  const needsDepositReview = deposits.filter(({check}) => check.review);
+  const depositsInSupport = deposits.filter(({check}) => check.ticket);
+  const recentDepositReview = needsDepositReview[0];
+  const listView = new URLSearchParams(locationInfo.search).get("view");
+  const ticketViews = [
+    {id:"all", label:"All tickets", tickets:[...mine]},
+    {id:"open", label:"Open tickets", tickets:mine.filter((item:any) => ["Received","Checking"].includes(item.status))},
+    {id:"resolved", label:"Resolved", tickets:mine.filter((item:any) => item.status === "Resolved")},
+    {id:"closed", label:"Closed", tickets:mine.filter((item:any) => item.status === "Closed")},
+    {id:"withdrawn", label:"Withdrawn", tickets:mine.filter((item:any) => item.status === "Withdrawn")},
+  ];
+  const ticketView = ticketViews.find(view => view.id === listView) || ticketViews[0];
+  const pendingPayments = db.transactions
+    .filter((payment: any) => payment.merchantId === u.id && payment.status === "Pending")
+    .sort(newestPaymentFirst);
+  const showPendingPayments = !personal && listView === "pending";
+  const displayedDeposits = listView === "review" ? needsDepositReview
+    : listView === "support" ? depositsInSupport : deposits;
   function preferences() {
     modal(
       form(
@@ -2189,7 +2195,7 @@ function App() {
       <div className="primaryActions">
         {shortcut("Show QR", ScanQrCode, qr)}
         {shortcut("Check deposit", Landmark, () => go("settlements"))}
-        {shortcut("Send link", LinkIcon, request)}
+        {shortcut("Pending payments", Clock3, () => go("transactions?view=pending"))}
         {u.sales
           ? shortcut("Payment mix", ChartPie, () => go("paymentmix"))
           : shortcut("View report", ChartNoAxesCombined, () => go("summary"))}
@@ -2243,18 +2249,15 @@ function App() {
               Ticket,
             )}
           </section>
-        ) : u.sales &&
-          bankGap > 0 &&
-          !currentTicket &&
-          !db.settlements[0].reviewed ? (
+        ) : u.sales && recentDepositReview ? (
           <div className="saathiband difference">
             <div>
-              <button onClick={() => go("settlements/S0")}>
+              <button onClick={() => go("settlements/" + recentDepositReview.settlement.id)}>
                 <i>
                   <Landmark size={18} />
                 </i>
                 <strong>
-                  {money(bankGap)} {t("Settlement kam aaya")}
+                  {t("Review deposit")}
                 </strong>
                 <span>
                   {t("See why")} <ChevronRight size={15} />
@@ -2267,13 +2270,10 @@ function App() {
       <div className="secondaryActions">
         {shortcut("Bills", ReceiptText, () => go("bills"))}
         {shortcut("Savings", PiggyBank, () => go("savings"))}
-        {u.offers
-          ? shortcut("Credit", HandCoins, () => go("credit"))
-          : shortcut("Tickets", Ticket, () => go("tickets"))}
+        {shortcut("Tickets", Ticket, () => go("tickets"))}
         {shortcut("More", LayoutGrid, () => go("more"))}
       </div>
-      {(bills.length > 0 || savingGoal) && (
-        <section className="overview">
+      <section className="overview">
           {row(
             t("Weekly summary"),
             weekLabel,
@@ -2297,8 +2297,7 @@ function App() {
               () => fund(savingGoal),
               PiggyBank,
             )}
-        </section>
-      )}
+      </section>
     </div>
   );
 
@@ -2506,6 +2505,7 @@ function App() {
     customer = db.customers.find((x: any) => x.id === rid),
     offer = db.credit[0];
   function breakdown(x: any) {
+    const check = checkSettlement(x, mine);
     let linked = mine.find(
       (v: any) =>
         v.settlementId === x.id &&
@@ -2537,16 +2537,18 @@ function App() {
               {money(x[k])}
             </div>
           ))}
-          <h3>
-            {t("Received")} · {money(x.net)}
-          </h3>
+          <div className="deposit-match" aria-label={t("Deposit breakdown")}>
+            <div><span>{t("Expected after deductions")}</span><b>{money(check.expected)}</b></div>
+            <div><span>{t("Received")}</span><b>{money(x.net)}</b></div>
+            {!check.pending && <div><span>{t("Unexplained difference")}</span><b>{money(check.difference)}</b></div>}
+          </div>
         </section>
         {linked
           ? btn(t("Tickets") + " · " + linked.id, () =>
               go("tickets/" + linked.id),
             )
-          : btn("This is wrong", () => ticket(x))}
-        {!linked &&
+          : btn(check.pending ? "Get help" : "This is wrong", () => ticket(x))}
+        {!linked && !check.pending && !check.difference &&
           btn(
             "Looks right",
             () => {
@@ -2556,7 +2558,8 @@ function App() {
                   (d.settlements.find((v: any) => v.id === x.id).reviewed =
                     true),
               );
-              go("settlements");
+              if (locationInfo.state?.from === "/settlements") nav(-1);
+              else nav("/settlements", { replace: true });
             },
             "link",
           )}
@@ -3240,9 +3243,10 @@ function App() {
     [fullDay, showFullDay] = useState(false),
     [paymentDate, selectPaymentDate] = useState<string | null>(null);
   const selectedDate = u.sales && paymentDate ? paymentDate : todayDate;
+  const lastPaymentDate = todayDate.startsWith("2026-12-") ? decemberDemoEnd : todayDate;
   const merchantPayments =
     p === "transactions"
-      ? successfulPayments.filter((x: any) => x.merchantId === u.id)
+      ? db.transactions.filter((x: any) => x.merchantId === u.id && x.status === "Success" && x.createdAt <= lastPaymentDate).sort(newestPaymentFirst)
       : [];
   const dailyPayments = merchantPayments.filter(
     (x: Receipt) => x.createdAt === selectedDate,
@@ -3341,11 +3345,7 @@ function App() {
     ["khata", "Khata", NotebookTabs],
     ["bills", "Bills", ReceiptText],
     ["savings", "Savings", PiggyBank],
-    ["records", "Demo records", Files],
-    ["devices", "Soundbox", MonitorSpeaker],
-    ["reseller", "Reseller", Store],
-    ["cashback", "Merchant Cashback", Gift],
-    ...(u.offers ? [["credit", "Credit", HandCoins]] : []),
+    ...(!personal ? [["devices", "Payment equipment", MonitorSpeaker]] : []),
   ] as const;
   const pages: any = {
     paymentmix:
@@ -3390,11 +3390,11 @@ function App() {
             <p>
               {t(
                 service
-                  ? "Send the customer a payment link after the job."
+                  ? "Preview a demo payment link under Payments."
                   : "Show your QR at checkout. Check the deposit after the sale.",
               )}
             </p>
-            {btn(service ? "Send link" : "Show QR", service ? request : qr)}
+            {btn(service ? "Payments" : "Show QR", service ? () => go("transactions") : qr)}
           </section>
         </>
       ),
@@ -3402,29 +3402,10 @@ function App() {
     devices: (
       <section>
         <MonitorSpeaker />
-        <h2>{t("Soundbox")}</h2>
+        <h2>{t("Payment equipment")}</h2>
         <p>{u.store}</p>
-        {db.orders?.includes("Soundbox")
-          ? badge("Request sent")
-          : btn("Request demo", () => order("Soundbox"))}
-      </section>
-    ),
-    reseller: (
-      <section>
-        <Store />
-        <h2>{t("Reseller")}</h2>
-        <p>{u.city}</p>
-        {db.orders?.includes("Reseller")
-          ? badge("Request sent")
-          : btn("Request demo", () => order("Reseller"))}
-      </section>
-    ),
-    cashback: (
-      <section>
-        <Gift />
-        <h2>{money(0)}</h2>
-        <p>No rewards yet</p>
-        {btn("Payments", () => go("transactions"))}
+        {btn("Show QR", qr)}
+        {btn("Help & Support", () => go("tickets"), "link")}
       </section>
     ),
     intro: (
@@ -3503,10 +3484,11 @@ function App() {
       <div className="paymentOverview">
         {tabs}
         {bankButton}
-        {p === "transactions" && (
+        {p === "transactions" && !showPendingPayments && (
           <PaymentWeek
             payments={merchantPayments}
             today={todayDate}
+            lastDate={lastPaymentDate}
             selected={selectedDate}
             onSelect={changeDay}
             analytics={u.sales}
@@ -3516,6 +3498,17 @@ function App() {
           />
         )}
         <section className="activityList paymentDetails">
+          {!personal && btn("Create demo payment link", request, "link")}
+          {!personal && <div className="deposit-filters" role="group" aria-label={t("Filter payments")}>
+            <button type="button" aria-pressed={!showPendingPayments} onClick={() => go("transactions")}>{t("Payments")}</button>
+            <button type="button" aria-pressed={showPendingPayments} onClick={() => go("transactions?view=pending")}>
+              {t("Pending payments")} <b>{pendingPayments.length}</b>
+            </button>
+          </div>}
+          {showPendingPayments ? <>
+            <h3>{t("Pending payments")}</h3>
+            {pendingPayments.length ? listing(pendingPayments, tx) : <p>{t("No pending payments")}</p>}
+          </> : <>
           <div className="receiptHeading">
             <h3>{t(expanded ? "All transactions" : "Payments")}</h3>
             <button
@@ -3534,7 +3527,7 @@ function App() {
             </button>
           </div>
           {expanded ? (
-            listing(db.transactions, tx)
+            listing(db.transactions.filter((payment: any) => payment.createdAt <= todayDate), tx)
           ) : (
             <>
               {!dailyPayments.length && (
@@ -3572,16 +3565,8 @@ function App() {
                 )}
             </>
           )}
+          </>}
         </section>
-        {u.offers && (
-          <button className="feature reporting" onClick={() => go("credit")}>
-            <strong>{t("Stock up for your shop")}</strong>
-            <Store size={63} />
-            <span>
-              {t("Credit")} <ChevronRight size={15} />
-            </span>
-          </button>
-        )}
       </div>
     ),
     settlements: rid ? (
@@ -3595,36 +3580,48 @@ function App() {
         {tabs}
         {bankButton}
         <h3>{t("Settlements")}</h3>
+        {db.settlements.length > 0 && <>
+        <h4>{t("Latest deposit")}</h4>
         <div className="summary">
           <span>
             {t("Gross sales")}
             <b>{money(db.settlements[0].gross)}</b>
           </span>
           <span>
-            {t("Difference")}
-            <b>{money(db.settlements[0].gross - db.settlements[0].net)}</b>
+            {t("Recorded deductions")}
+            <b>{money(deposits[0].check.deductions)}</b>
           </span>
           <span>
             {t("Received")}
             <b>{money(db.settlements[0].net)}</b>
           </span>
+        </div></>}
+        <div className="deposit-filters" role="group" aria-label={t("Filter deposits")}>
+          {[
+            ["", "All deposits", deposits.length],
+            ["review", "Needs review", needsDepositReview.length],
+            ["support", "In support", depositsInSupport.length],
+          ].map(([filter, label, count]) => (
+            <button key={filter} type="button" aria-pressed={(listView || "") === filter}
+              onClick={() => go("settlements" + (filter ? "?view=" + filter : ""))}>
+              {t(String(label))} <b>{count}</b>
+            </button>
+          ))}
         </div>
-        {listing(db.settlements, (x) =>
-          row(
+        {listing(displayedDeposits.map(({settlement}) => settlement), (x) => {
+          const check = checkSettlement(x, mine);
+          const status = check.ticket ? "In support" : check.pending ? "Pending" : check.review ? "Needs review" : x.reviewed ? "Reviewed" : "Matches records";
+          return row(
             x.date,
-            t("Expected") +
-              " " +
-              money(x.expected) +
-              " · " +
-              t("Difference") +
-              " " +
-              money(x.expected - x.net),
+            t(status) + " · " + (check.deductions
+              ? t("Recorded deductions") + " " + money(check.deductions)
+              : t("Expected after deductions") + " " + money(check.expected)),
             money(x.net),
             () => go("settlements/" + x.id),
             Wallet,
             x.id,
-          ),
-        )}
+          );
+        })}
       </section>
     ),
     tickets: rid ? (
@@ -3636,9 +3633,19 @@ function App() {
       )
     ) : (
       <>
+        <section className="ticket-history-summary">
+          <h2>{t("My tickets")}</h2>
+          <p><strong>{mine.length}</strong> {t("Tickets raised")}</p>
+        </section>
         {btn("Raise ticket", () => ticket())}
+        <div className="deposit-filters" role="group" aria-label={t("Filter tickets")}>
+          {ticketViews.map(view => <button key={view.id} type="button" aria-pressed={view.id === ticketView.id}
+            onClick={() => go(view.id === "all" ? "tickets" : "tickets?view=" + view.id)}>
+            {t(view.label)} <b>{view.tickets.length}</b>
+          </button>)}
+        </div>
         <section>
-          {listing(mine, (x) =>
+          {listing(ticketView.tickets.sort((a:any,b:any)=>(b.createdAt || 0) - (a.createdAt || 0)), (x) =>
             row(
               x.id,
               t(x.reason),
@@ -3647,7 +3654,10 @@ function App() {
               Ticket,
               x.id,
             ),
-          )}
+          false, {
+            emptyMessage: "No tickets match this view",
+            searchText: (item:any) => [item.id,t(item.reason),t(item.status),item.settlementId].filter(Boolean).join(" "),
+          })}
         </section>
       </>
     ),
@@ -3721,64 +3731,20 @@ function App() {
     ),
     credit: u.offers ? (
       <section className="creditOffer">
-        <div className="offerHead">
-          <HandCoins size={36} />
-          <p>Pre-approved · {offer.tenureMonths} months</p>
-          <h1>
-            <Amount n={offer.amount} />
-          </h1>
-        </div>
-        <p>
-          Subject to checks by partner lender. Saathi is a demo interface. A
-          licensed partner would check eligibility, issue the agreement and
-          disburse funds. No lender is connected.
-        </p>
-        {offer.status === "Offered" ? (
-          btn("See details", () =>
-            modal(
-              <>
-                <h2>{money(offer.amount)}</h2>
-                <p>
-                  {offer.rateNote} · {offer.tenureMonths} months
-                </p>
-                <p>
-                  Total repayment {money(offer.amount * 1.12)}. The lender makes
-                  the decision. Demo only.
-                </p>
-                {btn("Accept", () => {
-                  write(
-                    "Credit request",
-                    (d) => (d.credit[0].status = "Sent to partner lender"),
-                  );
-                  modal(null);
-                })}
-              </>,
-            ),
-          )
-        ) : (
-          <b>{offer.status} · Lender decides</b>
-        )}
+        <HandCoins size={32} aria-hidden="true" />
+        <h2>{t("Credit example")}</h2>
+        <p>{t("This example does not confirm eligibility or submit an application.")}</p>
+        <b>{money(offer.amount)} · {offer.tenureMonths} {t("months")}</b>
+        {btn("Weekly summary", () => go("summary"), "link")}
       </section>
     ) : (
       btn("Consent", () => go("profile"))
     ),
     summary: (
       <section>
-        {!personal && (
-          <button
-            className="feature reporting"
-            onClick={() => go("transactions")}
-          >
-            <strong>{t("Weekly summary")}</strong>
-            <ChartColumn size={62} />
-            <span>
-              {t("Payments")} <ChevronRight size={15} />
-            </span>
-          </button>
-        )}
         <Orb />
         <h2>
-          {t("Sunday")} · {t("Weekly summary")}
+          {t("Weekly summary")}
         </h2>
         <small>{weekLabel}</small>
         <div className="weeklyRows">
@@ -3792,6 +3758,14 @@ function App() {
             );
           })}
         </div>
+        {!personal && u.sales && (
+          <div className="deposit-next-actions" aria-label={t("Deposit follow-ups")}>
+            <h3>{t("Deposit follow-ups")}</h3>
+            {row(t("Needs review"), null, needsDepositReview.length, () => go("settlements?view=review"), Landmark)}
+            {row(t("In support"), null, depositsInSupport.length, () => go("settlements?view=support"), Ticket)}
+            {pendingPayments.length > 0 && row(t("Pending payments"), null, pendingPayments.length, () => go("transactions?view=pending"), Clock3)}
+          </div>
+        )}
         {db.weekReviews?.[reviewKey]
           ? badge("Reviewed")
           : btn(
@@ -3856,6 +3830,7 @@ function App() {
           {btn("Edit", () => modal(details), "link")}
         </section>
         <section className="prefs">
+          {row(t("My tickets"), t("Tickets raised"), mine.length, () => go("tickets"), Ticket)}
           {row(
             t("AI settings"),
             db.mute ? t("Off") : t("Voice"),
@@ -3942,8 +3917,6 @@ function App() {
             },
             "link",
           )}
-          {btn("Demo records", () => go("records"), "link")}
-          {btn("Operations", () => go("ops"), "link")}
         </section>
       </>
     ),
@@ -4079,6 +4052,7 @@ function App() {
     !!rid ||
     !["home", "saathi", personal ? "bills" : "khata", "profile"].includes(p);
   if (dedicatedOperations && !judgeMode && p !== "ops") return <Navigate to="/ops" replace />;
+  if (!Object.hasOwn(pages, p)) return <Navigate to="/home" replace />;
   return (
     <main
       className={p === "ops" ? "ops-app" : p + (basic ? " inner" : " rootTab")}
@@ -4137,15 +4111,9 @@ function App() {
                     nav(-1);
                     return;
                   }
-                  go(
-                    rid
-                      ? p
-                      : p === "language"
-                        ? "splash"
-                        : p === "onboarding"
-                          ? "language"
-                          : "home",
-                  );
+                  const parent = rid ? p : p === "language" ? "splash" : p === "onboarding" ? "language" : "home";
+                  modal(null);
+                  nav("/" + parent, { replace: true });
                 }}
               >
                 <ArrowLeft />
@@ -4179,12 +4147,6 @@ function App() {
                   </button>
                 </>
               )}
-              {basic && !["language", "onboarding", "ops"].includes(p) && (
-                <button aria-label={t("Home")} onClick={() => go("home")}>
-                  <House size={21} />
-                </button>
-              )}
-              {p === "ops" && btn("Home", () => go("home"), "link")}
             </>
           )}
         </header>

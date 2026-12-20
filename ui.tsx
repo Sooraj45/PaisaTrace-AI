@@ -345,6 +345,7 @@ type Translate = (key: string) => string;
 type PaymentWeekProps = {
   payments: { createdAt: string; amount: number }[];
   today: string;
+  lastDate?: string;
   selected: string;
   onSelect: (day: string) => void;
   analytics: boolean;
@@ -363,6 +364,7 @@ const shiftDay = (day: string, delta: number) =>
 export function PaymentWeek({
   payments,
   today,
+  lastDate = today,
   selected,
   onSelect,
   analytics,
@@ -370,12 +372,19 @@ export function PaymentWeek({
   locale,
   t,
 }: PaymentWeekProps) {
+  const [monthly, setMonthly] = useState(false);
+  const monthView = analytics && monthly;
+  const monthStart = selected.slice(0, 7) + "-01";
+  const firstDay = new Date(dayTime(monthStart));
+  const nextMonth = new Date(Date.UTC(firstDay.getUTCFullYear(), firstDay.getUTCMonth()+1, 1)).toISOString().slice(0, 10);
+  const monthEnd = shiftDay(nextMonth, -1);
+  const monthOffset = (firstDay.getUTCDay()+6)%7;
   const weeksBack = Math.floor(
     (dayTime(today) - dayTime(selected)) / (7 * dayMs),
   );
   const weekEnd = shiftDay(today, -7 * weeksBack);
-  const rows = Array.from({ length: 7 }, (_, i) => ({
-    date: shiftDay(weekEnd, i - 6),
+  const rows = Array.from({ length: monthView ? Math.round((dayTime(nextMonth)-dayTime(monthStart))/dayMs) : 7 }, (_, i) => ({
+    date: monthView ? shiftDay(monthStart, i) : shiftDay(weekEnd, i - 6),
     count: 0,
     amount: 0,
   }));
@@ -388,6 +397,10 @@ export function PaymentWeek({
     }
   }
   const current = daysByDate.get(selected)!;
+  const monthlyTotal = rows.reduce((total, day) => ({
+    date: monthStart, count: total.count + day.count, amount: total.amount + day.amount,
+  }), {date:monthStart,count:0,amount:0});
+  const summary = monthView ? monthlyTotal : current;
   const peak = Math.max(1, ...rows.map((row) => row.amount));
   const language = (locale === "mix" ? "en" : locale) + "-IN";
   const fmt = (options: Intl.DateTimeFormatOptions) =>
@@ -404,8 +417,9 @@ export function PaymentWeek({
     month: "short",
     year: selected.slice(0, 4) !== today.slice(0, 4) ? "numeric" : undefined,
   });
+  const sampleDay = selected > today;
   const dayLabel =
-    selected === today
+    sampleDay ? t("Sample") : selected === today
       ? t("Today")
       : selected === shiftDay(today, -1)
         ? t("Yesterday")
@@ -420,36 +434,40 @@ export function PaymentWeek({
   };
   return (
     <div className="paymentWeek">
+      {analytics && <div className="payment-period" role="group" aria-label={t("Payment period")}>
+        <button type="button" aria-pressed={!monthView} onClick={() => setMonthly(false)}>{t("Week")}</button>
+        <button type="button" aria-pressed={monthView} onClick={() => setMonthly(true)}>{t("Month")}</button>
+      </div>}
       {analytics && (
         <div className="dayControls">
           <label className="datePicker">
             <CalendarDays size={17} />
-            {dayLabel} · {calendarDate.format(dayTime(selected))}
+            {monthView ? fmt({month:"long",year:"numeric"}).format(firstDay) : `${dayLabel} · ${calendarDate.format(dayTime(selected))}`}
             <ChevronDown size={15} />
             <input
               type="date"
               value={selected}
-              max={today}
+              max={lastDate}
               aria-label={t("Payment date")}
               onChange={(e) => {
                 const day = e.currentTarget.value;
-                if (day && day <= today && e.currentTarget.validity.valid)
+                if (day && day <= lastDate && e.currentTarget.validity.valid)
                   onSelect(day);
               }}
             />
           </label>
           <button
             type="button"
-            aria-label={t("Previous day")}
-            onClick={() => onSelect(shiftDay(selected, -1))}
+            aria-label={t(monthView ? "Previous month" : "Previous day")}
+            onClick={() => onSelect(shiftDay(monthView ? monthStart : selected, -1))}
           >
             <ChevronLeft size={18} />
           </button>
           <button
             type="button"
-            aria-label={t("Next day")}
-            disabled={selected >= today}
-            onClick={() => onSelect(shiftDay(selected, 1))}
+            aria-label={t(monthView ? "Next month" : "Next day")}
+            disabled={monthView ? nextMonth > lastDate : selected >= lastDate}
+            onClick={() => onSelect(monthView ? nextMonth : shiftDay(selected, 1))}
           >
             <ChevronRight size={18} />
           </button>
@@ -460,25 +478,46 @@ export function PaymentWeek({
           <small>
             <ReceiptText size={15} />
             {!analytics && t("Today") + " · "}
-            {t("Payments")}
+            {t(monthView ? "Successful payments" : sampleDay ? "Sample payments" : "Payments")}
           </small>
-          <b key={current.date}>{current.count}</b>
+          <b key={summary.date}>{summary.count}</b>
         </span>
         <span className="paymentAmount">
           <small>
             <ArrowDownLeft size={16} />
-            {t("Received")}
+            {t(!monthView && sampleDay ? "Sample amount" : "Received")}
           </small>
-          <b key={current.date}>{money(current.amount)}</b>
+          <b key={summary.date}>{money(summary.amount)}</b>
         </span>
       </div>
-      {analytics && (
+      {monthView && <>
+        {rows.some(day => day.date > today && day.count > 0) &&
+          <p className="payment-month-note">{t("Includes sample payments after today.")}</p>}
+        <div className="payment-month" role="group" aria-label={t("Monthly payments")}>
+          {Array.from({length:7}, (_, i) => (
+            <span key={i} className="payment-weekday" aria-hidden="true">{weekday.format(dayTime(shiftDay(monthStart,i-monthOffset)))}</span>
+          ))}
+          {Array.from({length:monthOffset}, (_, i) => <span key={"empty"+i} aria-hidden="true"/>)}
+          {rows.map(({date, count, amount}) => (
+            <button key={date} type="button" aria-pressed={date===selected} disabled={date>lastDate}
+              aria-label={`${fullDate.format(dayTime(date))} · ${paymentCount(count,t)} · ${t(date>today ? "Sample amount" : "Received")} ${money(amount)}`}
+              onClick={() => onSelect(date)}>
+              <b>{Number(date.slice(-2))}</b>
+              <small>{count ? "₹" + Number((amount/1000).toFixed(1)) + "k" : "–"}</small>
+            </button>
+          ))}
+        </div>
+        <p className="payment-month-note" aria-live="polite">
+          {calendarDate.format(dayTime(selected))} · {paymentCount(current.count,t)} · {money(current.amount)}
+        </p>
+      </>}
+      {analytics && !monthView && (
         <div className="week" role="group" aria-label={t("Weekly summary")}>
           {rows.map(({ date, amount, count }, i) => {
             const description = [
               fullDate.format(dayTime(date)),
               paymentCount(count, t),
-              t("Received") + " " + money(amount),
+              t(date > today ? "Sample amount" : "Received") + " " + money(amount),
             ].join(" · ");
             const name = weekday.format(dayTime(date));
             return (
@@ -487,6 +526,7 @@ export function PaymentWeek({
                 type="button"
                 className="weekDay"
                 aria-pressed={selected === date}
+                disabled={date > lastDate}
                 onClick={() => onSelect(date)}
                 title={description}
                 aria-label={description}
