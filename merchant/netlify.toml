@@ -14,6 +14,10 @@
 [functions]
   node_bundler = "esbuild"
 
+[functions."speech"]
+  # Preserve the server synthesizer's on-disk voice dictionaries and WASM.
+  external_node_modules = ["@spelling-creator/spellophone"]
+
 # The same Merchant app, without the phone preview's iframe.
 [[redirects]]
   from = "/voice"

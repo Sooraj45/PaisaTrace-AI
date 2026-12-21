@@ -4,6 +4,7 @@ import {randomUUID} from "node:crypto";
 import {syncOrder,merchantOrder,updateOrderEvent,processCustomer,requestQueue,changeRequest,authorized} from "./lib/customer-commerce.mjs";
 import {planReply,providerConfig,validateInput,validateVoice} from "./lib/merchant-dialogue.mjs";
 import {synthesizeSpeech,validateSpeech,transcribe} from "./lib/merchant-speech.mjs";
+import {renderSpeech} from "./lib/merchant-playback.mjs";
 
 function memoryStore(){
   const rows=new Map();
@@ -202,4 +203,27 @@ test("speech reports missing credentials, rejected requests and malformed provid
   ]) {
     await assert.rejects(synthesizeSpeech(speech, voiceConfig, async () => Response.json(response)), {message: "provider"});
   }
+});
+
+test("when Gemini speech is busy the server reads the same reply in each supported language", async () => {
+  const texts = {
+    hi: "आज ₹8,450 मिले।", gu: "આજે ₹8,450 મળ્યા.", ta: "இன்று ₹8,450 கிடைத்தது.",
+    kn: "ಇಂದು ₹8,450 ಬಂದಿದೆ.", en: "You received ₹8,450 today.", mr: "आज ₹8,450 मिळाले.",
+    bn: "আজ ₹8,450 পাওয়া গেছে।", pa: "ਅੱਜ ₹8,450 ਮਿਲੇ।", te: "ఈరోజు ₹8,450 వచ్చాయి.",
+  };
+  for (const [language, text] of Object.entries(texts)) {
+    let calls = 0;
+    const result = await renderSpeech({ language, text }, voiceConfig, async () => {
+      calls++;
+      return new Response(null, { status: 429 });
+    });
+    const wav = Buffer.from(result.audio);
+    assert.equal(calls, 1);
+    assert.equal(result.engine, "server");
+    assert.equal(wav.toString("ascii", 0, 4), "RIFF");
+    assert.equal(wav.readUInt32LE(40), wav.length - 44);
+    assert.ok(wav.subarray(44).some(byte => byte !== 0));
+  }
+  await assert.rejects(renderSpeech({ language: "hi", text: texts.hi }, voiceConfig,
+    async () => new Response(null, { status: 403 })), { message: "credentials" });
 });
