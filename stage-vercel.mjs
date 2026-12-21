@@ -38,10 +38,11 @@ if (target === "merchant") {
   const hostedMerchant = process.env.NETLIFY === "true" || process.env.VERCEL === "1" ||
     process.env.VITE_SAATHI_LIVE_ROLE === "merchant";
   if (hostedMerchant) {
+    const version = encodeURIComponent(process.env.DEPLOY_ID || process.env.VERCEL_DEPLOYMENT_ID || "");
     for (const entry of ["preview.html", "dist/index.html"]) {
       const file = path.join(output, entry);
       const html = await readFile(file, "utf8");
-      await writeFile(file, html.replace(/<html\b/i, '<html data-saathi-app="merchant"'));
+      await writeFile(file, html.replace(/<html\b/i, `<html data-saathi-app="merchant" data-release="${version}"`));
     }
   }
   await copyFile(path.join(output, "preview.html"), path.join(output, "index.html"));

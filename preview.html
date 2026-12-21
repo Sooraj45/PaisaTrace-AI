@@ -382,6 +382,9 @@
     if (iphone17Pro) document.title = "Saathi · iPhone 17 Pro preview";
     document.getElementById("operations-link").href = opsURL;
     const phonePage = new URL("dist/index.html?preview", location.href);
+    // Give each release its own frame URL, including when switching preview screens.
+    const release = document.documentElement.dataset.release;
+    if (release) phonePage.searchParams.set("v", release);
     phonePage.hash = location.hash || (previewParams.has("chat") ? "/saathi" : iphone17Pro ? "/home" : "/intro");
     phone.src = phonePage.href;
     window.addEventListener("hashchange", () => {
@@ -397,7 +400,8 @@
     };
     document.querySelectorAll("[data-page]").forEach((button) => {
       button.onclick = () => {
-        phone.src = "dist/index.html?preview#/" + button.dataset.page;
+        phonePage.hash = "/" + button.dataset.page;
+        phone.src = phonePage.href;
         if (narrow.matches) controls.open = false;
       };
     });

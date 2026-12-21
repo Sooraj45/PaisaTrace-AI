@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUp, Mic, Volume2, VolumeX, X, Square } from "lucide-react";
-import { MerchantMicrophone, primeVoice, speakReply, stopSpeaking, type VoicePhase, type VoiceTurn } from "./merchantVoice";
+import { MerchantMicrophone, primeVoice, speakReply, stopSpeaking, type VoiceStatus, type VoiceTurn } from "./merchantVoice";
 import { chatPlan, formatRecord, languageHint, localCopy, type Action, type Exchange } from "./merchantAssistant";
 import { langs } from "./translations";
 import "./customerAssistant.css";
@@ -36,14 +36,14 @@ export default function CustomerAssistant() {
   const save = (s:Session) => { current.current=s; setSession(s); sessionStorage.setItem(key,JSON.stringify(s)); };
   const [draft,setDraft] = useState(""), [busy,setBusy] = useState(false), [speaking,setSpeaking] = useState(true);
   const [selected, choose] = useState<Action|null>(null);
-  const [voiceState, voiceUpdate] = useState({phase:"idle" as VoicePhase, message:""});
+  const [voiceState, voiceUpdate] = useState<VoiceStatus>({phase:"idle", message:""});
   const [notice,setNotice] = useState("");
   const end = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null), lock = useRef(false);
   const alive = useRef(true), audible = useRef(true), microphone = useRef<MerchantMicrophone|null>(null);
-  if (!microphone.current) microphone.current = new MerchantMicrophone((phase,message) => voiceUpdate({phase,message}));
-  useEffect(() => { alive.current=true; return () => {alive.current=false; microphone.current?.dispose(); stopSpeaking();}; },[]);
+  if (!microphone.current) microphone.current = new MerchantMicrophone((phase,message,direct) => voiceUpdate({phase,message,direct}));
+  useEffect(() => { alive.current=true; return () => {alive.current=false; microphone.current?.dispose(); stopSpeaking(true);}; },[]);
   useEffect(() => { end.current?.scrollIntoView({block:"end"}); },[session.turns.length,busy]);
-  useEffect(() => { if (voiceState.phase === "error") input.current?.focus(); }, [voiceState.phase]);
+  useEffect(() => { if (voiceState.phase === "error" && !voiceState.direct) input.current?.focus(); }, [voiceState.phase,voiceState.direct]);
   const last = session.turns.at(-1);
   const language = last?.language || "en";
   async function ask(text:string, turn?: VoiceTurn, quick?: Action) {
@@ -96,7 +96,7 @@ export default function CustomerAssistant() {
   return <main className="customerAssistant">
     <header><img src={import.meta.env.BASE_URL+"saathi-icon.png"} alt=""/><div><strong>Saathi</strong><small>{localCopy("supportLink",language)}</small></div>
       <button aria-label={speaking?"Mute replies":"Unmute replies"} onClick={()=>{audible.current=!speaking;setSpeaking(!speaking);stopSpeaking();}}>{speaking?<Volume2/>:<VolumeX/>}</button>
-      <button disabled={busy} onClick={()=>{microphone.current?.cancel();stopSpeaking();save(fresh());setDraft("");choose(null);setNotice("");}}>End session</button>
+      <button disabled={busy} onClick={()=>{microphone.current?.cancel();stopSpeaking(true);save(fresh());setDraft("");choose(null);setNotice("");}}>End session</button>
     </header>
     <section className="customerMessages" aria-label="Conversation">
       {!session.turns.length && <h1>{localCopy("hello",language)}</h1>}
@@ -108,7 +108,8 @@ export default function CustomerAssistant() {
       <div className="customerTopics">{(["order","payment","delivery"] as Action[]).map(action=><button key={action} disabled={busy} onClick={()=>void ask(localCopy(action,language),undefined,action)}>{localCopy(action,language)}</button>)}
         <button disabled={busy} onClick={()=>{choose("complaint");input.current?.focus();}}>Report a problem</button></div>
       {selected && <small>Describe the problem for the shop. <button onClick={()=>choose(null)}>Cancel</button></small>}
-      {voiceState.phase!=="idle" && <div className="voiceStatus" data-phase={voiceState.phase}><span role="status">{voiceState.message}</span>
+      {voiceState.phase!=="idle" && <div className="voiceStatus" data-phase={voiceState.phase}><span role="status">{voiceState.message}
+        {voiceState.direct && <a href="/voice#/customer" target="_parent">Open voice chat directly</a>}</span>
         <button aria-label={voiceState.phase==="error"?"Dismiss microphone message":"Cancel recording"} onClick={()=>microphone.current?.cancel()}><X size={16}/></button></div>}
       {notice && <p role="status">{notice}</p>}
       <form onSubmit={e=>{e.preventDefault();if(draft.trim())void ask(draft,undefined,selected || undefined);else listen();}}>

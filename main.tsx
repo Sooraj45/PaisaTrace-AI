@@ -109,7 +109,7 @@ import { answerLive } from "./liveFacts";
 import { resolveFollowup } from "./chatQuestion";
 import { chatPlan, languageHint, localCopy } from "./merchantAssistant";
 import CustomerAssistant from "./CustomerAssistant";
-import { MerchantMicrophone, speakReply, stopSpeaking, type VoicePhase, type VoiceTurn } from "./merchantVoice";
+import { MerchantMicrophone, speakReply, stopSpeaking, type VoiceStatus, type VoiceTurn } from "./merchantVoice";
 import "@fontsource/inter/latin-400.css";
 import "@fontsource/inter/latin-500.css";
 import "@fontsource/inter/latin-800.css";
@@ -150,6 +150,8 @@ if (operationsSession && !location.hash) location.hash = signedIdentity?.access 
 const localModelAvailable = location.origin === "http://127.0.0.1:4817";
 const chatLanguages = ["en", "hi", "mr", "mix"];
 const hostedAssistant = sharedRole === "merchant" && !judgeMode && !linkedDemoSite;
+const directVoice = hostedAssistant && /^\/voice\/?$/.test(location.pathname);
+if (directVoice && !location.hash) history.replaceState(history.state, "", "#/saathi");
 const localModelIntents = new Set([
   "transactions",
   "methods",
@@ -177,7 +179,7 @@ function read() {
   const fresh: any = {
     ...seed(),
     pilot: seedPilot(),
-    language: location.search.includes("preview") ? "en" : "hi",
+    language: directVoice || location.search.includes("preview") ? "en" : "hi",
   };
   if (judgeMode) {
     fresh.language = "en";
@@ -739,20 +741,20 @@ function App() {
       auto,
     );
   }
-  const [voiceStatus, setVoiceStatus] = useState<{ phase: VoicePhase; message: string }>({ phase: "idle", message: "" });
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>({ phase: "idle", message: "" });
   const microphone = useRef<MerchantMicrophone | null>(null);
-  if (!microphone.current) microphone.current = new MerchantMicrophone((phase, message) => {
-    setVoiceStatus({ phase, message });
-    if (phase === "error") document.getElementById("question")?.focus();
+  if (!microphone.current) microphone.current = new MerchantMicrophone((phase, message, direct) => {
+    setVoiceStatus({ phase, message, direct });
+    if (phase === "error" && !direct) document.getElementById("question")?.focus();
   });
   useEffect(() => () => {
     microphone.current?.cancel();
-    stopSpeaking();
+    stopSpeaking(true);
   }, [p, db.activeThread, u.id]);
   const voice = (text: string, force = false, language = l, gemini = false) => {
     if (db.mute && !force) return;
     const rate = db.speed === "Slow" ? 0.8 : db.speed === "Fast" ? 1.2 : 1;
-    void speakReply(text, language, rate, () => say("Voice unavailable"), gemini);
+    void speakReply(text, language, rate, busy => say(busy ? "Voice busy. Tap Listen later." : "Voice unavailable"), gemini);
   };
   function listen() {
     if (inFlight.current) return;
@@ -2521,7 +2523,9 @@ function App() {
       </div>
       <div className="dock">
         {voiceStatus.phase !== "idle" && <div className="voiceStatus" data-phase={voiceStatus.phase}>
-          <span role="status" aria-live="polite">{voiceStatus.message}</span>
+          <span role="status" aria-live="polite">{voiceStatus.message}
+            {voiceStatus.direct && <a href="/voice" target="_parent">Open voice chat directly</a>}
+          </span>
           <button type="button" aria-label={t(voiceStatus.phase === "error" ? "Close" : "Cancel")}
             onClick={() => microphone.current?.cancel()}><X size={17} /></button>
         </div>}

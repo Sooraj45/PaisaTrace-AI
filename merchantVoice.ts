@@ -9,6 +9,7 @@ export interface VoiceTurn {
   plan?: Plan;
 }
 export type VoicePhase = "idle" | "permission" | "listening" | "processing" | "error";
+export type VoiceStatus = { phase: VoicePhase; message: string; direct?: boolean };
 
 function speechLocale(language: string) {
   const code = language.replace(/_/g, "-");
@@ -19,7 +20,9 @@ function speechLocale(language: string) {
 let playbackId = 0;
 let context: AudioContext | undefined;
 let playback: AudioBufferSourceNode | undefined;
-let pendingSpeech: AbortController | undefined;
+let pendingSpeech: { key: string; controller: AbortController } | undefined;
+let lastReply: { key: string; buffer: AudioBuffer } | undefined;
+let speechBusyUntil = 0;
 
 // Resume during a mic or Listen tap so the response can play on mobile browsers.
 function audioContext() {
@@ -32,31 +35,45 @@ export function primeVoice() {
   window.speechSynthesis?.getVoices();
 }
 
-export function stopSpeaking() {
+export function stopSpeaking(clearReply = false) {
   playbackId++;
-  pendingSpeech?.abort();
+  pendingSpeech?.controller.abort();
   pendingSpeech = undefined;
+  if (clearReply) lastReply = undefined;
   playback?.stop();
   playback = undefined;
   window.speechSynthesis?.cancel();
 }
 
-export async function speakReply(text: string, language: string, rate: number, failed: () => void, gemini = false) {
+export async function speakReply(text: string, language: string, rate: number, onFailure: (busy: boolean) => void, gemini = false) {
+  // Only keep the most recent spoken answer in memory. Replaying it shouldn't use another API call.
+  const key = language + "\n" + text;
+  if (gemini && pendingSpeech?.key === key) {
+    audioContext();
+    return;
+  }
   stopSpeaking();
   const id = playbackId;
-  if (gemini && text.length <= 900) {
+  const failed = () => onFailure(gemini && Date.now() < speechBusyUntil);
+  const cached = lastReply?.key === key ? lastReply.buffer : undefined;
+  if (gemini && text.length <= 900 && (cached || Date.now() >= speechBusyUntil)) {
     const controller = new AbortController();
-    pendingSpeech = controller;
+    pendingSpeech = { key, controller };
     const timer = window.setTimeout(() => controller.abort(), 28000);
     try {
       const audio = audioContext();
-      const response = await fetch("/api/speech", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, language }), signal: controller.signal, cache: "no-store",
-      });
-      if (!response.ok) throw Error("speech");
-      const buffer = await audio.decodeAudioData(await response.arrayBuffer());
+      let buffer = cached;
+      if (!buffer) {
+        const response = await fetch("/api/speech", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, language }), signal: controller.signal, cache: "no-store",
+        });
+        if (response.status === 429) speechBusyUntil = Date.now() + 30_000;
+        if (!response.ok) throw Error("speech");
+        buffer = await audio.decodeAudioData(await response.arrayBuffer());
+      }
       if (id !== playbackId) return;
+      lastReply = { key, buffer };
       if (audio.state !== "running") throw Error("suspended");
       const source = audio.createBufferSource();
       source.buffer = buffer;
@@ -74,7 +91,7 @@ export async function speakReply(text: string, language: string, rate: number, f
       if (id !== playbackId) return;
     } finally {
       window.clearTimeout(timer);
-      if (pendingSpeech === controller) pendingSpeech = undefined;
+      if (pendingSpeech?.controller === controller) pendingSpeech = undefined;
     }
   }
   const synth = window.speechSynthesis;
@@ -82,10 +99,22 @@ export async function speakReply(text: string, language: string, rate: number, f
   try {
     const utterance = new SpeechSynthesisUtterance(text);
     const locale = speechLocale(language).toLowerCase();
+    if (gemini && !synth.getVoices().length) {
+      await new Promise<void>(resolve => {
+        const ready = () => {
+          window.clearTimeout(timer);
+          synth.removeEventListener("voiceschanged", ready);
+          resolve();
+        };
+        const timer = window.setTimeout(ready, 800);
+        synth.addEventListener("voiceschanged", ready);
+      });
+      if (id !== playbackId) return;
+    }
     const voices = synth.getVoices();
     const voice = voices.find(v => v.lang.replace(/_/g, "-").toLowerCase() === locale) ||
       voices.find(v => v.lang.split(/[-_]/)[0].toLowerCase() === locale.split("-")[0]);
-    if (gemini && voices.length && !voice) return failed();
+    if (gemini && !voice) return failed();
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || speechLocale(language);
     utterance.rate = rate;
@@ -114,9 +143,12 @@ type RecognitionConstructor = new () => BrowserRecognition;
 const noSpeech = "I couldn’t hear that. Please try again.";
 function microphoneError(code: string) {
   switch (code) {
-    case "not-allowed": case "service-not-allowed": case "NotAllowedError":
-      return "Microphone access is blocked. Allow it in your browser or type your question.";
-    case "audio-capture": return "No microphone is available. Check your device or type your question.";
+    case "not-allowed": case "service-not-allowed": case "NotAllowedError": case "SecurityError":
+      return "Microphone blocked. Allow microphone access for Saathi, then tap the mic again.";
+    case "microphone-timeout": return "Microphone access timed out. Tap the mic and choose Allow.";
+    case "microphone-unavailable": return "Open Saathi in Chrome or Safari to use the microphone.";
+    case "NotReadableError": return "Microphone busy. Close other apps using it and try again.";
+    case "audio-capture": case "NotFoundError": return "No microphone found. Connect a microphone or type your question.";
     case "no-speech": case "inaudible": return noSpeech;
     case "limit": return "Voice is busy. Try again in a minute or type your question.";
     case "network": case "provider": return "Voice couldn’t connect. Try again or type your question.";
@@ -132,10 +164,10 @@ export class MerchantMicrophone {
   private finishRequested = false;
   phase: VoicePhase = "idle";
 
-  constructor(private update: (phase: VoicePhase, message: string) => void) {}
-  private show(phase: VoicePhase, message = "") {
+  constructor(private update: (phase: VoicePhase, message: string, direct?: boolean) => void) {}
+  private show(phase: VoicePhase, message = "", direct = false) {
     this.phase = phase;
-    this.update(phase, message);
+    this.update(phase, message, direct);
   }
   private release() {
     this.session?.abort();
@@ -186,8 +218,12 @@ export class MerchantMicrophone {
     } catch (error) {
       if (this.session !== session) return;
       const reason = error as Error;
+      const code = reason instanceof DOMException ? reason.name
+        : this.phase === "processing" && reason instanceof TypeError ? "network" : reason.message;
+      const direct = window.parent !== window && this.phase === "permission" &&
+        ["NotAllowedError", "SecurityError", "microphone-unavailable", "microphone-timeout"].includes(code);
       this.release();
-      this.show("error", microphoneError(reason.name === "NotAllowedError" ? reason.name : reason.message));
+      this.show("error", direct ? "Can’t access the mic in this preview." : microphoneError(code), direct);
     } finally {
       window.clearTimeout(timer);
     }

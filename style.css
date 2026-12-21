@@ -2335,6 +2335,13 @@ main.summary h3 {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.voiceStatus a {
+  display: block;
+  padding: 4px 0;
+  color: var(--accent);
+  text-decoration: underline;
+  font-weight: 600;
+}
 .voiceStatus > button {
   display: grid;
   place-items: center;
