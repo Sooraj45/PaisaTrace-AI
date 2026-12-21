@@ -58,6 +58,7 @@ export function captureVoice(
     const rate = context.sampleRate;
     const release = () => {
       window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", stopIfHidden);
       if (capture) capture.onaudioprocess = null;
       source?.disconnect();
       capture?.disconnect();
@@ -76,6 +77,9 @@ export function captureVoice(
       reject(reason);
     };
     const abort = () => fail(new DOMException("Recording cancelled", "AbortError"));
+    const stopIfHidden = () => {
+      if (document.hidden) fail(Error("recording-hidden"));
+    };
     const finish = () => {
       if (done || finishing) return;
       finishing = true;
@@ -104,11 +108,13 @@ export function captureVoice(
       const acquired = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, noiseSuppression: true, echoCancellation: true },
       });
+      stopIfHidden();
       if (done) {
         acquired.getTracks().forEach(track => track.stop());
         return;
       }
       stream = acquired;
+      document.addEventListener("visibilitychange", stopIfHidden);
       for (const track of stream.getAudioTracks()) track.onended = finish;
       if (context.state !== "running") await context.resume();
       if (done || finishing) return;

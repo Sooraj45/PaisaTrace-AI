@@ -146,6 +146,7 @@ function microphoneError(code: string) {
     case "not-allowed": case "service-not-allowed": case "NotAllowedError": case "SecurityError":
       return "Microphone blocked. Allow microphone access for Saathi, then tap the mic again.";
     case "microphone-timeout": return "Microphone access timed out. Tap the mic and choose Allow.";
+    case "recording-hidden": return "Recording stopped when you left Saathi. Tap the mic to start again.";
     case "microphone-unavailable": return "Open Saathi in Chrome or Safari to use the microphone.";
     case "NotReadableError": return "Microphone busy. Close other apps using it and try again.";
     case "audio-capture": case "NotFoundError": return "No microphone found. Connect a microphone or type your question.";
